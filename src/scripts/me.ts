@@ -52,9 +52,11 @@ function xirr(cf: [string, number][]) {
 // 历史月末数与开始每日保存后的实际快照拼接；用到账日修正区间收益。
 function twr(data: any, flows: any[], total: number) {
   const daily: Pt[] = data.daily || [];
-  const firstDaily = daily[0]?.[0];
   const points: Pt[] = data.monthly.map(([m, v]: Pt) => [m === data.asOf.slice(0, 7) ? data.asOf : monthEnd(m), v]);
-  const history = new Map(points.filter(([date]) => date <= data.asOf && (!firstDaily || date < firstDaily)));
+  const recordedMonths = new Map<string, number>();
+  for (const [date, value] of daily) if (date <= data.asOf) recordedMonths.set(date.slice(0, 7), value);
+  const history = new Map(points.filter(([date, value]) =>
+    date <= data.asOf && recordedMonths.get(date.slice(0, 7)) !== value));
   for (const [date, value] of daily) if (date <= data.asOf) history.set(date, value);
   history.set(data.asOf, total);
   const sorted = [...history].sort(([a], [b]) => a.localeCompare(b));
@@ -204,7 +206,11 @@ function lineChart(box: HTMLElement, xs: string[], series: any[], o: any) {
     });
     const baseline = Y(o.drawdown ? 0 : sc.lo);
     for (const points of segments) {
-      if (points.length === 1) continue;
+      if (points.length === 1) {
+        const [cx, cy] = points[0].split(' ');
+        S('circle', { cx, cy, r: 2.5, style: 'fill:' + (s.main ? mainEnd : 'var(--bench)') }, svg);
+        continue;
+      }
       const d = 'M' + points.join(' L');
       if (s.main && o.area) {
         const first = points[0].split(' ')[0], last = points.at(-1)!.split(' ')[0];
@@ -356,7 +362,7 @@ function renderHero(C: any, data: any) {
 }
 
 let PERF: any = null, perfBound = false;
-const perfState = { mode: 'ret', range: 0 };
+const perfState = { mode: 'ret', range: 30 };
 function drawPerf() {
   if (!PERF) return;
   const { xs, ret, val, bm, dd, bmDd, C } = PERF, last = xs.length - 1;
@@ -364,10 +370,9 @@ function drawPerf() {
   const title = $('perf-view-title');
   $('perf-main').dataset.view = perfState.mode;
   const cutoff = day(xs[last]) - perfState.range * 864e5;
-  const dailyOnly = perfState.range > 0 && perfState.range <= 182;
-  const start = perfState.range ? xs.findIndex((date: string, i: number) =>
-    day(date) >= cutoff && (!dailyOnly || C.dailyDates.has(date) || i === last)) : 0;
-  const cut = (values: any[]) => values.slice(start);
+  const included = xs.flatMap((date: string, i: number) =>
+    C.dailyDates.has(date) && (!perfState.range || day(date) >= cutoff) ? [i] : []);
+  const cut = (values: any[]) => included.map((i: number) => values[i]);
   const ranges = cut(xs);
   const key = (box: HTMLElement, cls: string, label: string, value: string) => {
     const d = el('div');
@@ -381,6 +386,13 @@ function drawPerf() {
   };
   const opts = { zero: true, left: 48, dailyDates: C.dailyDates, shortDates: perfState.range > 0 && perfState.range <= 182, fmt: (v: number) => signed(v, 1, '%'), tick: pct };
   ro.textContent = '';
+  if (!ranges.length) {
+    const labels: Record<string, string> = { ret: '累计收益率', val: '持仓市值', dd: '距前期最高点的回撤' };
+    title.textContent = labels[perfState.mode];
+    box.replaceChildren(el('p', 'note', '这个区间没有日度快照。'));
+    note.textContent = '下方历史表可查看已有记录。';
+    return;
+  }
   if (perfState.mode === 'ret') {
     title.textContent = '累计收益率';
     key(ro, 'me', '我的', signed(ret[last], 1, '%'));
@@ -404,12 +416,8 @@ function drawPerf() {
     lineChart(box, ranges, series(dd, bmDd), { ...opts, area: true, drawdown: true, label: '距前期最高点的回撤' });
     note.textContent = '回撤以百分比显示，比较当日收益净值与历史最高净值。切换区间仍沿用此前峰值。';
   }
-  const firstDaily = xs.find((date: string) => C.dailyDates.has(date));
-  const count = ranges.filter((date: string) => C.dailyDates.has(date)).length;
-  const cadence = firstDaily
-    ? `日度记录自 ${firstDaily} 起，所选区间有 ${count} 条日度快照。`
-    : '正在积累日度记录。';
-  note.appendChild(el('span', 'perf-cadence', cadence + (dailyOnly ? '缺失日期留空。' : '更早的记录按月。')));
+  note.appendChild(el('span', 'perf-cadence',
+    `所选区间有 ${ranges.length} 条日度快照（${ranges[0]} 至 ${ranges.at(-1)}），缺失日期留空。月度历史可在下方表格查看。`));
 }
 function renderPerf(C: any) {
   const xs = C.series.map((s: any) => s.date);

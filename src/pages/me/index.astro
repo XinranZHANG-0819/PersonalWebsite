@@ -52,7 +52,7 @@ const pub = {
   <div id="app" hidden>
     <div class="stack">
       <section class="card" id="perf" aria-labelledby="h-perf">
-        <div class="head"><div><div class="eb">Performance</div><h2 id="h-perf">收益走势</h2></div><span class="muted" style="font-size:12.5px">养老金 + 理财账户 · 时间加权</span></div>
+        <div class="head"><div><div class="eb">Performance</div><h2 id="h-perf">日度收益走势</h2></div><span class="muted" style="font-size:12.5px">养老金 + 理财账户 · 时间加权</span></div>
         <div class="perf-grid">
           <div class="panel perf-main" id="perf-main" data-view="ret">
             <div class="panel-h"><b id="perf-view-title">累计收益率</b>
@@ -63,11 +63,11 @@ const pub = {
                   <button type="button" data-mode="dd" aria-pressed="false">回撤</button>
                 </div>
                 <div class="seg-ctl" role="group" aria-label="时间范围" id="range">
-                  <button type="button" data-range="30" aria-pressed="false">近 1 月</button>
+                  <button type="button" data-range="30" aria-pressed="true">近 1 月</button>
                   <button type="button" data-range="182" aria-pressed="false">近半年</button>
                   <button type="button" data-range="365" aria-pressed="false">1 年</button>
                   <button type="button" data-range="1095" aria-pressed="false">3 年</button>
-                  <button type="button" data-range="0" aria-pressed="true">全部</button>
+                  <button type="button" data-range="0" aria-pressed="false">全部</button>
                 </div>
               </div>
             </div>

@@ -14,7 +14,9 @@ export async function onRequestGet({ request, env }) {
   const db = await meDb(env);
   const row = await db.prepare('SELECT id, as_of, data, created_at FROM me_snapshots ORDER BY id DESC LIMIT 1').first();
   if (!row) return privJson({ data: null });
-  return privJson({ id: row.id, uploadedAt: row.created_at, data: JSON.parse(row.data) });
+  const data = JSON.parse(row.data);
+  data.daily = await restoreDaily(db, row.id, data);
+  return privJson({ id: row.id, uploadedAt: row.created_at, data });
 }
 
 export async function onRequestPut({ request, env }) {
@@ -72,12 +74,27 @@ export async function onRequestPost({ request, env }) {
   return saveSnapshot(db, previous, old, d);
 }
 
+// Earlier versions kept full snapshots in D1 without copying them into the daily series.
+async function restoreDaily(db, latestId, data, previous) {
+  const daily = new Map(previous?.daily || []);
+  for (const [date, value] of data.daily || []) if (!daily.has(date)) daily.set(date, value);
+  const archive = await db.prepare(`
+    SELECT as_of, data FROM me_snapshots
+    WHERE id IN (
+      SELECT MAX(id) FROM me_snapshots WHERE id <= ? AND as_of < ? GROUP BY as_of
+    )
+    ORDER BY as_of DESC LIMIT 60
+  `).bind(latestId, data.asOf).all();
+  for (const row of archive.results) {
+    if (!daily.has(row.as_of)) daily.set(row.as_of, investedValue(JSON.parse(row.data)));
+  }
+  daily.set(data.asOf, investedValue(data));
+  return [...daily].filter(([date]) => date <= data.asOf)
+    .sort(([a], [b]) => a.localeCompare(b)).slice(-3660);
+}
+
 async function saveSnapshot(db, previous, old, d) {
-  const daily = new Map(old?.daily || []);
-  if (old && !daily.size && old.asOf < d.asOf) daily.set(old.asOf, investedValue(old));
-  for (const [date, value] of d.daily || []) if (!daily.has(date)) daily.set(date, value);
-  daily.set(d.asOf, investedValue(d));
-  d.daily = [...daily].sort(([a], [b]) => a.localeCompare(b)).slice(-3660);
+  d.daily = await restoreDaily(db, previous?.id || 0, d, old);
   const encoded = JSON.stringify(d);
   if (new TextEncoder().encode(encoded).length > MAX_BYTES) return fail('数据太大', 413);
   const row = await db.prepare(`INSERT INTO me_snapshots (as_of, data)
