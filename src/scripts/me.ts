@@ -384,7 +384,8 @@ function drawPerf() {
     if (cut(bench).every(Number.isFinite)) lines.push({ name: '沪深300', v: cut(bench), main: false });
     return lines;
   };
-  const opts = { zero: true, left: 48, dailyDates: C.dailyDates, shortDates: perfState.range > 0 && perfState.range <= 182, fmt: (v: number) => signed(v, 1, '%'), tick: pct };
+  const shortDates = ranges.length > 0 && day(ranges.at(-1)) - day(ranges[0]) <= 182 * 864e5;
+  const opts = { zero: true, left: 48, dailyDates: C.dailyDates, shortDates, fmt: (v: number) => signed(v, 1, '%'), tick: pct };
   ro.textContent = '';
   if (!ranges.length) {
     const labels: Record<string, string> = { ret: '累计收益率', val: '持仓市值', dd: '距前期最高点的回撤' };
@@ -743,3 +744,4 @@ ledgerForm.addEventListener('submit', async (e) => {
 });
 
 load();
+
