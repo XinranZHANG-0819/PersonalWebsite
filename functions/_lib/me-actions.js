@@ -1,3 +1,5 @@
+import bundledKeys from './me-actions-keys.json';
+
 // 只信任这个仓库、这个分支上的估值工作流签发的短期身份。
 const issuer = 'https://token.actions.githubusercontent.com';
 const audience = 'https://xinran.wiki/api/me/data';
@@ -19,7 +21,6 @@ async function signingKeys() {
     keysUntil = Date.now() + 5 * 60 * 1000;
     keysPromise = fetch(issuer + '/.well-known/jwks', {
       redirect: 'error',
-      signal: AbortSignal.timeout(6000),
     }).then(async (response) => {
       if (!response.ok) throw new Error('GitHub signing keys unavailable');
       return (await response.json()).keys;
@@ -44,7 +45,8 @@ export async function hasDailyValuationIdentity(request) {
         p.ref !== ref || p.runner_environment !== 'github-hosted' || !trustedEvents.has(p.event_name) ||
         !Number.isFinite(p.iat) || !Number.isFinite(p.nbf) || !Number.isFinite(p.exp) ||
         p.iat > now + 30 || p.nbf > now + 30 || p.exp <= now || p.exp - p.iat > 600) return false;
-    const jwk = (await signingKeys()).find((k) => k.kid === h.kid && k.kty === 'RSA' && k.alg === 'RS256' && k.use === 'sig');
+    const matches = (k) => k.kid === h.kid && k.kty === 'RSA' && k.alg === 'RS256' && k.use === 'sig';
+    const jwk = bundledKeys.find(matches) ?? (await signingKeys()).find(matches);
     if (!jwk) return false;
     const key = await crypto.subtle.importKey('jwk', jwk, algorithm, false, ['verify']);
     return await crypto.subtle.verify(algorithm, key, decode(signature), encoder.encode(header + '.' + payload));

@@ -16,7 +16,7 @@ import argparse, datetime as dt, json, os, re, ssl, sys, urllib.request
 from copy import deepcopy
 from base64 import urlsafe_b64decode
 from functools import cache
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 SITE = os.environ.get('ME_SITE', 'https://xinran.wiki')
 CA = '/root/.ccr/ca-bundle.crt'
@@ -63,6 +63,9 @@ def auth():
         mismatch = [name for name, value in expected.items() if claims.get(name) != value]
         if mismatch:
             raise RuntimeError('短期身份与预设范围不符：' + ', '.join(mismatch))
+        now = dt.datetime.now(dt.timezone.utc).timestamp()
+        if not claims['nbf'] <= now + 30 or not now < claims['exp'] or claims['exp'] - claims['iat'] > 600:
+            raise RuntimeError('短期身份与预设范围不符：时间校验')
         return {'Authorization': 'Bearer ' + token}
     return {'Authorization': 'Bearer ' + os.environ.get('ME_UPLOAD_TOKEN', 'injected-by-proxy')}
 
@@ -231,7 +234,9 @@ def main():
         if not a.quiet:
             raise
         detail = getattr(error, 'code', None)
-        sys.exit(f'私人估值更新失败（{type(error).__name__}' + (f'，HTTP {detail}' if detail else '') + '）')
+        host = urlparse(getattr(error, 'url', '') or '').hostname
+        phase = '私人页面' if host == 'xinran.wiki' else '公开净值源' if host == 'fund.eastmoney.com' else None
+        sys.exit(f'私人估值更新失败（{type(error).__name__}' + (f'，HTTP {detail}' if detail else '') + (f'，{phase}' if phase else '') + '）')
 
 
 def update(a):
