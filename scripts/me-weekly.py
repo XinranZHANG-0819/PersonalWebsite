@@ -14,6 +14,7 @@
 """
 import argparse, datetime as dt, json, os, re, ssl, sys, urllib.request
 from copy import deepcopy
+from base64 import urlsafe_b64decode
 from functools import cache
 from urllib.parse import urlencode
 
@@ -41,8 +42,28 @@ def auth():
             raise RuntimeError('缺少 GitHub 工作流短期认证')
         separator = '&' if '?' in request_url else '?'
         url = request_url + separator + urlencode({'audience': SITE + '/api/me/data'})
-        _, raw = http(url, headers={'Authorization': 'Bearer ' + request_token})
-        return {'Authorization': 'Bearer ' + json.loads(raw)['value']}
+        try:
+            _, raw = http(url, headers={'Authorization': 'Bearer ' + request_token})
+        except urllib.error.HTTPError as error:
+            raise RuntimeError(f'GitHub 身份签发失败（HTTP {error.code}）') from None
+        token = json.loads(raw)['value']
+        parts = token.split('.')
+        claims = json.loads(urlsafe_b64decode(parts[1] + '=' * (-len(parts[1]) % 4)))
+        ref = 'refs/heads/claude/nifty-einstein-12pt6v'
+        expected = {
+            'iss': 'https://token.actions.githubusercontent.com',
+            'aud': SITE + '/api/me/data',
+            'workflow_ref': 'XinranZHANG-0819/PersonalWebsite/.github/workflows/update-me.yml@' + ref,
+            'repository_id': '1405185864',
+            'repository_owner_id': '334022149',
+            'ref': ref,
+            'runner_environment': 'github-hosted',
+            'event_name': os.environ.get('GITHUB_EVENT_NAME'),
+        }
+        mismatch = [name for name, value in expected.items() if claims.get(name) != value]
+        if mismatch:
+            raise RuntimeError('短期身份与预设范围不符：' + ', '.join(mismatch))
+        return {'Authorization': 'Bearer ' + token}
     return {'Authorization': 'Bearer ' + os.environ.get('ME_UPLOAD_TOKEN', 'injected-by-proxy')}
 
 
@@ -205,6 +226,8 @@ def main():
     try:
         update(a)
     except Exception as error:
+        if isinstance(error, RuntimeError) and str(error).startswith(('短期身份与预设范围不符：', 'GitHub 身份签发失败（HTTP ')):
+            sys.exit(str(error))
         if not a.quiet:
             raise
         detail = getattr(error, 'code', None)
