@@ -9,13 +9,13 @@
       "id": "cn-stock",
       "asset": "A 股",
       "weight": 30,
-      "metric": "沪深300 PB · 5 年日度分位",
-      "reading": "39.8%",
+      "metric": "沪深300 PB · 10 年日度分位",
+      "reading": "待更新",
       "gauge": {
         "type": "range",
         "min": 0,
         "max": 100,
-        "value": 39.761905,
+        "value": 0,
         "marks": [
           30,
           70
@@ -25,8 +25,8 @@
       "chart": {
         "main": "sh000300",
         "indicator": {
-          "id": "pb3005y",
-          "label": "PB 5 年日度分位",
+          "id": "pb30010y",
+          "label": "PB 10 年日度分位",
           "decimals": 0,
           "suffix": "%",
           "domain": [
@@ -47,8 +47,7 @@
             70
           ]
         }
-      },
-      "readingAsOf": "2026-12-03"
+      }
     },
     {
       "id": "us-stock",

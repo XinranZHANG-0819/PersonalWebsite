@@ -63,7 +63,7 @@ export const strategyTargets: Record<string, number> = {
 };
 
 export function strategyAdvice(pub: any, today: string, fridayClosed: boolean) {
-  const cn = cnSignal(pub.pb5y || [], pub.csi300 || [], today, fridayClosed);
+  const cn = cnSignal(pub.pb10y || [], pub.csi300 || [], today, fridayClosed);
   const us = usSignal(pub.ndx || [], pub.ecy || [], today);
   const bands = pub.halvings.map((date: string) => {
     const move = (offset: number) => {
@@ -80,7 +80,7 @@ export function strategyAdvice(pub: any, today: string, fridayClosed: boolean) {
   const review = Boolean(window && checkedMonth === window.start);
   return [
     { id: 'cn-stock', name: 'A 股', target: cn.usable ? cn.weight : null,
-      signals: [['日度 PB 分位', cn.observed], ['周五收盘信号', cn.checked]],
+      signals: [['PB 10 年分位', cn.observed], ['周五收盘信号', cn.checked]],
       note: '按组合权重在沪深300与创业板等分。空仓等到 ≤30% 建半仓，<20% 到满仓，≤10% 借调国内债 15 个百分点，≥35% 归还，>70% 清仓转货基。' },
     { id: 'cn-bond', name: '国内债', target: cn.usable ? (cn.weight === 45 ? 15 : 30) : null,
       signals: [['战略中枢', '30%'], ['检查频率', '年度复核；随 A 股借调联动']],

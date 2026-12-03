@@ -1,6 +1,6 @@
 """抓取 A 股与国内债的补充数据，写入 src/data/indicators.json（Yahoo 里没有这些）。
 
-- pb3005y：沪深300 市净率的 1260 交易日滚动分位（AkShare / 乐咕乐股）
+- pb30010y：沪深300 市净率的 10 年滚动分位（2520 个交易日，AkShare / 乐咕乐股）
 - cn10y：中国国债 10 年期收益率（AkShare / 东方财富）
 - cbond：中债新综合指数（财富指数，AkShare / 中央结算公司）
 - excape：超额 CAPE 收益率，TIPS 版 ECY = 1/CAPE − 10 年 TIPS 收益率（FRED DFII10）
@@ -54,9 +54,10 @@ def _pb_percentile(pb, closes):
         # 之后逐日用已知的最新净资产计算 PB，不回填未来观察值。
         net_assets = closes.reindex(pb.index, method="ffill").div(pb).dropna()
         pb = closes.div(net_assets.reindex(closes.index, method="ffill")).dropna()
-    if len(pb) < 1260:
-        raise RuntimeError(f"PB history too short: {len(pb)}")
-    return pb.rolling(1260).apply(lambda w: (w <= w[-1]).mean() * 100, raw=True).dropna()
+    window = 2520
+    if len(pb) < window:
+        raise RuntimeError(f"PB history too short: {len(pb)} < {window}")
+    return pb.rolling(window).apply(lambda w: (w <= w[-1]).mean() * 100, raw=True).dropna()
 
 
 def pb300():
@@ -217,7 +218,7 @@ def _mom24(points):
 
 def refresh_portfolio():
     """按最新序列刷新 portfolio.json 的读数/仪表/状态，机器人每次运行都跑。
-    读数来源：PB 分位取 indicators.json 的 pb300，超额 CAPE（TIPS 版）取
+    读数来源：PB 分位取 indicators.json 的 pb30010y，超额 CAPE（TIPS 版）取
     excape，黄金 24 个月动量由 markets.json 的 gold 序列算出。只有三项
     都刷新成功时才推进 readingsAsOf，避免新日期配旧读数。"""
     ppath = root / "src/data/portfolio.json"
@@ -225,7 +226,7 @@ def refresh_portfolio():
     ind = json.loads((root / "src/data/indicators.json").read_text(encoding="utf-8"))["series"]
     mk = json.loads((root / "src/data/markets.json").read_text(encoding="utf-8"))["series"]
     sig = {s["id"]: s for s in p["signals"]}
-    pb = _series_last(ind.get("pb3005y", {}).get("points", []))
+    pb = _series_last(ind.get("pb30010y", {}).get("points", []))
     ec = _series_last(ind.get("excape", {}).get("points", []))
     for point, signal, precision in ((pb, sig["cn-stock"], 1), (ec, sig["us-stock"], 2)):
         if point is not None:
@@ -252,7 +253,7 @@ def main():
     except Exception as e:
         print(f"FAIL patch_markets: {e}", file=sys.stderr)
 
-    for key, fn in (("pb3005y", pb300), ("cn10y", cn10y), ("cbond", cbond), ("excape", excape)):
+    for key, fn in (("pb30010y", pb300), ("cn10y", cn10y), ("cbond", cbond), ("excape", excape)):
         try:
             pts = fn()
             store["series"][key] = {"points": pts}
@@ -260,7 +261,7 @@ def main():
         except Exception as e:
             print(f"FAIL {key}: {e}", file=sys.stderr)
 
-    store["series"] = {k: v for k, v in store["series"].items() if k in ("pb300", "pb3005y", "cn10y", "cbond", "excape", "capeAnchor")}
+    store["series"] = {k: v for k, v in store["series"].items() if k in ("pb30010y", "cn10y", "cbond", "excape", "capeAnchor")}
     if store["series"]:
         store["updatedAt"] = pd.Timestamp.now(tz="UTC").isoformat()
     out.write_text(json.dumps(store, ensure_ascii=False) + "\n", encoding="utf-8")

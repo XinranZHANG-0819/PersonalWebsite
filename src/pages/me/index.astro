@@ -13,7 +13,7 @@ const pts = (o: any, k: string): P => (o?.[k]?.points || []) as P;
 const btcSig = (portfolio as any).signals?.find((s: any) => s.id === 'btc')?.chart?.bands || {};
 const pub = {
   csi300: pts(S, 'sh000300').filter((x) => x[0] >= '2022-12-01'),
-  ndx: pts(S, 'ndx'), pb5y: pts(I, 'pb3005y'), ecy: pts(I, 'excape'),
+  ndx: pts(S, 'ndx'), pb10y: pts(I, 'pb30010y'), ecy: pts(I, 'excape'),
   halvings: btcSig.halvings || [], before: btcSig.before ?? 12, after: btcSig.after ?? 18,
 };
 ---
