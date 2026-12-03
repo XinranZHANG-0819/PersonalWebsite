@@ -10,12 +10,12 @@
       "asset": "A 股",
       "weight": 30,
       "metric": "沪深300 PB · 10 年日度分位",
-      "reading": "待更新",
+      "reading": "23.3%",
       "gauge": {
         "type": "range",
         "min": 0,
         "max": 100,
-        "value": 0,
+        "value": 23.253968,
         "marks": [
           30,
           70
@@ -47,7 +47,8 @@
             70
           ]
         }
-      }
+      },
+      "readingAsOf": "2026-12-03"
     },
     {
       "id": "us-stock",
@@ -150,7 +151,7 @@
       "asset": "黄金",
       "weight": 15,
       "metric": "24 个月动量",
-      "reading": "+41.7%",
+      "reading": "+42.4%",
       "gauge": null,
       "chart": {
         "main": "gold",
