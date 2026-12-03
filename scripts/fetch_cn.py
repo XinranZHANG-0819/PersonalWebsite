@@ -125,6 +125,17 @@ def _dfii10() -> pd.Series:
     return s
 
 
+def _shiller_earnings() -> pd.Series:
+    """Shiller 的月均指数和 CAPE 给出历史隐含盈利。月末后才用于日度估计。"""
+    import io
+    raw = _http("https://raw.githubusercontent.com/datasets/s-and-p-500/main/data/data.csv")
+    df = pd.read_csv(io.BytesIO(raw), usecols=["Date", "SP500", "PE10"])
+    months = pd.to_datetime(df["Date"], errors="coerce")
+    earnings = pd.to_numeric(df["SP500"], errors="coerce").div(pd.to_numeric(df["PE10"], errors="coerce"))
+    s = pd.Series(earnings.values, index=months + pd.offsets.MonthBegin(1)).dropna().sort_index()
+    return s[s.index.notna() & (s > 0)]
+
+
 def excape():
     """日度 ECY：用标普500日收盘价折算最近可用的 Multpl CAPE，再减当日 DFII10。"""
     # 已公开的 Multpl 观测起点；网络失败时沿用最近一次成功保存的锚点。
@@ -147,6 +158,11 @@ def excape():
     prices = prices[prices.index < today]
     dates = prices.index.intersection(tips.index)
     anchor = prices.reindex(cape.index, method="ffill").div(cape).dropna()
+    try:
+        historical = _shiller_earnings()
+        anchor = pd.concat([historical[historical.index < anchor.index[0]], anchor])
+    except (IndexError, OSError, ValueError) as e:
+        print(f"Shiller history unavailable, use saved daily history: {e}", file=sys.stderr)
     anchors = anchor.reindex(dates, method="ffill")
     ex = (100 * anchors / prices.reindex(dates) - tips.reindex(dates)).dropna()
     if ex.empty or ex.index[-1] < today - pd.Timedelta(days=15):
@@ -156,7 +172,9 @@ def excape():
     store["series"]["capeAnchor"] = {"points": [[d.strftime("%Y-%m-%d"), float(v)]
         for d, v in cape.tail(125).items()]}
     ex = ex[ex.index >= today - KEEP]
-    return [[d.strftime("%Y-%m-%d"), round(float(v), 4)] for d, v in ex.items()]
+    prior = [p for p in store["series"].get("excapeDaily", {}).get("points", [])
+             if today - KEEP <= pd.Timestamp(p[0]) < ex.index[0]]
+    return prior + [[d.strftime("%Y-%m-%d"), round(float(v), 4)] for d, v in ex.items()]
 
 
 def patch_markets():

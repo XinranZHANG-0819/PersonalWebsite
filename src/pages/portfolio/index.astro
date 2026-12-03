@@ -166,7 +166,7 @@ const charts = Object.fromEntries((P.signals as any[]).filter((x) => x.chart).ma
     ))}
   </section>
 
-  <p class="fine disclaimer">超额 CAPE 按标普 500 日收盘价折算 Multpl 估值，并扣除同日 FRED 10 年 TIPS 实际利率。指标日期取实际可用观测日。个人记录，不构成投资建议。</p>
+  <p class="fine disclaimer">超额 CAPE 按标普 500 日收盘价折算，优先使用 Multpl 估值，早期缺少 Multpl 锚点时用 Shiller 月度数据估算，并扣除同日 FRED 10 年 TIPS 实际利率。指标日期取实际可用观测日。个人记录，不构成投资建议。</p>
   <script type="application/json" id="pf-data" set:html={JSON.stringify({ mk, charts })} />
 </Base>
 
