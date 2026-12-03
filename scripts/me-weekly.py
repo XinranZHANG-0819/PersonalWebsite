@@ -14,6 +14,8 @@
 """
 import argparse, datetime as dt, json, os, re, ssl, sys, urllib.request
 from copy import deepcopy
+from functools import cache
+from urllib.parse import urlencode
 
 SITE = os.environ.get('ME_SITE', 'https://xinran.wiki')
 CA = '/root/.ccr/ca-bundle.crt'
@@ -30,8 +32,17 @@ def http(url, method='GET', body=None, headers=None):
         return r.status, r.read()
 
 
+@cache
 def auth():
-    # 在云端由代理替换成真实令牌；本地用环境变量
+    request_url = os.environ.get('ACTIONS_ID_TOKEN_REQUEST_URL')
+    request_token = os.environ.get('ACTIONS_ID_TOKEN_REQUEST_TOKEN')
+    if os.environ.get('GITHUB_ACTIONS') == 'true':
+        if SITE != 'https://xinran.wiki' or not request_url or not request_token:
+            raise RuntimeError('缺少 GitHub 工作流短期认证')
+        separator = '&' if '?' in request_url else '?'
+        url = request_url + separator + urlencode({'audience': SITE + '/api/me/data'})
+        _, raw = http(url, headers={'Authorization': 'Bearer ' + request_token})
+        return {'Authorization': 'Bearer ' + json.loads(raw)['value']}
     return {'Authorization': 'Bearer ' + os.environ.get('ME_UPLOAD_TOKEN', 'injected-by-proxy')}
 
 

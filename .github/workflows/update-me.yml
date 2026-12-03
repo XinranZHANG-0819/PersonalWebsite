@@ -3,13 +3,15 @@ name: 每日更新私人资产估值
 on:
   schedule:
     - cron: '45 22 * * *' # 北京时间每天 06:45
-  push:
+  workflow_run:
+    workflows: ['部署 xinran.wiki']
     branches: [claude/nifty-einstein-12pt6v]
-    paths: ['.github/workflows/update-me.yml', 'scripts/me-weekly.py']
+    types: [completed]
   workflow_dispatch:
 
 permissions:
   contents: read
+  id-token: write
 
 concurrency:
   group: xinran-wiki-private-valuation
@@ -17,7 +19,10 @@ concurrency:
 
 jobs:
   revalue:
-    if: github.ref == 'refs/heads/claude/nifty-einstein-12pt6v'
+    if: >-
+      github.ref == 'refs/heads/claude/nifty-einstein-12pt6v' &&
+      (github.event_name != 'workflow_run' ||
+        (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -28,11 +33,4 @@ jobs:
         with:
           python-version: '3.12'
       - name: 每日重估并写入私人页面
-        env:
-          ME_UPLOAD_TOKEN: ${{ secrets.ME_UPLOAD_TOKEN }}
-        run: |
-          if [ -z "$ME_UPLOAD_TOKEN" ]; then
-            echo "::warning::缺少 GitHub Actions 仓库密钥 ME_UPLOAD_TOKEN，未执行私人估值更新。"
-            exit 0
-          fi
-          python scripts/me-weekly.py --quiet
+        run: python scripts/me-weekly.py --quiet
