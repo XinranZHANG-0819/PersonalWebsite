@@ -7,7 +7,7 @@ const MAX_BYTES = 300 * 1024;
 
 export async function onRequestGet({ request, env }) {
   if (!configured(env)) return privJson({ error: 'not configured' }, 503);
-  // 登录后的页面，或带 ME_UPLOAD_TOKEN 的每周自动更新任务（先读最新一份，再改写上传）
+  // 登录后的页面，或带 ME_UPLOAD_TOKEN 的每日自动更新任务（先读最新一份，再改写上传）
   if (!(await hasSession(request, env)) && !(await hasUploadToken(request, env))) return privJson({ error: 'login required' }, 401);
   const db = await meDb(env);
   const row = await db.prepare('SELECT id, as_of, data, created_at FROM me_snapshots ORDER BY id DESC LIMIT 1').first();
@@ -26,7 +26,24 @@ export async function onRequestPut({ request, env }) {
   const bad = validateData(d);
   if (bad) return fail(bad);
   const db = await meDb(env);
-  const row = await db.prepare('INSERT INTO me_snapshots (as_of, data) VALUES (?, ?) RETURNING id').bind(d.asOf, JSON.stringify(d)).first();
+  const previous = await db.prepare('SELECT id, data FROM me_snapshots ORDER BY id DESC LIMIT 1').first();
+  const version = request.headers.get('if-match');
+  if (version && version !== `"${previous?.id}"`) return privJson({ error: 'snapshot changed' }, 409);
+  const old = previous ? JSON.parse(previous.data) : null;
+  if (!bySession && old && d.asOf < old.asOf) return privJson({ error: 'older snapshot' }, 409);
+  const amount = (snapshot) => ['invest', 'pension'].reduce((sum, key) =>
+    sum + (snapshot.accounts[key]?.cash || 0) + snapshot.holdings.filter((h) => h.account === key).reduce((value, h) => value + h.amount, 0), 0);
+  const daily = new Map(old?.daily || []);
+  if (old && !daily.size && old.asOf < d.asOf) daily.set(old.asOf, amount(old));
+  for (const [date, value] of d.daily || []) if (!daily.has(date)) daily.set(date, value);
+  daily.set(d.asOf, amount(d));
+  d.daily = [...daily].sort(([a], [b]) => a.localeCompare(b)).slice(-3660);
+  const encoded = JSON.stringify(d);
+  if (new TextEncoder().encode(encoded).length > MAX_BYTES) return fail('数据太大', 413);
+  const row = await db.prepare(`INSERT INTO me_snapshots (as_of, data)
+    SELECT ?, ? WHERE COALESCE((SELECT MAX(id) FROM me_snapshots), 0) = ? RETURNING id`)
+    .bind(d.asOf, encoded, previous?.id || 0).first();
+  if (!row) return privJson({ error: 'snapshot changed' }, 409);
   await db.prepare('DELETE FROM me_snapshots WHERE id NOT IN (SELECT id FROM me_snapshots ORDER BY id DESC LIMIT 60)').run();
   return privJson({ ok: true, id: row.id, asOf: d.asOf }, 201);
 }

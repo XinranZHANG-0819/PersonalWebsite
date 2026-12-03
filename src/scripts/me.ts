@@ -1,3 +1,5 @@
+import { strategyAdvice, strategyTargets } from './me-strategy';
+
 // 私人资产页：登录、导入数据、计算收益与建议、绘图。
 // 所有文字都用 textContent 写入；个人数据只来自 /api/me/data（需要登录），不在页面源码里。
 
@@ -31,9 +33,6 @@ const yuan = (v: number, d = 0) => (v < 0 ? MINUS : '') + '¥' + fmt(v, d);
 const syuan = (v: number, d = 2) => (v > 0 ? '+' : v < 0 ? MINUS : '') + '¥' + fmt(v, d);
 const dir = (v: number | null | undefined) => (v == null ? '' : Math.abs(v) < 0.005 ? 'flat' : v > 0 ? 'up' : 'down');
 const day = (s: string) => Date.parse(s + 'T00:00:00Z');
-const floor500 = (v: number) => Math.floor(v / 500) * 500;
-const round500 = (v: number) => Math.round(v / 500) * 500;
-
 /* ===== 行情 ===== */
 const CSI: Pt[] = PUB.csi300 || [];
 function px(d: string) { let b: Pt | null = null; for (const x of CSI) { if (x[0] <= d) b = x; else break; } return b ? b[1] : NaN; }
@@ -50,24 +49,42 @@ function xirr(cf: [string, number][]) {
   return ((lo + hi) / 2) * 100;
 }
 
-// 时间加权：按月切段，月内的钱按到账日加权（修正 Dietz），各月连乘
-function twr(monthly: [string, number][], flows: any[]) {
-  const byM: Record<string, any[]> = {};
-  flows.forEach((f) => { (byM[f.date.slice(0, 7)] ||= []).push(f); });
-  let prev = 0, cum = 1;
-  const out: { m: string; v: number; r: number; cum: number }[] = [];
-  monthly.forEach(([m, v]) => {
-    const D = Number(monthEnd(m).slice(8));
-    const fl = byM[m] || [];
-    const F = fl.reduce((s, f) => s + f.amount, 0);
-    const W = fl.reduce((s, f) => s + f.amount * (D - Number(f.date.slice(8))) / D, 0);
-    const base = prev + W;
-    const r = base > 0 ? (v - prev - F) / base : 0;
+// 历史月末数与开始每日保存后的实际快照拼接；用到账日修正区间收益。
+function twr(data: any, flows: any[], total: number) {
+  const daily: Pt[] = data.daily || [];
+  const firstDaily = daily[0]?.[0];
+  const points: Pt[] = data.monthly.map(([m, v]: Pt) => [m === data.asOf.slice(0, 7) ? data.asOf : monthEnd(m), v]);
+  const history = new Map(points.filter(([date]) => date <= data.asOf && (!firstDaily || date < firstDaily)));
+  for (const [date, value] of daily) if (date <= data.asOf) history.set(date, value);
+  history.set(data.asOf, total);
+  const sorted = [...history].sort(([a], [b]) => a.localeCompare(b));
+  let prev = 0, previousDate = sorted[0]?.[0].slice(0, 7) + '-01', cum = 1, index = 0;
+  return sorted.map(([date, v]) => {
+    const end = day(date), duration = Math.max(end - day(previousDate), 864e5);
+    let added = 0, weighted = 0;
+    while (index < flows.length && flows[index].date <= date) {
+      const f = flows[index++];
+      added += f.amount;
+      // 第一个快照前的初始资金从期初计，之后在各区间内按实际到账日加权。
+      weighted += f.amount * Math.min(1, Math.max(0, (end - day(f.date)) / duration));
+    }
+    const base = prev + weighted;
+    const r = base > 0 && v > 0 ? (v - prev - added) / base : 0;
     cum *= 1 + r;
-    out.push({ m, v, r, cum: (cum - 1) * 100 });
+    previousDate = date;
     prev = v;
+    return { date, m: date.slice(0, 7), v, r, cum: (cum - 1) * 100 };
   });
-  return out;
+}
+
+function drawdown(returns: number[]) {
+  let peak = 1;
+  return returns.map((value) => {
+    const index = 1 + value / 100;
+    if (!Number.isFinite(index)) return NaN;
+    peak = Math.max(peak, index);
+    return (index / peak - 1) * 100;
+  });
 }
 
 function compute(data: any) {
@@ -88,8 +105,9 @@ function compute(data: any) {
       const cost = amt - cp;
       const m1 = amt > 0 ? ch.reduce((s: number, h: any) => s + h.amount * (h.m1 || 0), 0) / amt : null;
       const act = total > 0 ? (amt / total) * 100 : 0;
-      const gap = c.target != null ? (c.target / 100) * total - amt : null;
-      return { ...c, holdings: ch, amt, pnl: cp, ret: cost > 0 && ch.length ? (cp / cost) * 100 : null, m1: ch.length ? m1 : null, act, gap };
+      const target = key === 'invest' ? strategyTargets[c.id] ?? c.target : c.target;
+      const gap = target != null ? (target / 100) * total - amt : null;
+      return { ...c, target, holdings: ch, amt, pnl: cp, ret: cost > 0 && ch.length ? (cp / cost) * 100 : null, m1: ch.length ? m1 : null, act, gap };
     });
     const af = flows.filter((f) => f.account === key);
     const start = af[0]?.date;
@@ -110,10 +128,10 @@ function compute(data: any) {
   const units = flows.reduce((s, f) => s + f.amount / px(f.date), 0);
   const bmVal = units * px(asOf);
   const bmX = xirr([...flows.map((f) => [f.date, -f.amount] as [string, number]), [asOf, bmVal]]);
-  const series = twr(data.monthly, flows);
+  const series = twr(data, flows, invTotal);
   const first = flows[0]?.date;
   const base = px(first);
-  const bmSeries = series.map((s) => (px(s.m === asOf.slice(0, 7) ? asOf : monthEnd(s.m)) / base - 1) * 100);
+  const bmSeries = series.map((s) => (px(s.date) / base - 1) * 100);
   // 每年：我的（各月连乘）与沪深300（同一时段）
   const years: any[] = [];
   const ys = [...new Set(series.map((s) => s.m.slice(0, 4)))];
@@ -125,125 +143,6 @@ function compute(data: any) {
     years.push({ y, me, bm: (px(to) / px(from) - 1) * 100, ytd: to !== `${y}-12-31` });
   });
   return { asOf, accts, totalAssets, invTotal, profit, flowSum, myX, bmVal, bmGain: bmVal - flowSum, bmX, series, bmSeries, years, first };
-}
-
-/* ===== 操作建议：每类资产看三项信号，得出 1–5 级 ===== */
-const LV = ['', '不买', '持有', '可以买', '分批买入', '积极买入'];
-function btcWindow(today: string) {
-  const H: string[] = PUB.halvings || [];
-  const addM = (d: string, m: number) => { const t = new Date(d + 'T00:00:00Z'); t.setUTCMonth(t.getUTCMonth() + m); return t.toISOString().slice(0, 10); };
-  for (const h of H) {
-    const s = addM(h, -PUB.before), e = addM(h, PUB.after);
-    if (today < s) return { inside: false, start: s.slice(0, 7), end: e.slice(0, 7) };
-    if (today <= e) return { inside: true, start: s.slice(0, 7), end: e.slice(0, 7) };
-  }
-  return { inside: false, start: '', end: '' };
-}
-function advise(C: any, data: any) {
-  const inv = C.accts.invest;
-  if (!inv) return null;
-  const cls = (id: string) => inv.classes.find((c: any) => c.id === id) || { act: 0, target: 0, gap: 0, name: id };
-  const st = PUB.stats || {};
-  const sg = (v: number | null | undefined, d = 1) => (v == null ? '—' : signed(v, d, '%'));
-  const pos = (c: any) => {
-    const under = c.target - c.act > 2;
-    if (!c.target) return ['仓位', '目标 0%', -1];
-    if (under) return ['仓位', `${c.act.toFixed(1)}% / 目标 ${c.target}%，差 ¥${fmt(c.gap, 0)}`, 1];
-    if (c.act - c.target > 2) return ['仓位', `${c.act.toFixed(1)}% / 目标 ${c.target}%，超 ¥${fmt(-c.gap, 0)}`, -1];
-    return ['仓位', `${c.act.toFixed(1)}% / 目标 ${c.target}%，已达标`, -1];
-  };
-  const out: any[] = [];
-  const rb = data.settings?.rebalanceMonth || 12;
-
-  // A 股
-  {
-    const c = cls('cn-stock'), pb = PUB.pb300?.value, m = st.csi300 || {};
-    const v = pb == null ? ['估值', 'PB 分位暂无数据', 0] : pb < 30 ? ['估值', `沪深300 PB 分位 ${pb.toFixed(1)}%，低于 30% 的低估线`, 1] : pb > 70 ? ['估值', `沪深300 PB 分位 ${pb.toFixed(1)}%，高于 70%，偏贵`, -1] : ['估值', `沪深300 PB 分位 ${pb.toFixed(1)}%，处于 30%–70% 的中间区`, 0];
-    const mk = ['行情', `近 1 月 ${sg(m.m1)}，距一年高点 ${sg(m.offHigh, 0)}`, (m.m1 ?? 0) <= -5 || (m.offHigh ?? 0) <= -15 ? 1 : (m.m1 ?? 0) >= 8 ? -1 : 0];
-    const p = pos(c);
-    let lv = 2;
-    if (pb == null) lv = c.target - c.act > 2 ? 3 : 2;
-    else if (pb > 70) lv = 1;
-    else if (pb < 30) lv = c.act < 35 ? 5 : 2;
-    else lv = c.target - c.act > 2 ? 4 : 2;
-    const all3 = v[2] === 1 && mk[2] === 1 && p[2] === 1;
-    const why = lv === 5 ? (all3 ? '三项都支持买。' : 'PB 分位进入低估区。') + '分两次买，留出再跌的余地；PB 分位跌破 20% 时可以超过目标。'
-      : lv === 4 ? 'PB 分位在中间区，低配就分两到三次补到目标。'
-      : lv === 1 ? 'PB 分位高于 70%，偏贵，不买；已有的继续持有。'
-      : lv === 3 ? '低配，可以补到目标。' : pb != null && pb < 30 ? '已经超过 35%，先不加。' : '已达标，持有。';
-    out.push({ id: 'cn-stock', n: c.name || 'A 股', c, lv, sig: [v, mk, p], why, cond: pb != null && pb < 30 ? 'PB 分位仍低于 30% 时' : 'PB 分位仍低于 70% 时' });
-  }
-  // 国内债
-  {
-    const c = cls('cn-bond'), y = PUB.cn10y?.value, b = st.cbond || {};
-    const v = y == null ? ['利率', '国债收益率暂无数据', 0] : y < 2 ? ['利率', `10 年国债 ${y.toFixed(2)}%，处于低位，债券不便宜`, 0] : y > 2.8 ? ['利率', `10 年国债 ${y.toFixed(2)}%，处于高位，债券性价比高`, 1] : ['利率', `10 年国债 ${y.toFixed(2)}%，处于中间水平`, 0];
-    const mk = ['行情', `中债新综指近 1 年 ${sg(b.y1)}，最大回撤 ${sg(b.mdd, 2)}`, 0];
-    const p = pos(c), lv = c.target - c.act > 2 ? 3 : 2;
-    out.push({ id: 'cn-bond', n: c.name || '国内债', c, lv, sig: [v, mk, p], why: lv === 3 ? '长期策略对债券不择时，低配就补，一次买入即可。' : '已达标，持有。' });
-  }
-  // 纳指 100
-  {
-    const c = cls('us-stock'), x = PUB.excape?.value, m = st.ndx || {};
-    const v = ['估值', x == null ? '超额 CAPE 暂无数据' : `超额 CAPE 收益率 ${signed(x, 2, '%')}（待研究，仅参考）`, 0];
-    const deep = (m.offHigh ?? 0) <= -15;
-    const mk = ['行情', `近 1 月 ${sg(m.m1)}，距一年高点 ${sg(m.offHigh, 0)}`, deep ? 1 : 0];
-    const p = pos(c);
-    let lv = 2, act = '';
-    if (c.target - c.act > 2) lv = 3;
-    else if (deep && c.act < c.target + 5) { lv = 3; act = '小额加仓'; }
-    out.push({ id: 'us-stock', n: c.name || '纳指 100', c, lv, act, sig: [v, mk, p], small: !!act, why: lv === 3 ? (act ? '距高点回撤超过 15%，可以小额加。' : '低配，可以分批补到目标。') : '仓位已满，回调也不深。距高点回撤超过 15% 时可以小额加。' });
-  }
-  // 黄金
-  {
-    const c = cls('gold'), g = PUB.goldMom24, m = st.gold || {};
-    const v = ['趋势', g == null ? '动量暂无数据' : `24 个月动量 ${signed(g, 1, '%')}，长期${g > 0 ? '仍向上' : '转弱'}`, 0];
-    const deep = (m.offHigh ?? 0) <= -15;
-    const mk = ['行情', `近 1 月 ${sg(m.m1)}，距一年高点 ${sg(m.offHigh, 0)}`, deep ? 1 : 0];
-    const p = pos(c), lv = c.target - c.act > 2 ? 3 : 2;
-    const over = c.act - c.target > 2;
-    out.push({ id: 'gold', n: c.name || '黄金', c, lv, sig: [v, mk, p], why: lv === 3 ? '低配就补；不追涨也不抄底，分季度买。' : over ? `${deep ? '跌得不少，但' : ''}已经超配。先不加，${rb} 月再平衡时决定是否减回 ${c.target}%。` : '已达标，持有。' });
-  }
-  // 比特币
-  const win = btcWindow(PUB.date || C.asOf);
-  {
-    const c = cls('btc'), m = st.btc || {};
-    const v = win.inside ? ['周期', `在减半窗口内，至 ${win.end}`, 1] : ['周期', `不在减半窗口，${win.start} 开启`, -1];
-    const deep = (m.offHigh ?? 0) <= -20;
-    const mk = ['行情', `近 1 年 ${sg(m.y1, 0)}，距一年高点 ${sg(m.offHigh, 0)}`, deep ? 1 : 0];
-    const p = pos(c);
-    const lv = win.inside ? (c.target - c.act > 2 ? 4 : 2) : 1;
-    out.push({ id: 'btc', n: c.name || '比特币', c, lv, act: win.inside ? (lv === 4 ? '买到目标' : '') : '等待窗口', fixedAmt: win.inside ? '' : `${win.start} 开启`, sig: [v, mk, p], why: win.inside ? '在窗口内，买到目标 5%。' : `长期策略只在减半窗口内持有。${deep ? '价格虽然大跌，' : ''}窗口开启前不买。` });
-  }
-  // 美债
-  {
-    const c = cls('us-bond'), y = PUB.us10y?.value, m = st.ief || {};
-    const high = y != null && y >= 4.5;
-    out.push({ id: 'us-bond', n: '美债', c, lv: 1, act: '不配置', fixedAmt: '目标 0%', sig: [['利率', y == null ? '美债收益率暂无数据' : `10 年美债 ${y.toFixed(2)}%，处于${high ? '高位' : '中间水平'}`, high ? 1 : 0], ['行情', `IEF 近 1 月 ${sg(m.m1)}，近 1 年 ${sg(m.y1)}`, 0], ['仓位', 'Q3 配置不含美债', -1]], why: '不在配置里。' + (high ? '收益率较高，想加入的话可以另做研究。' : '') });
-  }
-
-  // 现金分配：强度高的先分；金额按 ¥500 取整
-  let left = inv.cash || 0;
-  [...out].filter((a) => a.lv >= 3 && (a.c.gap > 0 || a.small)).sort((a, b) => b.lv - a.lv || b.c.gap - a.c.gap).forEach((a) => {
-    const gap = a.small ? Math.min(1000, left) : a.c.gap;
-    let now = a.lv === 5 ? floor500(gap * 0.6) : a.lv === 4 ? floor500(gap / 2) : floor500(Math.min(gap, left));
-    now = Math.min(now, floor500(left));
-    if (now < 500) return;
-    a.now = now; left -= now;
-    if (a.lv >= 4) { const nx = round500(gap - now); if (nx >= 500) a.next = nx; }
-  });
-  out.forEach((a) => {
-    a.act = a.act || LV[a.lv];
-    a.amt = a.fixedAmt || (a.now ? `本月 ¥${fmt(a.now, 0)}` + (a.next ? ` · 下月 ¥${fmt(a.next, 0)}` : '') : a.lv <= 2 ? '不加仓' : '现金不够，下次再买');
-  });
-
-  // 养老金：跟随 A 股的估值
-  const pen = C.accts.pension, aLv = out[0].lv;
-  let penPlan: any = null;
-  if (pen && pen.cash >= 500) {
-    const months = aLv === 5 ? 3 : aLv === 4 ? 6 : 0;
-    penPlan = months ? { months, each: Math.round(pen.cash / months / 100) * 100, why: aLv === 5 ? 'A 股在低估区，可以开始投' : 'A 股估值中性，拉长到半年投完' } : { months: 0, why: 'A 股估值偏高，先放着，等 PB 分位回落' };
-  }
-  return { list: out, left, pen: penPlan, win, rb, goldOver: cls('gold').act - cls('gold').target > 2 ? -cls('gold').gap : 0 };
 }
 
 /* ===== 绘图 ===== */
@@ -261,15 +160,17 @@ function lineChart(box: HTMLElement, xs: string[], series: any[], o: any) {
   const id = 'g' + ++uid;
   box.textContent = '';
   const W = box.clientWidth, H = box.clientHeight, L = o.left || 46, R = 66, T = 14, B = 26, n = xs.length;
-  if (n < 2 || W < 50) return;
+  if (n < 2) { box.appendChild(el('p', 'note', '所选区间还没有足够的快照。')); return; }
+  if (W < 120) return;
   const all: number[] = [];
   series.forEach((s) => all.push(...s.v));
   let mn = Math.min(...all), mx = Math.max(...all);
   if (o.zero) { mn = Math.min(mn, 0); mx = Math.max(mx, 0); }
   const sc = nice(mn, mx, 4);
-  const X = (i: number) => L + (i / (n - 1)) * (W - L - R);
+  const times = xs.map(day);
+  const X = (i: number) => L + (times[i] - times[0]) / (times[n - 1] - times[0]) * (W - L - R);
   const Y = (v: number) => T + (1 - (v - sc.lo) / (sc.hi - sc.lo)) * (H - T - B);
-  const svg = S('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', tabindex: 0, 'aria-label': `${o.label}，${xs[0]} 至 ${xs[n - 1]}。` + series.map((s) => `${s.name}最新 ${o.fmt(s.v[n - 1])}`).join('，') + '。可用左右方向键逐月查看。' }, box);
+  const svg = S('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', tabindex: 0, 'aria-label': `${o.label}，${xs[0]} 至 ${xs[n - 1]}。` + series.map((s) => `${s.name}最新 ${o.fmt(s.v[n - 1])}`).join('，') + '。可用左右方向键逐点查看。' }, box);
   const defs = S('defs', {}, svg);
   const lg = S('linearGradient', { id: id + 'l', x1: 0, x2: 1, y1: 0, y2: 0 }, defs);
   S('stop', { offset: 0, style: 'stop-color:var(--accent)' }, lg); S('stop', { offset: 1, style: 'stop-color:var(--accent-2)' }, lg);
@@ -279,11 +180,14 @@ function lineChart(box: HTMLElement, xs: string[], series: any[], o: any) {
     S('line', { x1: L, x2: W - R + 8, y1: Y(t), y2: Y(t), class: t === 0 && o.zero ? 'zero' : 'gl' }, svg);
     S('text', { x: L - 10, y: Y(t) + 3.5, 'text-anchor': 'end', class: 'ax' }, svg).textContent = o.tick(t);
   });
-  xs.forEach((x, i) => {
-    const m = +x.slice(5); let lab: string | null = null;
-    if (n > 14) { if (m === 1) lab = x.slice(0, 4); } else if ((m - 1) % 2 === 0) lab = m === 1 ? x.slice(0, 4) : m + '月';
-    if (lab && X(i) > L + 12 && X(i) < W - R) S('text', { x: X(i), y: H - 6, 'text-anchor': 'middle', class: 'ax' }, svg).textContent = lab;
-  });
+  const labelCount = Math.max(2, Math.floor((W - L - R) / 90));
+  for (let i = 0; i <= labelCount; i++) {
+    const t = times[0] + (times[n - 1] - times[0]) * i / labelCount;
+    const date = new Date(t).toISOString().slice(0, 10);
+    const label = o.shortDates ? date.slice(5) : date.slice(0, 7);
+    const x = L + (W - L - R) * i / labelCount;
+    S('text', { x, y: H - 6, 'text-anchor': 'middle', class: 'ax' }, svg).textContent = label;
+  }
   const ends: any[] = [];
   series.slice().reverse().forEach((s) => {
     const d = s.v.map((v: number, i: number) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1)).join(' ');
@@ -316,7 +220,7 @@ function lineChart(box: HTMLElement, xs: string[], series: any[], o: any) {
   };
   const hide = () => { hv.setAttribute('visibility', 'hidden'); dots.forEach((d) => d.setAttribute('visibility', 'hidden')); tip.style.opacity = '0'; };
   const hit = S('rect', { x: L, y: 0, width: Math.max(0, W - L - R), height: H, fill: 'transparent' }, svg);
-  hit.addEventListener('pointermove', (e: PointerEvent) => { const r = svg.getBoundingClientRect(), p = (e.clientX - r.left) * (W / r.width); show(Math.max(0, Math.min(n - 1, Math.round(((p - L) / (W - L - R)) * (n - 1))))); });
+  hit.addEventListener('pointermove', (e: PointerEvent) => { const r = svg.getBoundingClientRect(), p = (e.clientX - r.left) * (W / r.width); let i = 0; while (i + 1 < n && p > (X(i) + X(i + 1)) / 2) i++; show(i); });
   hit.addEventListener('pointerleave', hide);
   svg.addEventListener('focus', () => show(cur));
   svg.addEventListener('blur', hide);
@@ -412,13 +316,13 @@ function renderHero(C: any, data: any) {
   parts.forEach((p) => {
     const share = (p.v / tot) * 100;
     const b = el('div', p.cls); b.style.flex = `${share} 1 0`; b.tabIndex = 0; b.title = `${p.name} ${yuan(p.v)}（${share.toFixed(1)}%）`; seg.appendChild(b);
-    const a = el('a'); a.href = p.k === 'cash' ? '#cash' : `#acct-${p.k}`;
+    const a = el(p.k === 'cash' ? 'span' : 'a'); if (p.k !== 'cash') a.href = `#acct-${p.k}`;
     const i = el('i'); i.style.background = p.c; a.appendChild(i); a.appendChild(document.createTextNode(p.name + ' '));
     a.appendChild(el('b', null, yuan(p.v))); a.appendChild(el('span', null, share.toFixed(1) + '%')); leg.appendChild(a);
   });
   wrap.appendChild(seg); wrap.appendChild(leg); box.appendChild(wrap);
   const toc = el('nav', 'toc'); toc.setAttribute('aria-label', '本页目录');
-  [['#perf', '收益走势'], ['#advice', '操作建议'], ['#acct-invest', '理财账户'], ['#acct-pension', '养老金'], ['#cash', '现金流']].forEach(([h, t]) => { const a = el('a', null, t); a.href = h; toc.appendChild(a); });
+  [['#perf', '收益走势'], ['#acct-invest', '理财账户'], ['#acct-pension', '养老金'], ['#advice', '操作建议']].forEach(([h, t]) => { const a = el('a', null, t); a.href = h; toc.appendChild(a); });
   box.appendChild(toc);
 }
 
@@ -426,25 +330,45 @@ let PERF: any = null, perfBound = false;
 const perfState = { mode: 'ret', range: 0 };
 function drawPerf(animate: boolean) {
   if (!PERF) return;
-  const { xs, ret, val, bm, C } = PERF, last = xs.length - 1;
+  const { xs, ret, val, bm, dd, bmDd, C } = PERF, last = xs.length - 1;
   const box = $('ch'), ro = $('readout'), note = $('perf-note');
-  const s = perfState.range ? Math.max(0, xs.length - perfState.range) : 0, cut = (a: any[]) => a.slice(s);
+  const cutoff = day(xs[last]) - perfState.range * 864e5;
+  const start = perfState.range ? xs.findIndex((date: string) => day(date) >= cutoff) : 0;
+  const cut = (values: any[]) => values.slice(start);
+  const ranges = cut(xs);
+  const key = (box: HTMLElement, cls: string, label: string, value: string) => {
+    const d = el('div');
+    d.append(el('i', cls), document.createTextNode(label), el('b', null, value));
+    box.appendChild(d);
+  };
+  const series = (my: number[], bench: number[]) => {
+    const lines = [{ name: '我的', v: cut(my), main: true }];
+    if (cut(bench).every(Number.isFinite)) lines.push({ name: '沪深300', v: cut(bench), main: false });
+    return lines;
+  };
+  const opts = { zero: true, left: 48, animate, shortDates: perfState.range > 0 && perfState.range <= 182, fmt: (v: number) => signed(v, 1, '%'), tick: pct };
   ro.textContent = '';
-  const key = (cls: string, label: string, v: string) => { const d = el('div'); d.appendChild(el('i', cls)); d.appendChild(document.createTextNode(label)); d.appendChild(el('b', null, v)); ro.appendChild(d); };
   if (perfState.mode === 'ret') {
-    key('me', '我的', signed(ret[last], 1, '%')); key('bm', '沪深300', signed(bm[last], 1, '%'));
-    lineChart(box, cut(xs), [{ name: '我的', v: cut(ret), main: true }, { name: '沪深300', v: cut(bm) }], { label: '累计收益（时间加权）', zero: true, left: 48, animate, fmt: (v: number) => signed(v, 1, '%'), tick: pct });
-    note.textContent = `时间加权累计收益：加钱不会让曲线跳变，可以直接和指数比。每笔钱从进入那天起计：2026-10-31 以前按买入日，以后按每年 1 月 1 日存入日，没投出去的现金也算在内。沪深300 从 ${C.first} 起算，价格指数不含分红。`;
+    key(ro, 'me', '我的', signed(ret[last], 1, '%'));
+    if (Number.isFinite(bm[last])) key(ro, 'bm', '沪深300', signed(bm[last], 1, '%'));
+    lineChart(box, ranges, series(ret, bm), { ...opts, label: '累计收益（时间加权）' });
+    note.textContent = `修正 Dietz 分段连乘，按到账日计外部现金流。沪深300 从 ${C.first || '账户起点'} 起算，为不含分红的价格指数。`;
   } else {
-    key('me', '计入市值', yuan(val[last]));
-    lineChart(box, cut(xs), [{ name: '市值', v: cut(val), main: true }], { label: '计入统计的市值', area: true, zero: true, left: 44, animate, fmt: (v: number) => yuan(v), tick: wan });
-    note.textContent = '计入统计的市值：2026-10-31 以前只含已买入的部分，之后含两个账户的全部资金（包括没投的现金）。加钱的月份市值会跳升，这是存入，不是收益。';
+    key(ro, 'me', '计入市值', yuan(val[last]));
+    lineChart(box, ranges, [{ name: '市值', v: cut(val), main: true }], { label: '计入统计的市值', area: true, zero: true, left: 44, animate, shortDates: opts.shortDates, fmt: (v: number) => yuan(v), tick: wan });
+    note.textContent = '计入统计的市值包含账户内待投资金。外部资金进出会改变市值。';
   }
+  const ddReadout = $('dd-readout');
+  ddReadout.textContent = '';
+  key(ddReadout, 'me', '当前回撤', signed(dd[last], 1, '%'));
+  key(ddReadout, 'me', '所选区间最深回撤', signed(Math.min(...cut(dd)), 1, '%'));
+  lineChart($('ch-dd'), ranges, series(dd, bmDd), { ...opts, label: '距前期最高点的回撤' });
+  $('dd-note').textContent = '按累计收益净值 ÷ 截至当时历史最高净值 − 1 计算。切换区间仍沿用此前峰值；旧历史沿用月度点，新增日度快照后按日显示。';
 }
 function renderPerf(C: any) {
-  const xs = C.series.map((s: any) => s.m), last = xs.length - 1;
-  const ret = C.series.map((s: any) => Math.round(s.cum * 100) / 100), val = C.series.map((s: any) => s.v), bm = C.bmSeries.map((v: number) => Math.round(v * 100) / 100);
-  PERF = { xs, ret, val, bm, C };
+  const xs = C.series.map((s: any) => s.date);
+  const ret = C.series.map((s: any) => s.cum), val = C.series.map((s: any) => s.v), bm = C.bmSeries;
+  PERF = { xs, ret, val, bm, dd: drawdown(ret), bmDd: drawdown(bm), C };
   const box = $('ch'), yb = $('ch-yr');
   if (!perfBound) {
     perfBound = true;
@@ -454,7 +378,7 @@ function renderPerf(C: any) {
     }));
     bind('mode', 'mode'); bind('range', 'range');
     let w1 = 0, w2 = 0;
-    new ResizeObserver(() => { if (box.clientWidth !== w1) { const first = !w1; w1 = box.clientWidth; if (!first) drawPerf(false); } }).observe(box);
+    new ResizeObserver(() => { if (box.clientWidth !== w1) { w1 = box.clientWidth; drawPerf(false); } }).observe(box);
     new ResizeObserver(() => { if (yb.clientWidth !== w2) { const first = !w2; w2 = yb.clientWidth; if (!first && PERF) yearChart(yb, PERF.C.years); } }).observe(yb);
   }
   drawPerf(true);
@@ -464,56 +388,37 @@ function renderPerf(C: any) {
   const d = el('div'); d.appendChild(el('b', null, `${wins} / ${C.years.length}`)); d.appendChild(document.createTextNode('年跑赢沪深300')); $('yr-readout').appendChild(d);
   $('yr-note').textContent = `每年按时间加权计算，与沪深300 取同一时段：首年从 ${C.first} 首次买入起算，今年截至 ${C.asOf}。沪深300 为价格指数，不含分红。`;
   const tb = $('curve-table').querySelector('tbody')!; tb.textContent = '';
-  for (let i = last; i >= 0; i--) { const tr = el('tr'); [xs[i], money(val[i], 0), signed(ret[i], 1, '%'), signed(bm[i], 1, '%')].forEach((t) => tr.appendChild(el('td', null, t))); tb.appendChild(tr); }
+  const months = new Map<string, number>();
+  C.series.forEach((s: any, i: number) => months.set(s.m, i));
+  for (const [m, i] of [...months].reverse()) {
+    const tr = el('tr');
+    [m, money(val[i], 0), signed(ret[i], 1, '%'), Number.isFinite(bm[i]) ? signed(bm[i], 1, '%') : '—'].forEach((t) => tr.appendChild(el('td', null, t)));
+    tb.appendChild(tr);
+  }
 }
 
-function renderAdvice(A: any, C: any, data: any) {
-  $('adv-src').textContent = `依据 ${PUB.date || ''} 行情与长期策略 · 仅供参考，你来决定`;
-  const sum = $('adv-sum'); sum.textContent = '';
-  const inv = C.accts.invest, pen = C.accts.pension;
-  const card = (color: string, title: string, amount: number, items: [string, string, string][]) => {
-    const c = el('div', 'sum'), k = el('div', 'sum-k'), i = el('i'); i.style.background = color;
-    k.appendChild(i); k.appendChild(document.createTextNode(`${title} · 待投 `)); k.appendChild(el('b', 'mono', yuan(amount))); c.appendChild(k);
-    const ul = el('ul');
-    items.forEach(([when, what, em]) => { const li = el('li'); li.appendChild(el('span', 'mono', when)); li.appendChild(document.createTextNode(what)); if (em) li.appendChild(el('em', null, em)); ul.appendChild(li); });
-    c.appendChild(ul); sum.appendChild(c);
-  };
-  if (inv) {
-    const now = A.list.filter((a: any) => a.now), next = A.list.filter((a: any) => a.next);
-    const items: [string, string, string][] = [];
-    if (now.length) items.push(['本月', now.map((a: any) => `${a.n} ¥${fmt(a.now, 0)}`).join(' · '), A.left >= 500 ? `余 ¥${fmt(A.left, 0)}` : '']);
-    next.forEach((a: any) => items.push(['下月', `${a.n} ¥${fmt(a.next, 0)}`, a.cond || '']));
-    if (!items.length) items.push(['现在', '暂时没有适合买的，现金先留着', '']);
-    card('var(--c2)', inv.name, inv.cash || 0, items);
-  }
-  if (pen && A.pen) {
-    const p = A.pen, prod = data.settings?.pensionProduct || '偏股养老基金';
-    card('var(--c1)', pen.name, pen.cash || 0, [p.months ? [`${p.months} 个月`, `每月约 ¥${fmt(p.each, 0)} 定投${prod}`, p.why] : ['现在', '先不投', p.why]]);
-  }
+function renderAdvice(items: ReturnType<typeof strategyAdvice>, C: any) {
   const box = $('adv'); box.textContent = '';
-  const MARK: Record<string, [string, string]> = { '1': ['+', '支持买入'], '0': ['·', '中性'], '-1': ['−', '不支持买入'] };
-  A.list.forEach((d: any) => {
-    const c = el('div', 'adv lv' + d.lv), h = el('div', 'adv-h'), nm = el('div');
-    nm.appendChild(el('b', null, d.n)); nm.appendChild(el('small', null, inv.name)); h.appendChild(nm);
-    const lv = el('div', 'lvl'); lv.setAttribute('role', 'img'); lv.setAttribute('aria-label', `建议强度 ${d.lv} / 5：${LV[d.lv]}`);
-    for (let i = 1; i <= 5; i++) lv.appendChild(el('i', i <= d.lv ? 'on' : null));
-    h.appendChild(lv); c.appendChild(h);
-    const a = el('div', 'adv-act'); a.appendChild(el('span', null, d.act)); a.appendChild(el('em', null, d.amt)); c.appendChild(a);
-    const ul = el('ul', 'sig');
-    d.sig.forEach((s: any) => {
-      const li = el('li'), m = MARK[String(s[2])];
-      const b = el('span', 'mk s' + (s[2] > 0 ? 'p' : s[2] < 0 ? 'n' : 'z'), m[0]); b.title = m[1]; b.setAttribute('aria-label', m[1]);
-      li.appendChild(b); li.appendChild(el('span', 'sl', s[0])); li.appendChild(el('span', 'st', s[1])); ul.appendChild(li);
-    });
-    c.appendChild(ul); c.appendChild(el('div', 'why', d.why)); box.appendChild(c);
-  });
-  const foot = $('adv-foot'); foot.textContent = '';
-  const eb = el('span', 'eb', 'Schedule'); eb.style.letterSpacing = '.12em'; foot.appendChild(eb);
-  const y = Number(C.asOf.slice(0, 4)), mo = Number(C.asOf.slice(5, 7));
-  const rbY = mo > A.rb ? y + 1 : y;
-  const it = (d: string, t: string) => { const s = el('span'); s.appendChild(el('b', 'mono', d)); s.appendChild(document.createTextNode(t)); foot.appendChild(s); };
-  it(`${rbY}-${String(A.rb).padStart(2, '0')}`, ' 年度再平衡' + (A.goldOver > 0 ? `，黄金超配 ¥${fmt(A.goldOver, 0)}，看是否减回` : ''));
-  if (A.win.start && !A.win.inside) it(A.win.start, ' 比特币减半窗口开启');
+  const holdings = new Map(C.accts.invest?.classes.map((c: any) => [c.id, c.act]) ?? []);
+  for (const item of items) {
+    const card = el('div', 'adv');
+    const head = el('div', 'adv-h');
+    head.append(el('b', null, item.name), el('small', null, `战略中枢 ${strategyTargets[item.id]}%`));
+    const action = el('div', 'adv-act');
+    action.append(el('span', null, item.target == null ? '待复核' : `策略仓位 ${item.target}%`));
+    const actual = Number(holdings.get(item.id) ?? 0);
+    if (C.accts.invest) action.append(el('em', null, `当前 ${actual.toFixed(1)}%`));
+    const list = el('ul', 'sig');
+    for (const [label, value] of item.signals) {
+      const row = el('li');
+      row.append(el('span', 'sl', label), el('span', 'st', value));
+      list.appendChild(row);
+    }
+    card.append(head, action);
+    if (item.signals.length) card.append(list);
+    card.append(el('div', 'why', item.note));
+    box.appendChild(card);
+  }
 }
 
 function renderAccount(key: string, C: any, A: any) {
@@ -533,7 +438,7 @@ function renderAccount(key: string, C: any, A: any) {
 
   // 分组持仓表
   const advBy: Record<string, any> = {};
-  (A?.list || []).forEach((d: any) => { advBy[d.id] = d; });
+  if (key === 'invest') for (const d of A) advBy[d.id] = d;
   const scale = withTarget ? 50 : 100;
   const gt = el('div', 'gt'); gt.setAttribute('role', 'table'); gt.setAttribute('aria-label', a.name + '持仓');
   const hd = el('div', 'row hd'); hd.setAttribute('role', 'row');
@@ -568,13 +473,11 @@ function renderAccount(key: string, C: any, A: any) {
   a.classes.filter((c: any) => !c.hidden).forEach((c: any) => {
     const d = advBy[c.id];
     const gapTxt = c.target == null ? '' : Math.abs(c.gap) < a.total * 0.02 ? '已达标' : c.gap > 0 ? `差 ¥${fmt(c.gap, 0)}` : `超 ¥${fmt(-c.gap, 0)}`;
-    row({ t: 'cls', n: c.name, s: c.note, act: c.act, tgt: c.target, amt: c.holdings.length ? c.amt : null, pnl: c.holdings.length ? c.pnl : null, ret: c.ret, m1: c.m1, gap: gapTxt, pill: d ? d.act : c.holdings.length ? '持有' : '', go: d ? d.lv >= 3 : false });
+    row({ t: 'cls', n: c.name, s: c.note, act: c.act, tgt: c.target, amt: c.holdings.length ? c.amt : null, pnl: c.holdings.length ? c.pnl : null, ret: c.ret, m1: c.m1, gap: gapTxt, pill: d ? d.target == null ? '待复核' : `策略 ${d.target}%` : c.holdings.length ? '持有' : '', go: d?.target != null && d.target > c.act });
     if (c.holdings.length > 1) c.holdings.forEach((h: any) => row({ t: 'sub', n: h.name, amt: h.amount, pnl: h.pnl, ret: h.ret, m1: h.m1 }));
   });
   if (a.cash) {
     let pill = '待投', go = false;
-    if (key === 'invest' && A) { const used = A.list.reduce((s: number, d: any) => s + (d.now || 0), 0); pill = used ? `本月用 ¥${fmt(used, 0)}` : '先留着'; go = used > 0; }
-    if (key === 'pension' && A?.pen) { pill = A.pen.months ? `分 ${A.pen.months} 个月投入` : '先不投'; go = !!A.pen.months; }
     row({ t: 'cls', cash: true, n: a.cashName || '待投现金', s: a.cashNote, act: (a.cash / a.total) * 100, amt: a.cash, pill, go });
   }
   (a.extra || []).forEach((x: any) => row({ t: 'fee', n: x.name, s: x.note, pnl: x.pnl }));
@@ -612,36 +515,6 @@ function renderAccount(key: string, C: any, A: any) {
   }
 }
 
-function renderCash(data: any) {
-  const ca = data.cashAssets, sp = data.spending;
-  const box = $('cash');
-  if (!ca && !sp) { box.hidden = true; return; }
-  $('spend-month').textContent = sp?.month || '';
-  const st = $('cash-stats'); st.textContent = '';
-  const stat = (label: string, v: number, dec: number, sub: (d: HTMLElement) => void, dot = false) => {
-    const d = el('div'), l = el('div', 'l');
-    if (dot) { const i = el('i'); Object.assign(i.style, { display: 'inline-block', width: '8px', height: '8px', borderRadius: '2px', background: 'var(--c3)', marginRight: '8px' }); l.appendChild(i); }
-    l.appendChild(document.createTextNode(label)); d.appendChild(l);
-    const vv = el('div', 'v'); vv.appendChild(el('span', 'cur', '¥')); const n = el('span'); vv.appendChild(n); d.appendChild(vv); countUp(n, v, dec);
-    sub(d); st.appendChild(d);
-  };
-  if (ca) stat('现金资产', ca.amount, 0, (d) => { const s = el('div', 's'); if (ca.prev != null) { s.appendChild(document.createTextNode(`较 ${ca.prevLabel || '上月'} `)); s.appendChild(el('b', dir(ca.amount - ca.prev), syuan(ca.amount - ca.prev, 0))); } if (ca.asOf) s.appendChild(document.createTextNode(` · 余额日期 ${ca.asOf}`)); d.appendChild(s); }, true);
-  if (sp) {
-    const used = sp.budget ? (sp.total / sp.budget) * 100 : null;
-    stat('本月支出', sp.total, 2, (d) => {
-      if (used != null) { const m = el('div', 'meter'); m.setAttribute('role', 'img'); m.setAttribute('aria-label', `已用预算 ${used.toFixed(1)}%`); const i = el('i'); i.style.width = Math.min(100, used) + '%'; m.appendChild(i); d.appendChild(m); }
-      const s = el('div', 's'); if (sp.budget) { s.appendChild(document.createTextNode('预算 ')); s.appendChild(el('b', null, yuan(sp.budget))); s.appendChild(document.createTextNode(` · 已用 `)); s.appendChild(el('b', null, used!.toFixed(1) + '%')); }
-      if (sp.count) s.appendChild(document.createTextNode(` · ${sp.count} 笔`)); d.appendChild(s);
-    });
-    if (sp.budget) stat('本月结余', sp.budget - sp.total, 2, (d) => { const s = el('div', 's'); s.appendChild(document.createTextNode('占预算 ')); s.appendChild(el('b', null, ((1 - sp.total / sp.budget) * 100).toFixed(1) + '%')); d.appendChild(s); });
-    const cats = [...(sp.cats || [])].sort((a: any, b: any) => b[1] - a[1]), max = cats[0]?.[1] || 1;
-    const fill = (ul: HTMLElement, list: any[]) => { ul.textContent = ''; list.forEach((c) => { const li = el('li'); li.appendChild(el('span', null, c[0])); const w = el('div'), b = el('div', 'b'); b.style.width = (c[1] / max) * 100 + '%'; w.appendChild(b); li.appendChild(w); li.appendChild(el('span', 'a', money(c[1]))); li.appendChild(el('span', 'p', ((c[1] / sp.total) * 100).toFixed(1) + '%')); ul.appendChild(li); }); };
-    fill($('cats'), cats.slice(0, 3));
-    const rest = cats.slice(3);
-    if (rest.length) { fill($('cats-more'), rest); $('cats-more-sum').textContent = `其余 ${rest.length} 类 · ${yuan(rest.reduce((s: number, c: any) => s + c[1], 0), 2)}`; } else ($('cats-more-box') as HTMLElement).hidden = true;
-  }
-}
-
 let lit = false;
 function spotlight() {
   if (lit) return; lit = true;
@@ -653,14 +526,14 @@ function spotlight() {
 
 function render(data: any, meta: any) {
   const C = compute(data);
-  const A = advise(C, data);
+  const now = new Date(Date.now() + 8 * 3600000).toISOString();
+  const A = strategyAdvice(PUB, now.slice(0, 10), now.slice(11, 16) >= '15:00');
   $('gate').hidden = true; $('app').hidden = false;
   renderHero(C, data);
   renderPerf(C);
-  if (A) renderAdvice(A, C, data); else $('advice').hidden = true;
+  renderAdvice(A, C);
   renderAccount('invest', C, A);
   renderAccount('pension', C, A);
-  renderCash(data);
   spotlight();
   $('tb-info').textContent = `数据截至 ${data.asOf}` + (meta?.uploadedAt ? ` · 上传于 ${meta.uploadedAt.slice(0, 16)}（UTC）` : '') + (data.source ? ` · ${data.source}` : '');
   // 页面数据会被粒子层读取位置，渲染完通知一次尺寸变化

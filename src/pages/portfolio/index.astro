@@ -1,7 +1,7 @@
 ---
 import Base from '../../layouts/Base.astro';
 import P from '../../data/portfolio.json';
-import { quotes, arrow, fmt, isDemo } from '../../lib-markets';
+import { quotes, arrow, fmt, isDemo, updatedAt } from '../../lib-markets';
 
 const states: Record<string, { glyph: string; cls: string }> = {
   buy: { glyph: '●', cls: 'buy' }, track: { glyph: '–', cls: 'wait' }, half: { glyph: '◐', cls: 'half' }, plan: { glyph: '■', cls: 'plan' }, wait: { glyph: '○', cls: 'wait' },
@@ -11,7 +11,10 @@ const states: Record<string, { glyph: string; cls: string }> = {
 const mi = (ym: string) => { const [y, m] = ym.split('-').map(Number); return (y - 2026) * 12 + (m - 1); };
 const T0 = 0, T1 = 48;
 const pct = (i: number) => ((i - T0) / (T1 - T0)) * 100;
-const nowIdx = mi(P.report.readingsAsOf);
+const marketDate = updatedAt
+  ? new Date(Date.parse(updatedAt) + 8 * 3600000).toISOString().slice(0, 10)
+  : P.report.readingsAsOf;
+const nowIdx = mi(marketDate);
 
 const all = quotes();
 let indicators: Record<string, { points: [string, number][] }> = {};
@@ -81,7 +84,7 @@ const charts = Object.fromEntries((P.signals as any[]).filter((x) => x.chart).ma
         <button type="button" data-range="1825">5 年</button>
         <button type="button" data-range="3650">10 年</button>
       </div>
-      <span class="fine" style="margin:0">{isDemo ? '示例数据' : '行情每天自动更新'} · 读数日期 {P.report.readingsAsOf}</span>
+      <span class="fine" style="margin:0">{isDemo ? '示例数据' : '行情每天自动更新'} · 行情日期 {marketDate}</span>
     </div>
     {groups.map((g) => (
     <div class="grp">
@@ -106,13 +109,13 @@ const charts = Object.fromEntries((P.signals as any[]).filter((x) => x.chart).ma
           )}
           {!s.chart && <p class="nodata">暂无免费数据源，待接入</p>}
           <div class="bottom" hidden={!(s.metric || s.stateText || s.reading || s.readIndicator || s.showLive || s.gauge)}>
-          {s.metric && <div class="metric">{s.metric}</div>}
+          {s.metric && <div class="metric">{s.metric}{s.readingAsOf && <span class="sub mono"> · {s.readingAsOf}</span>}{s.anchorAsOf && <span class="sub mono"> · CAPE 锚点 {s.anchorAsOf}</span>}</div>}
           <div class="rd">
             <div class="reading mono">{s.live ? (s.showLive && live(s.live) ? `${fmt(live(s.live)!.last, live(s.live)!.decimals)}${live(s.live)!.suffix}` : '') : s.readIndicator ? (indLast(s.readIndicator) != null ? `${indLast(s.readIndicator)!.toFixed(2)}%` : '') : s.reading}</div>
             {s.stateText && <span class={`pill ${states[s.state].cls}`}><i aria-hidden="true">{states[s.state].glyph}</i>{s.stateText}</span>}
           </div>
 
-          {s.gauge?.type === 'range' && (
+          {s.gauge?.type === 'range' && s.readingAsOf && (
             <div class="gauge" role="img" aria-label={`${s.metric} ${s.gauge.value}${s.gauge.unit}，阈值 ${s.gauge.marks.join('、')}`}>
               <div class="track">
                 <span class="zone z1" style={`width:${s.gauge.marks[0]}%`}></span>
@@ -163,7 +166,7 @@ const charts = Object.fromEntries((P.signals as any[]).filter((x) => x.chart).ma
     ))}
   </section>
 
-  <p class="fine disclaimer">个人记录，不构成投资建议。</p>
+  <p class="fine disclaimer">超额 CAPE 按标普 500 日收盘价折算 Multpl 估值，并扣除同日 FRED 10 年 TIPS 实际利率。指标日期取实际可用观测日。个人记录，不构成投资建议。</p>
   <script type="application/json" id="pf-data" set:html={JSON.stringify({ mk, charts })} />
 </Base>
 

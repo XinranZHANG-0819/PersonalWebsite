@@ -1,16 +1,16 @@
 {
   "report": {
     "title": "资产组合配置研究（Q3）",
-    "version": "第三稿（2026-10-06）",
-    "readingsAsOf": "2026-12"
+    "version": "U5 双升级（2026-11-30）",
+    "readingsAsOf": "2026-12-03"
   },
   "signals": [
     {
       "id": "cn-stock",
       "asset": "A 股",
       "weight": 30,
-      "metric": "PB 的 10 年滚动分位",
-      "reading": "28%",
+      "metric": "沪深300 PB · 5 年日度分位",
+      "reading": "待更新",
       "gauge": {
         "type": "range",
         "min": 0,
@@ -22,13 +22,11 @@
         ],
         "unit": "%"
       },
-      "state": "buy",
-      "stateText": "买入",
       "chart": {
         "main": "sh000300",
         "indicator": {
-          "id": "pb300",
-          "label": "PB 分位",
+          "id": "pb3005y",
+          "label": "PB 5 年日度分位",
           "decimals": 0,
           "suffix": "%",
           "domain": [
@@ -42,7 +40,10 @@
             100
           ],
           "refs": [
+            10,
+            20,
             30,
+            35,
             70
           ]
         }
@@ -52,7 +53,7 @@
       "id": "us-stock",
       "asset": "美股",
       "weight": 20,
-      "metric": "超额 CAPE 收益率",
+      "metric": "超额 CAPE 收益率（TIPS 版）",
       "reading": "-0.13%",
       "gauge": {
         "type": "zero",
@@ -61,8 +62,6 @@
         "value": -0.1,
         "unit": "%"
       },
-      "state": "wait",
-      "stateText": "等待",
       "chart": {
         "main": "ndx",
         "indicator": {
@@ -71,10 +70,12 @@
           "decimals": 1,
           "suffix": "%",
           "refs": [
-            0
+            0,
+            3.5
           ]
         }
-      }
+      },
+      "readingAsOf": "2026-11-28"
     },
     {
       "id": "btc",
@@ -150,8 +151,6 @@
       "metric": "24 个月动量",
       "reading": "+40.5%",
       "gauge": null,
-      "state": "buy",
-      "stateText": "购入",
       "chart": {
         "main": "gold",
         "indicator": {

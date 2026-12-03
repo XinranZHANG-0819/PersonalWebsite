@@ -45,11 +45,11 @@ h1.nw .cur { font-size: .42em; font-weight: 500; letter-spacing: 0; margin-right
 .seg > div:hover, .seg > div:focus-visible { filter: brightness(1.2); transform: scaleY(1.3); }
 .seg .s1 { background: var(--c1); } .seg .s2 { background: var(--c2); } .seg .s3 { background: var(--c3); }
 .leg3 { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-top: 12px; font-size: 13px; color: var(--ink-2); }
-.leg3 a { display: inline-flex; align-items: center; gap: 8px; }
+.leg3 a, .leg3 > span { display: inline-flex; align-items: center; gap: 8px; }
 .leg3 a:hover { color: var(--ink); }
 .leg3 i { width: 8px; height: 8px; border-radius: 2px; }
 .leg3 b { font-family: var(--mono); font-weight: 500; color: var(--ink); }
-.leg3 span { font-family: var(--mono); color: var(--ink-3); font-size: 12px; }
+.leg3 a span, .leg3 > span span { font-family: var(--mono); color: var(--ink-3); font-size: 12px; }
 .toc { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 26px; }
 .toc a { font-size: 12.5px; color: var(--ink-2); padding: 3px 12px; border: 1px solid var(--card-line); border-radius: 999px; background: var(--card); }
 .toc a:hover { color: var(--ink); border-color: var(--accent); }
@@ -263,7 +263,7 @@ details.more summary:hover { color: var(--ink); }
 :root[data-theme="light"] .adv.lv5 .adv-act span, :root[data-theme="light"] .adv.lv4 .adv-act span { background: linear-gradient(90deg, var(--ink), var(--accent)); -webkit-background-clip: text; background-clip: text; }
 .adv-act em { font-style: normal; font-family: var(--mono); font-size: 12.5px; color: var(--ink-2); }
 .sig { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
-.sig li { display: grid; grid-template-columns: 18px 32px minmax(0, 1fr); align-items: start; gap: 8px; padding: 7px 0; font-size: 12.5px; line-height: 1.5; }
+.sig li { display: grid; grid-template-columns: minmax(68px, auto) minmax(0, 1fr); align-items: start; gap: 8px; padding: 7px 0; font-size: 12.5px; line-height: 1.5; }
 .sig .mk { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; margin-top: 1px; border-radius: 50%; font-family: var(--mono); font-size: 12px; font-weight: 600; line-height: 1; }
 .sig .mk.sp { color: var(--bg); background: var(--accent-2); box-shadow: 0 0 8px color-mix(in srgb, var(--accent-2) 60%, transparent); }
 :root[data-theme="light"] .sig .mk.sp { color: #fff; background: var(--accent); box-shadow: none; }
@@ -299,3 +299,6 @@ details.more summary:hover { color: var(--ink); }
 .toolbar .tb-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .hero-lock { margin-top: 18px; font-size: 15px; color: var(--ink-2); }
+
+#ch-dd { height: 220px; }
+#perf-note + .panel-h { margin-top: 24px; }

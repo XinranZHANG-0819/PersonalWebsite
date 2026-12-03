@@ -2,7 +2,10 @@ name: 更新行情数据
 on:
   schedule:
     - cron: '30 8 * * 1-5'   # 北京时间工作日 16:30（A 股收盘后）
-    - cron: '30 21 * * 1-5'  # 北京时间 05:30（美股收盘后）
+    - cron: '30 21 * * *'  # 北京时间 05:30（美股收盘后）
+  push:
+    branches: [claude/nifty-einstein-12pt6v]
+    paths: ['scripts/fetch_cn.py', '.github/workflows/update-data.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -19,7 +22,7 @@ jobs:
       - name: 抓取 PB 分位与国内债净值（失败不影响其他数据）
         continue-on-error: true
         run: |
-          pip install akshare pandas
+          pip install akshare pandas lxml
           python scripts/fetch_cn.py
       - name: 提交有变化的数据
         run: |

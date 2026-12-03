@@ -1,6 +1,6 @@
 """抓取 A 股与国内债的补充数据，写入 src/data/indicators.json（Yahoo 里没有这些）。
 
-- pb300：沪深300 市净率的 10 年滚动分位（AkShare / 乐咕乐股）
+- pb3005y：沪深300 市净率的 1260 交易日滚动分位（AkShare / 乐咕乐股）
 - cn10y：中国国债 10 年期收益率（AkShare / 东方财富）
 - cbond：中债新综合指数（财富指数，AkShare / 中央结算公司）
 - excape：超额 CAPE 收益率，TIPS 版 ECY = 1/CAPE − 10 年 TIPS 收益率（FRED DFII10）
@@ -39,23 +39,37 @@ def to_points(s: pd.Series, nd: int):
 
 
 def _parse_pb(df: pd.DataFrame) -> pd.Series:
-    print("  columns:", list(df.columns), "rows:", len(df), "range:", df.iloc[0, 0], "→", df.iloc[-1, 0])
     date_col = "日期" if "日期" in df.columns else df.columns[0]
-    cands = [c for c in df.columns if "市净率" in str(c) and not any(k in str(c) for k in ("等权", "中位", "分位", "平均"))]
-    pb_col = cands[0] if cands else df.columns[1]
-    return pd.Series(pd.to_numeric(df[pb_col], errors="coerce").values, index=pd.to_datetime(df[date_col])).sort_index().dropna()
+    pb_col = next(c for c in df.columns if "市净率" in str(c) and not any(
+        k in str(c) for k in ("等权", "中位", "分位", "平均")
+    ))
+    s = pd.Series(pd.to_numeric(df[pb_col], errors="coerce").values,
+                  index=pd.to_datetime(df[date_col])).sort_index().dropna()
+    return s[~s.index.duplicated(keep="last") & (s > 0)]
+
+
+def _pb_percentile(pb, closes):
+    if pb.index.to_series().diff().dt.days.median() > 4:
+        # 月度估值源只在其观察日才生效。以对应收盘价反推隐含净资产，
+        # 之后逐日用已知的最新净资产计算 PB，不回填未来观察值。
+        net_assets = closes.reindex(pb.index, method="ffill").div(pb).dropna()
+        pb = closes.div(net_assets.reindex(closes.index, method="ffill")).dropna()
+    if len(pb) < 1260:
+        raise RuntimeError(f"PB history too short: {len(pb)}")
+    return pb.rolling(1260).apply(lambda w: (w <= w[-1]).mean() * 100, raw=True).dropna()
 
 
 def pb300():
-    """沪深300 市净率的 10 年滚动分位。数据源可能是日度，也可能是月度，窗口按频率换算成 10 年。"""
-    s = _parse_pb(ak.stock_index_pb_lg(symbol="沪深300"))
-    gap = s.index.to_series().diff().dt.days.median()
-    window = 120 if gap > 15 else 2430   # 月度 120 个点，日度约 2430 个交易日
-    print(f"  median gap {gap} days → window {window} points")
-    if len(s) < window:
-        raise RuntimeError(f"history too short: {len(s)} < {window}")
-    pct = s.rolling(window, min_periods=window).apply(lambda w: (w <= w[-1]).mean() * 100, raw=True).dropna()
-    return to_points(pct, 1)
+    pb = _parse_pb(ak.stock_index_pb_lg(symbol="沪深300"))
+    # 新浪日线提供完整交易日，不能用仓库里已经按周压缩过的旧历史。
+    df = ak.index_zh_daily_sina(symbol="sh000300")
+    closes = pd.Series(pd.to_numeric(df["close"], errors="coerce").values,
+                       index=pd.to_datetime(df["date"])).sort_index().dropna()
+    closes = closes[~closes.index.duplicated(keep="last")]
+    pb = pb[pb.index <= closes.index[-1]]
+    rank = _pb_percentile(pb, closes)
+    rank = rank[rank.index >= rank.index[-1] - KEEP]
+    return [[d.strftime("%Y-%m-%d"), round(float(v), 6)] for d, v in rank.items()]
 
 
 def cn10y():
@@ -88,66 +102,61 @@ def _http(url: str) -> bytes:
     return urllib.request.urlopen(req, timeout=60).read()
 
 
-def _month_end(idx) -> pd.DatetimeIndex:
-    return pd.DatetimeIndex(pd.to_datetime(idx)) + pd.offsets.MonthEnd(0)
-
-
 def _multpl_cape() -> pd.Series:
     import io
     html = _http("https://www.multpl.com/shiller-pe/table/by-month").decode("utf-8", "ignore")
     t = pd.read_html(io.StringIO(html))[0]
     t.columns = ["date", "v"]
-    d = pd.to_datetime(t["date"], errors="coerce")
-    v = pd.to_numeric(t["v"].astype(str).str.extract(r"([\d.]+)")[0], errors="coerce")
-    ser = pd.Series(v.values, index=_month_end(d.fillna(pd.Timestamp("1900-01-31")))).dropna()
-    ser = ser[ser.index > "1950-01-01"].sort_index()
-    # 当月内有多个点（如 10 月 1 日和 10 月 30 日）都会落到当月月末，留最新一个
-    return ser[~ser.index.duplicated(keep="last")]
+    dates = pd.to_datetime(t["date"], errors="coerce")
+    values = pd.to_numeric(t["v"].astype(str).str.extract(r"([\d.]+)")[0], errors="coerce")
+    s = pd.Series(values.values, index=dates).dropna().sort_index()
+    return s.loc[(s.index.notna()) & (s.index > "1950-01-01") & (s > 0)]
 
 
-def _dfii10_me() -> pd.Series:
-    """10 年 TIPS 收益率（FRED DFII10，日度）取月末值。
-    fredgraph.csv 需带浏览器 User-Agent，否则不给数据。"""
+def _dfii10() -> pd.Series:
     import io
     raw = _http("https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFII10")
     df = pd.read_csv(io.StringIO(raw.decode("utf-8", "ignore")))
-    date_col, val_col = df.columns[0], df.columns[1]
-    s = pd.Series(pd.to_numeric(df[val_col], errors="coerce").values,
-                  index=pd.to_datetime(df[date_col])).sort_index().dropna()
+    s = pd.Series(pd.to_numeric(df.iloc[:, 1], errors="coerce").values,
+                  index=pd.to_datetime(df.iloc[:, 0])).sort_index().dropna()
     if len(s) < 60:
         raise RuntimeError(f"DFII10 too few points: {len(s)}")
-    me = s.resample("ME").last().dropna()
-    me.index = _month_end(me.index)
-    return me
-
-
-def excape_current():
-    """超额 CAPE 收益率（TIPS 版 ECY）= 1/CAPE − 10 年 TIPS 收益率。
-    CAPE 用 multpl（标普 500 席勒市盈率，月度，实时更新）；TIPS 收益率
-    用 FRED DFII10 月末值。2026-11-26 起替代席勒原版。"""
-    cape = _multpl_cape()
-    tips = _dfii10_me()
-    print("  cape", cape.index[-1].date(), cape.iloc[-1], "| dfii10", tips.index[-1].date(), tips.iloc[-1])
-    df = pd.concat([cape.rename("cape"), tips.rename("tips")], axis=1).sort_index()
-    df["tips"] = df["tips"].ffill(limit=1)   # TIPS 公布略晚，向前补最多 1 个月
-    ex = ((100 / df["cape"]) - df["tips"]).dropna()
-    if len(ex) < 60:
-        raise RuntimeError(f"too few points: {len(ex)}")
-    if ex.index[-1] < pd.Timestamp.now() - pd.Timedelta(days=120):
-        raise RuntimeError(f"stale: last {ex.index[-1].date()}")
-    today = pd.Timestamp.now().normalize()
-    ex.index = pd.DatetimeIndex([min(d, today) for d in ex.index])   # 当月的点按月底标注会晚于今天，压到今天
-    return to_points(ex, 2)
+    return s
 
 
 def excape():
-    # 注意：不要再把旧的席勒版 excape 当兜底。耶鲁 Shiller 表最后一次更新是
-    # 2023-09，兜底会把序列悄悄倒回 2023 年，页面默认 1 年视图里这条线
-    # 因超出窗口被裁掉、看起来就是“没有了”，而其他序列照常更新、毫无报错。
-    # 新路径失败时宁可保留上一次的近期数据（脚本主循环的失败保留逻辑），
-    # 并在日志里留下 FAIL excape，便于发现。multpl 在个别网络环境下连不上
-    # 时同样如此（fail-soft，不静默写旧数据当新数据）。
-    return excape_current()
+    """日度 ECY：用标普500日收盘价折算最近可用的 Multpl CAPE，再减当日 DFII10。"""
+    # 已公开的 Multpl 观测起点；网络失败时沿用最近一次成功保存的锚点。
+    cached = store["series"].get("capeAnchor", {}).get("points", [["2026-11-20", 36.44]])
+    cape = pd.Series(dict(cached), dtype=float)
+    cape.index = pd.to_datetime(cape.index)
+    try:
+        fresh = _multpl_cape()
+        cape = pd.concat([cape, fresh]).sort_index()
+        cape = cape[~cape.index.duplicated(keep="last")]
+    except Exception as e:
+        print(f"Multpl unavailable, use saved CAPE anchor: {e}", file=sys.stderr)
+    tips = _dfii10()
+    markets = json.loads((root / "src/data/markets.json").read_text(encoding="utf-8"))
+    prices = pd.Series(dict(markets["series"]["spx"]["points"]), dtype=float)
+    prices.index = pd.to_datetime(prices.index)
+    prices = prices.sort_index()
+    # 排除当日可能仍在交易的美国行情，也不把旧利率标成当日利率。
+    today = pd.Timestamp.now(tz="America/New_York").tz_localize(None).normalize()
+    prices = prices[prices.index < today]
+    dates = prices.index.intersection(tips.index)
+    anchor = prices.reindex(cape.index, method="ffill").div(cape).dropna()
+    anchors = anchor.reindex(dates, method="ffill")
+    ex = (100 * anchors / prices.reindex(dates) - tips.reindex(dates)).dropna()
+    if ex.empty or ex.index[-1] < today - pd.Timedelta(days=15):
+        raise RuntimeError("too few or stale ECY observations")
+    if cape.index[-1] < today - pd.Timedelta(days=62):
+        raise RuntimeError("CAPE anchor is stale")
+    old = store["series"].get("excape", {}).get("points", [])
+    prior = [p for p in old if pd.Timestamp(p[0]) < ex.index[0]]
+    store["series"]["capeAnchor"] = {"points": [[d.strftime("%Y-%m-%d"), float(v)]
+        for d, v in cape.tail(125).items()]}
+    return prior + to_points(ex, 4)
 
 
 def patch_markets():
@@ -216,64 +225,51 @@ def refresh_portfolio():
     ind = json.loads((root / "src/data/indicators.json").read_text(encoding="utf-8"))["series"]
     mk = json.loads((root / "src/data/markets.json").read_text(encoding="utf-8"))["series"]
     sig = {s["id"]: s for s in p["signals"]}
-    done, notes = [], []
-    pb = _series_last(ind.get("pb300", {}).get("points", []))
-    if pb is not None:
-        d, v = pb
-        s = sig["cn-stock"]
-        s["reading"] = f"{v:.0f}%"
-        s["gauge"]["value"] = round(v, 1)
-        s["state"], s["stateText"] = ("buy", "买入") if v < 30 else (("half", "半仓") if v <= 70 else ("wait", "等待"))
-        done.append("pb300")
-        notes.append(f"pb300 {v:.1f}% ({d})")
+    pb = _series_last(ind.get("pb3005y", {}).get("points", []))
     ec = _series_last(ind.get("excape", {}).get("points", []))
-    if ec is not None:
-        d, v = ec
-        s = sig["us-stock"]
-        s["reading"] = f"{v:+.2f}%"
-        s["gauge"]["value"] = max(-3, min(3, round(v, 1)))
-        s["state"], s["stateText"] = ("buy", "购入") if v > 0 else ("wait", "等待")
-        done.append("excape")
-        notes.append(f"excape {v:+.2f}% ({d})")
-    mom = _mom24(mk.get("gold", {}).get("points", []))
+    for point, signal, precision in ((pb, sig["cn-stock"], 1), (ec, sig["us-stock"], 2)):
+        if point is not None:
+            date, value = point
+            signal["readingAsOf"] = date
+            if signal["id"] == "us-stock":
+                anchor = ind.get("capeAnchor", {}).get("points", [])
+                if anchor:
+                    signal["anchorAsOf"] = anchor[-1][0]
+            signal["reading"] = f"{value:.{precision}f}%"
+            gauge = signal["gauge"]
+            gauge["value"] = max(gauge["min"], min(gauge["max"], value))
+    gold = mk.get("gold", {}).get("points", [])
+    mom = _mom24(gold)
     if mom is not None:
-        s = sig["gold"]
-        s["reading"] = f"{mom:+.1f}%"
-        s["state"], s["stateText"] = ("buy", "购入") if mom > 0 else ("wait", "等待")
-        done.append("mom24")
-        notes.append(f"gold mom24 {mom:+.1f}%")
-    if len(done) == 3:
-        p["report"]["readingsAsOf"] = pd.Timestamp.now().strftime("%Y-%m")
-        ppath.write_text(json.dumps(p, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        print("ok   refresh_portfolio:", "; ".join(notes))
-    else:
-        missing = [k for k in ("pb300", "excape", "mom24") if k not in done]
-        print(f"FAIL refresh_portfolio: missing {missing}, portfolio.json untouched", file=sys.stderr)
+        sig["gold"]["reading"] = f"{mom:+.1f}%"
+        sig["gold"]["readingAsOf"] = gold[-1][0]
+    ppath.write_text(json.dumps(p, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-try:
-    patch_markets()
-except Exception as e:
-    print(f"FAIL patch_markets: {e}", file=sys.stderr)
-
-failed = 0
-for key, fn in (("pb300", pb300), ("cn10y", cn10y), ("cbond", cbond), ("excape", excape)):
+def main():
     try:
-        pts = fn()
-        store["series"][key] = {"points": pts}
-        print(f"ok   {key} ({len(pts)} points, last {pts[-1]})")
+        patch_markets()
     except Exception as e:
-        failed += 1
-        print(f"FAIL {key}: {e}", file=sys.stderr)
+        print(f"FAIL patch_markets: {e}", file=sys.stderr)
 
-store["series"] = {k: v for k, v in store["series"].items() if k in ("pb300", "cn10y", "cbond", "excape")}
-if store["series"]:
-    store["updatedAt"] = pd.Timestamp.now(tz="UTC").isoformat()
-out.write_text(json.dumps(store, ensure_ascii=False) + "\n", encoding="utf-8")
+    for key, fn in (("pb3005y", pb300), ("cn10y", cn10y), ("cbond", cbond), ("excape", excape)):
+        try:
+            pts = fn()
+            store["series"][key] = {"points": pts}
+            print(f"ok   {key} ({len(pts)} points, last {pts[-1]})")
+        except Exception as e:
+            print(f"FAIL {key}: {e}", file=sys.stderr)
 
-try:
-    refresh_portfolio()
-except Exception as e:
-    print(f"FAIL refresh_portfolio: {e}", file=sys.stderr)
+    store["series"] = {k: v for k, v in store["series"].items() if k in ("pb300", "pb3005y", "cn10y", "cbond", "excape", "capeAnchor")}
+    if store["series"]:
+        store["updatedAt"] = pd.Timestamp.now(tz="UTC").isoformat()
+    out.write_text(json.dumps(store, ensure_ascii=False) + "\n", encoding="utf-8")
 
-sys.exit(0)
+    try:
+        refresh_portfolio()
+    except Exception as e:
+        print(f"FAIL refresh_portfolio: {e}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

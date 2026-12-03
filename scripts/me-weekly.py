@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""私人资产页每周更新：从站点读最新一份数据 → 按最新净值重算各产品市值 → 上传。
+"""私人资产页每日重估：从站点读最新一份数据 → 按最新净值重算各产品市值 → 上传。
 
 脚本本身不含任何个人数据：基金代码、份额、成本都在站点 D1 里（holdings 的 code / units / cost 字段）。
 认证：请求头 Authorization: Bearer <ME_UPLOAD_TOKEN>。在 Claude 的云端环境里由网络代理注入，
@@ -13,6 +13,7 @@
 新交易（买入、卖出、新存入）不会自动出现，需要先手动记进数据里；这个脚本只负责按净值重估。
 """
 import argparse, datetime as dt, json, os, re, ssl, sys, urllib.request
+from copy import deepcopy
 
 SITE = os.environ.get('ME_SITE', 'https://xinran.wiki')
 CA = '/root/.ccr/ca-bundle.crt'
@@ -22,7 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def http(url, method='GET', body=None, headers=None):
-    h = {'User-Agent': 'Mozilla/5.0 (personal-website weekly update)'}
+    h = {'User-Agent': 'Mozilla/5.0 (personal-website valuation update)'}
     h.update(headers or {})
     req = urllib.request.Request(url, data=body, method=method, headers=h)
     with urllib.request.urlopen(req, timeout=40, context=CTX) as r:
@@ -42,7 +43,9 @@ def nav(code):
         m = re.search(r'Data_netWorthTrend\s*=\s*(\[.*?\]);', raw.decode('utf-8', 'ignore'), re.S)
         if not m:
             raise RuntimeError(f'{code}: 拿不到净值')
-        _nav[code] = [(dt.datetime.fromtimestamp(x['x'] / 1000, TZ).strftime('%Y-%m-%d'), float(x['y'])) for x in json.loads(m.group(1))]
+        _nav[code] = sorted((dt.datetime.fromtimestamp(x['x'] / 1000, TZ).strftime('%Y-%m-%d'), float(x['y'])) for x in json.loads(m.group(1)) if float(x['y']) > 0)
+        if not _nav[code]:
+            raise RuntimeError('没有可用基金净值')
     return _nav[code]
 
 
@@ -102,9 +105,25 @@ def month_return(h):
 def revalue(data, markets):
     notes = []
     for h in data['holdings']:
-        if h.get('code') and h.get('units') is not None:
+        proxy = h.get('proxy') or {}
+        series = markets['series']
+        if (proxy.get('type') == 'btc×usdcny' or h.get('class') == 'btc') and h.get('units') is not None:
+            price, fx = series['btc']['points'], series['usdcny']['points']
+            if h.get('navDate', '') > price[-1][0]:
+                continue
+            h['navDate'] = price[-1][0]
+            fx_now = on(fx, h['navDate'])
+            if not fx_now:
+                raise RuntimeError('缺少比特币估值汇率')
+            h['amount'] = r2(h['units'] * price[-1][1] * fx_now[1])
+            older_price, older_fx = on(price, shift(h['navDate'], 30)), on(fx, shift(h['navDate'], 30))
+            if older_price and older_fx and all(l[0] <= shift(h['navDate'], 30) for l in h.get('buys', [])):
+                proxy_return = round((h['amount'] / (h['units'] * older_price[1] * older_fx[1]) - 1) * 100, 2) if h['units'] else None
+            else:
+                proxy_return = round((h['amount'] / h['cost'] - 1) * 100, 2) if h.get('cost') else None
+        elif h.get('code') and h.get('units') is not None:
             s = nav(h['code'])
-            if h.get('pending'):  # 申购确认中：等到申购日净值出来，按（金额 ÷ (1+费率)）÷ 当日净值 重算份额
+            if h.get('pending'):
                 p = first_on_or_after(s, h['pending'])
                 if p:
                     h['units'] = round(h['cost'] / (1 + h.get('fee', 0)) / p[1], 4)
@@ -117,22 +136,29 @@ def revalue(data, markets):
                     h.update(amount=h['cost'], pnl=0.0, ret=0.0, m1=0.0)
                     continue
             d, v = s[-1]
+            if h.get('navDate', '') > d:
+                continue
             h['amount'] = r2(h['units'] * v)
             h['navDate'] = d
-        elif h.get('proxy', {}).get('type') == 'ndx×usdcny':  # QQQon：没有净值源，按纳指100 × 汇率估算
-            px = h['proxy']
-            S = markets['series']
-            n1, f1 = S['ndx']['points'][-1], S['usdcny']['points'][-1]
-            n0, f0 = on(S['ndx']['points'], px['date']), on(S['usdcny']['points'], px['date'])
-            nm, fm = on(S['ndx']['points'], shift(n1[0], 30)), on(S['usdcny']['points'], shift(n1[0], 30))
-            h['amount'] = r2(px['base'] * (n1[1] / n0[1]) * (f1[1] / f0[1]))
-            h['navDate'] = n1[0]
-            px.update(base=h['amount'], date=n1[0])
+            proxy_return = month_return(h)
+        elif proxy.get('type') == 'ndx×usdcny':
+            ndx, fx = series['ndx']['points'], series['usdcny']['points']
+            anchor_date = proxy['date']
+            d = ndx[-1][0]
+            if d < anchor_date or d < h.get('navDate', ''):
+                continue
+            fx_now, fx_anchor, index_anchor = on(fx, d), on(fx, anchor_date), on(ndx, anchor_date)
+            if not fx_now or not fx_anchor or not index_anchor:
+                raise RuntimeError('缺少估值基准')
+            h['amount'] = r2(proxy['base'] * ndx[-1][1] / index_anchor[1] * fx_now[1] / fx_anchor[1])
+            h['navDate'] = d
+            # 保留原始锚点，避免重复运行时分币舍入累积。
+            proxy_return = month_return(h)
         else:
             continue
         h['pnl'] = r2(h['amount'] - h['cost'])
         h['ret'] = round(h['pnl'] / h['cost'] * 100, 2) if h['cost'] else None
-        h['m1'] = month_return(h)
+        h['m1'] = proxy_return
 
     # 恒等式：各产品收益 + extra = 账户总值 − 计入的资金（flows 之和）。差额记到标了 plug 的那一行（手续费、利息等）
     totals = {}
@@ -147,14 +173,14 @@ def revalue(data, markets):
         totals[k] = r2(total)
 
     dates = [h['navDate'] for h in data['holdings'] if h.get('navDate')]
-    data['asOf'] = max(dates) if dates else data['asOf']
+    data['asOf'] = max([data['asOf'], *dates])
     month, total = data['asOf'][:7], r2(sum(totals.values()))
     if data['monthly'] and data['monthly'][-1][0] == month:
         data['monthly'][-1][1] = total
     else:
         data['monthly'].append([month, total])
     lag = sorted({h['navDate'] for h in data['holdings'] if h.get('navDate') and h['navDate'] < data['asOf']})
-    data['source'] = f"{dt.datetime.now(TZ):%Y-%m-%d} 自动更新；净值截至 {data['asOf']}" + (f"（部分基金净值滞后，最早 {lag[0]}）" if lag else '') + '；QQQon 按纳指100和汇率估算'
+    data['source'] = f"{dt.datetime.now(TZ):%Y-%m-%d} 自动更新；净值截至 {data['asOf']}" + (f"（部分基金净值滞后，最早 {lag[0]}）" if lag else '') + '；QQQon 与 BTC 按行情和汇率估算'
     return totals, total, notes
 
 
@@ -163,29 +189,67 @@ def main():
     ap.add_argument('--dry-run', action='store_true')
     ap.add_argument('--in', dest='inp')
     ap.add_argument('--out')
+    ap.add_argument('--quiet', action='store_true', help='只输出任务状态，不输出持仓、产品、金额或异常详情')
     a = ap.parse_args()
+    try:
+        update(a)
+    except Exception as error:
+        if not a.quiet:
+            raise
+        detail = getattr(error, 'code', None)
+        sys.exit(f'私人估值更新失败（{type(error).__name__}' + (f'，HTTP {detail}' if detail else '') + '）')
+
+
+def update(a):
+    snapshot_id = None
     if a.inp:
-        data = json.load(open(a.inp, encoding='utf-8'))
+        with open(a.inp, encoding='utf-8') as f:
+            data = json.load(f)
     else:
-        st, raw = http(SITE + '/api/me/data', headers=auth())
-        data = json.loads(raw)['data']
+        _, raw = http(SITE + '/api/me/data', headers=auth())
+        pack = json.loads(raw)
+        data, snapshot_id = pack['data'], pack.get('id')
+        if not data or not snapshot_id:
+            raise RuntimeError('没有可重估的私人快照')
+    baseline = {k: v for k, v in data.items() if k != 'source'}
+    # 比较深拷贝，重估会原位更新账户和持仓。
+    baseline = deepcopy(baseline)
     before = {k: r2(sum(h['amount'] for h in data['holdings'] if h['account'] == k) + v.get('cash', 0)) for k, v in data['accounts'].items()}
-    markets = json.load(open(os.path.join(ROOT, 'src/data/markets.json'), encoding='utf-8'))
+    with open(os.path.join(ROOT, 'src/data/markets.json'), encoding='utf-8') as f:
+        markets = json.load(f)
     totals, total, notes = revalue(data, markets)
     for k in totals:
         chg = totals[k] / before[k] - 1 if before[k] else 0
-        print(f"{data['accounts'][k]['name']}：{before[k]:,.2f} → {totals[k]:,.2f}（{chg:+.2%}）")
         if abs(chg) > 0.15:
-            sys.exit(f'变化超过 15%，不上传，请人工检查：{k}')
-    for n in notes:
-        print(' ·', n)
-    print(f"截至 {data['asOf']}，两个账户合计 {total:,.2f}")
+            raise RuntimeError('账户变动超过 15%，保留上一份快照，等待复核')
+        if not a.quiet:
+            print(f"{data['accounts'][k]['name']}：{before[k]:,.2f} → {totals[k]:,.2f}（{chg:+.2%}）")
+    if not a.quiet:
+        for n in notes:
+            print(' ·', n)
+        print(f"截至 {data['asOf']}，两个账户合计 {total:,.2f}")
     if a.out:
-        json.dump(data, open(a.out, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+        with open(a.out, 'w', encoding='utf-8') as f:
+            json.dump(data, f, ensure_ascii=False, indent=1)
     if a.dry_run or a.inp:
         return
-    st, raw = http(SITE + '/api/me/data', 'PUT', json.dumps(data, ensure_ascii=False).encode(), {**auth(), 'content-type': 'application/json'})
-    print('上传', st, raw.decode()[:200])
+    if data.get('daily') and baseline == {k: v for k, v in data.items() if k != 'source'}:
+        print('暂无新估值，保留当前快照。')
+        return
+    st, raw = http(SITE + '/api/me/data', 'PUT', json.dumps(data, ensure_ascii=False).encode(),
+                   {**auth(), 'content-type': 'application/json', 'if-match': f'"{snapshot_id}"'})
+    uploaded = json.loads(raw)
+    if st != 201 or uploaded.get('asOf') != data['asOf']:
+        raise RuntimeError('上传结果未得到确认')
+    _, raw = http(SITE + '/api/me/data', headers=auth())
+    observed = json.loads(raw)
+    if observed.get('id') == uploaded.get('id'):
+        live = observed['data']
+        if live['asOf'] != data['asOf'] or live['holdings'] != data['holdings'] or live['accounts'] != data['accounts']:
+            raise RuntimeError('线上快照读回不一致')
+    elif not (observed.get('id') and observed['id'] > uploaded['id']):
+        raise RuntimeError('线上快照未读回')
+    print('私人估值更新成功。' if a.quiet else f"已上传 {data['asOf']} 快照。")
 
 
 if __name__ == '__main__':
