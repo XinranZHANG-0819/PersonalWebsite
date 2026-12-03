@@ -34,7 +34,7 @@ function thin(points) {
   return out;
 }
 
-async function fromYahoo(symbol, adjusted = false) {
+async function fromYahoo(symbol, adjusted = false, daily = false) {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=10y&interval=1d`;
   const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (personal-website data fetcher)' } });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -49,7 +49,7 @@ async function fromYahoo(symbol, adjusted = false) {
     if (typeof v === 'number' && Number.isFinite(v)) points.push([fmtDate(ts), Math.round(v * 1e4) / 1e4]);
   });
   if (points.length < 20) throw new Error('too few points');
-  return thin(points);
+  return daily ? points : thin(points);
 }
 
 // 确定性的伪随机，让示例数据每次生成都一样
@@ -83,7 +83,7 @@ for (const s of config.series) {
       // Yahoo 偶尔对个别指数只返回很少的点，重试几次
       let lastErr;
       for (let attempt = 1; attempt <= 3; attempt++) {
-        try { points = await fromYahoo(s.symbol, !!s.adjusted); break; }
+        try { points = await fromYahoo(s.symbol, !!s.adjusted, s.id === "spx"); break; }
         catch (e) { lastErr = e; await new Promise((r) => setTimeout(r, 1500 * attempt)); }
       }
       if (!points) throw lastErr;

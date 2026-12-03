@@ -142,12 +142,13 @@ function compute(data: any) {
     const to = asOf < `${y}-12-31` ? asOf : `${y}-12-31`;
     years.push({ y, me, bm: (px(to) / px(from) - 1) * 100, ytd: to !== `${y}-12-31` });
   });
-  return { asOf, accts, totalAssets, invTotal, profit, flowSum, myX, bmVal, bmGain: bmVal - flowSum, bmX, series, bmSeries, years, first };
+  return { asOf, accts, totalAssets, invTotal, profit, flowSum, myX, bmVal, bmGain: bmVal - flowSum, bmX, series, bmSeries, years, first, dailyDates: new Set<string>((data.daily || []).map(([date]: Pt) => date)) };
 }
 
 /* ===== 绘图 ===== */
 function nice(min: number, max: number, n: number) {
-  const span = max - min || 1, raw = span / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  if (min === max) { min -= 1; max += 1; }
+  const span = max - min, raw = span / n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
   const step = [1, 2, 2.5, 5, 10].map((s) => s * mag).filter((s) => s >= raw)[0];
   const lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step, t: number[] = [];
   for (let v = lo; v <= hi + step / 1e6; v += step) t.push(+v.toFixed(8));
@@ -160,7 +161,7 @@ function lineChart(box: HTMLElement, xs: string[], series: any[], o: any) {
   const id = 'g' + ++uid;
   box.textContent = '';
   const W = box.clientWidth, H = box.clientHeight, L = o.left || 46, R = 66, T = 14, B = 26, n = xs.length;
-  if (n < 2) { box.appendChild(el('p', 'note', '所选区间还没有足够的快照。')); return; }
+  if (!n) { box.appendChild(el('p', 'note', '所选区间还没有快照。')); return; }
   if (W < 120) return;
   const all: number[] = [];
   series.forEach((s) => all.push(...s.v));
@@ -168,7 +169,7 @@ function lineChart(box: HTMLElement, xs: string[], series: any[], o: any) {
   if (o.zero) { mn = Math.min(mn, 0); mx = Math.max(mx, 0); }
   const sc = nice(mn, mx, 4);
   const times = xs.map(day);
-  const X = (i: number) => L + (times[i] - times[0]) / (times[n - 1] - times[0]) * (W - L - R);
+  const X = (i: number) => n === 1 ? (W + L - R) / 2 : L + (times[i] - times[0]) / (times[n - 1] - times[0]) * (W - L - R);
   const Y = (v: number) => T + (1 - (v - sc.lo) / (sc.hi - sc.lo)) * (H - T - B);
   const svg = S('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', tabindex: 0, 'aria-label': `${o.label}，${xs[0]} 至 ${xs[n - 1]}。` + series.map((s) => `${s.name}最新 ${o.fmt(s.v[n - 1])}`).join('，') + '。可用左右方向键逐点查看。' }, box);
   const mainStart = o.drawdown ? 'var(--dd-line)' : 'var(--accent)';
@@ -182,24 +183,41 @@ function lineChart(box: HTMLElement, xs: string[], series: any[], o: any) {
     S('line', { x1: L, x2: W - R + 8, y1: Y(t), y2: Y(t), class: t === 0 && o.zero ? 'zero' : 'gl' }, svg);
     S('text', { x: L - 10, y: Y(t) + 3.5, 'text-anchor': 'end', class: 'ax' }, svg).textContent = o.tick(t);
   });
-  const labelCount = Math.max(2, Math.floor((W - L - R) / 90));
-  for (let i = 0; i <= labelCount; i++) {
-    const t = times[0] + (times[n - 1] - times[0]) * i / labelCount;
-    const date = new Date(t).toISOString().slice(0, 10);
+  const labelCount = Math.min(n, Math.max(2, Math.floor((W - L - R) / 90) + 1));
+  const labelIndices = Array.from({ length: labelCount }, (_, i) =>
+    labelCount === 1 ? 0 : Math.round(i * (n - 1) / (labelCount - 1)));
+  let lastLabel = '';
+  for (const i of labelIndices) {
+    const date = xs[i];
     const label = o.shortDates ? date.slice(5) : date.slice(0, 7);
-    const x = L + (W - L - R) * i / labelCount;
-    S('text', { x, y: H - 6, 'text-anchor': 'middle', class: 'ax' }, svg).textContent = label;
+    if (label === lastLabel) continue;
+    lastLabel = label;
+    S('text', { x: X(i), y: H - 6, 'text-anchor': 'middle', class: 'ax' }, svg).textContent = label;
   }
   const ends: any[] = [];
   series.slice().reverse().forEach((s) => {
-    const d = s.v.map((v: number, i: number) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1)).join(' ');
-    if (s.main && o.area) {
-      const baseline = Y(o.drawdown ? 0 : sc.lo);
-      S('path', { d: `${d} L${X(n - 1)} ${baseline} L${X(0)} ${baseline} Z`, fill: `url(#${id}a)` }, svg);
+    const segments: string[][] = [];
+    s.v.forEach((v: number, i: number) => {
+      if (!i || (o.dailyDates?.has(xs[i]) &&
+        (!o.dailyDates.has(xs[i - 1]) || times[i] - times[i - 1] > 864e5))) segments.push([]);
+      segments[segments.length - 1].push(X(i).toFixed(1) + ' ' + Y(v).toFixed(1));
+    });
+    const baseline = Y(o.drawdown ? 0 : sc.lo);
+    for (const points of segments) {
+      if (points.length === 1) continue;
+      const d = 'M' + points.join(' L');
+      if (s.main && o.area) {
+        const first = points[0].split(' ')[0], last = points.at(-1)!.split(' ')[0];
+        S('path', { d: `${d} L${last} ${baseline} L${first} ${baseline} Z`, fill: `url(#${id}a)` }, svg);
+      }
+      const p = S('path', { d, class: 'ln' + (s.main ? ' main' : o.drawdown ? ' dd-benchmark' : '') }, svg);
+      if (s.main) p.setAttribute('stroke', `url(#${id}l)`); else p.style.stroke = 'var(--bench)';
     }
-    const p = S('path', { d, class: 'ln' + (s.main ? ' main' : o.drawdown ? ' dd-benchmark' : '') }, svg);
-    if (s.main) p.setAttribute('stroke', `url(#${id}l)`); else p.style.stroke = 'var(--bench)';
-    if (!reduce && o.animate) { const len = p.getTotalLength(); p.style.strokeDasharray = len; p.style.strokeDashoffset = len; p.getBoundingClientRect(); p.classList.add('draw'); requestAnimationFrame(() => { p.style.strokeDashoffset = 0; }); }
+    if (s.main && n <= 90) {
+      s.v.slice(0, -1).forEach((v: number, i: number) => {
+        if (o.dailyDates?.has(xs[i])) S('circle', { cx: X(i), cy: Y(v), r: 2.5, style: 'fill:' + mainEnd }, svg);
+      });
+    }
     if (s.main && o.drawdown) {
       const trough = s.v.indexOf(Math.min(...s.v));
       if (s.v[trough] < 0 && trough < n - 1) {
@@ -339,14 +357,16 @@ function renderHero(C: any, data: any) {
 
 let PERF: any = null, perfBound = false;
 const perfState = { mode: 'ret', range: 0 };
-function drawPerf(animate: boolean) {
+function drawPerf() {
   if (!PERF) return;
   const { xs, ret, val, bm, dd, bmDd, C } = PERF, last = xs.length - 1;
   const box = $('ch'), ro = $('readout'), note = $('perf-note');
   const title = $('perf-view-title');
   $('perf-main').dataset.view = perfState.mode;
   const cutoff = day(xs[last]) - perfState.range * 864e5;
-  const start = perfState.range ? xs.findIndex((date: string) => day(date) >= cutoff) : 0;
+  const dailyOnly = perfState.range > 0 && perfState.range <= 182;
+  const start = perfState.range ? xs.findIndex((date: string, i: number) =>
+    day(date) >= cutoff && (!dailyOnly || C.dailyDates.has(date) || i === last)) : 0;
   const cut = (values: any[]) => values.slice(start);
   const ranges = cut(xs);
   const key = (box: HTMLElement, cls: string, label: string, value: string) => {
@@ -359,7 +379,7 @@ function drawPerf(animate: boolean) {
     if (cut(bench).every(Number.isFinite)) lines.push({ name: '沪深300', v: cut(bench), main: false });
     return lines;
   };
-  const opts = { zero: true, left: 48, animate, shortDates: perfState.range > 0 && perfState.range <= 182, fmt: (v: number) => signed(v, 1, '%'), tick: pct };
+  const opts = { zero: true, left: 48, dailyDates: C.dailyDates, shortDates: perfState.range > 0 && perfState.range <= 182, fmt: (v: number) => signed(v, 1, '%'), tick: pct };
   ro.textContent = '';
   if (perfState.mode === 'ret') {
     title.textContent = '累计收益率';
@@ -370,7 +390,7 @@ function drawPerf(animate: boolean) {
   } else if (perfState.mode === 'val') {
     title.textContent = '持仓市值';
     key(ro, 'me', '计入市值', yuan(val[last]));
-    lineChart(box, ranges, [{ name: '市值', v: cut(val), main: true }], { label: '计入统计的市值', area: true, zero: true, left: 44, animate, shortDates: opts.shortDates, fmt: (v: number) => yuan(v), tick: wan });
+    lineChart(box, ranges, [{ name: '市值', v: cut(val), main: true }], { label: '计入统计的市值', area: true, zero: true, left: 44, dailyDates: C.dailyDates, shortDates: opts.shortDates, fmt: (v: number) => yuan(v), tick: wan });
     note.textContent = '计入统计的市值包含账户内待投资金。外部资金进出会改变市值。';
   } else {
     title.textContent = '距前期最高点的回撤';
@@ -384,7 +404,12 @@ function drawPerf(animate: boolean) {
     lineChart(box, ranges, series(dd, bmDd), { ...opts, area: true, drawdown: true, label: '距前期最高点的回撤' });
     note.textContent = '回撤以百分比显示，比较当日收益净值与历史最高净值。切换区间仍沿用此前峰值。';
   }
-  note.appendChild(el('span', 'perf-cadence', '新增快照按日，早期历史按月。'));
+  const firstDaily = xs.find((date: string) => C.dailyDates.has(date));
+  const count = ranges.filter((date: string) => C.dailyDates.has(date)).length;
+  const cadence = firstDaily
+    ? `日度记录自 ${firstDaily} 起，所选区间有 ${count} 条日度快照。`
+    : '正在积累日度记录。';
+  note.appendChild(el('span', 'perf-cadence', cadence + (dailyOnly ? '缺失日期留空。' : '更早的记录按月。')));
 }
 function renderPerf(C: any) {
   const xs = C.series.map((s: any) => s.date);
@@ -395,23 +420,22 @@ function renderPerf(C: any) {
     perfBound = true;
     const bind = (id: string, k: 'mode' | 'range') => document.querySelectorAll<HTMLButtonElement>(`#${id} button`).forEach((b) => b.addEventListener('click', () => {
       document.querySelectorAll(`#${id} button`).forEach((x) => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
-      (perfState as any)[k] = k === 'range' ? +b.dataset.range! : b.dataset.mode; drawPerf(true);
+      (perfState as any)[k] = k === 'range' ? +b.dataset.range! : b.dataset.mode; drawPerf();
     }));
     bind('mode', 'mode'); bind('range', 'range');
     let w1 = 0, w2 = 0;
-    new ResizeObserver(() => { if (box.clientWidth !== w1) { w1 = box.clientWidth; drawPerf(false); } }).observe(box);
+    new ResizeObserver(() => { if (box.clientWidth !== w1) { w1 = box.clientWidth; drawPerf(); } }).observe(box);
     new ResizeObserver(() => { if (yb.clientWidth !== w2) { const first = !w2; w2 = yb.clientWidth; if (!first && PERF) yearChart(yb, PERF.C.years); } }).observe(yb);
   }
-  drawPerf(true);
+  drawPerf();
   yearChart(yb, C.years);
   const wins = C.years.filter((d: any) => d.me >= d.bm).length;
   $('yr-readout').textContent = '';
   const d = el('div'); d.appendChild(el('b', null, `${wins} / ${C.years.length}`)); d.appendChild(document.createTextNode('年跑赢沪深300')); $('yr-readout').appendChild(d);
   $('yr-note').textContent = `每年按时间加权计算，与沪深300 取同一时段：首年从 ${C.first} 首次买入起算，今年截至 ${C.asOf}。沪深300 为价格指数，不含分红。`;
   const tb = $('curve-table').querySelector('tbody')!; tb.textContent = '';
-  const months = new Map<string, number>();
-  C.series.forEach((s: any, i: number) => months.set(s.m, i));
-  for (const [m, i] of [...months].reverse()) {
+  for (let i = xs.length - 1; i >= 0; i--) {
+    const m = C.dailyDates.has(xs[i]) ? xs[i] : C.series[i].m;
     const tr = el('tr');
     [m, money(val[i], 0), signed(ret[i], 1, '%'), Number.isFinite(bm[i]) ? signed(bm[i], 1, '%') : '—'].forEach((t) => tr.appendChild(el('td', null, t)));
     tb.appendChild(tr);
@@ -550,6 +574,9 @@ function render(data: any, meta: any) {
   const now = new Date(Date.now() + 8 * 3600000).toISOString();
   const A = strategyAdvice(PUB, now.slice(0, 10), now.slice(11, 16) >= '15:00');
   $('gate').hidden = true; $('app').hidden = false;
+  ledgerData = data;
+  ledgerVersion = meta.id;
+  updateLedgerForm();
   renderHero(C, data);
   renderPerf(C);
   renderAdvice(A, C);
@@ -595,7 +622,7 @@ async function upload(file: File, msg: HTMLElement) {
   msg.className = 'msg'; msg.textContent = '上传中…';
   let text = '';
   try { text = await file.text(); JSON.parse(text); } catch { msg.className = 'msg err'; msg.textContent = '这不是合法的 JSON 文件'; return; }
-  const r = await fetch('/api/me/data', { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: text });
+  const r = await fetch('/api/me/data', { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json', ...(ledgerVersion ? { 'if-match': `"${ledgerVersion}"` } : {}) }, body: text });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { msg.className = 'msg err'; msg.textContent = j.error || `上传失败（${r.status}）`; if (r.status === 401) gate('login'); return; }
   msg.className = 'msg ok'; msg.textContent = `已导入 ${j.asOf} 的数据`;
@@ -604,5 +631,107 @@ async function upload(file: File, msg: HTMLElement) {
 $('file-first').addEventListener('change', (e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) upload(f, $('first-msg')); });
 $('file-update').addEventListener('change', (e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) upload(f, $('tb-msg')); (e.target as HTMLInputElement).value = ''; });
 $('logout').addEventListener('click', async () => { await fetch('/api/me/login', { method: 'DELETE', credentials: 'same-origin' }).catch(() => {}); location.reload(); });
+
+const ledgerForm = $('ledger-form') as HTMLFormElement;
+const ledgerFields = ledgerForm.elements;
+let ledgerData: any = null;
+let ledgerVersion: number | null = null;
+let entryId: string | null = null;
+
+function ledgerField(name: string) {
+  return ledgerFields.namedItem(name) as HTMLInputElement | HTMLSelectElement;
+}
+
+function updateLedgerForm() {
+  if (!ledgerData) return;
+  const kind = ledgerField('kind').value;
+  const account = ledgerField('account') as HTMLSelectElement;
+  Array.from(account.options).forEach((option) => { option.disabled = !ledgerData.accounts[option.value]; });
+  if (!ledgerData.accounts[account.value]) account.value = Array.from(account.options).find((o) => !o.disabled)?.value || '';
+  const product = ledgerField('product') as HTMLSelectElement;
+  const selected = product.value;
+  const holdings = ledgerData.holdings.filter((h: any) =>
+    h.account === account.value && /^\d{6}$/.test(h.code) && Number.isFinite(h.units) && !h.pending && !h.proxy &&
+    (kind !== 'sell' || h.units > 0) &&
+    ledgerData.holdings.filter((other: any) => other.account === h.account && other.code === h.code).length === 1);
+  product.replaceChildren(new Option(kind === 'sell' && !holdings.length ? '没有可卖出的基金' : '请选择基金', ''),
+    ...holdings.map((h: any) => new Option(`${h.name} · ${h.code}`, h.code)));
+  if (kind === 'buy') product.add(new Option('新增基金持仓', 'new'));
+  if (Array.from(product.options).some((o) => o.value === selected)) product.value = selected;
+  const category = ledgerField('classId') as HTMLSelectElement;
+  const prevCategory = category.value;
+  const classes = ledgerData.accounts[account.value]?.classes || [];
+  category.replaceChildren(new Option('请选择分类', ''),
+    ...classes.filter((c: any) => !c.hidden).map((c: any) => new Option(c.name, c.id)));
+  if (Array.from(category.options).some((o) => o.value === prevCategory)) category.value = prevCategory;
+  const show = (label: HTMLElement, visible: boolean) => {
+    label.hidden = !visible;
+    const field = label.querySelector<HTMLInputElement | HTMLSelectElement>('input, select')!;
+    field.disabled = !visible;
+    field.required = visible;
+  };
+  show($('ledger-product'), kind !== 'deposit');
+  show($('ledger-units'), kind !== 'deposit');
+  show($('ledger-nav'), kind === 'buy');
+  document.querySelectorAll<HTMLElement>('[data-ledger-new]').forEach((label) => show(label, kind === 'buy' && product.value === 'new'));
+  $('ledger-amount-label').textContent = kind === 'sell' ? '实际到账金额（元）' : kind === 'buy' ? '实际扣款金额（元）' : '入金金额（元）';
+  const date = ledgerField('date') as HTMLInputElement;
+  date.min = ledgerData.asOf;
+  date.max = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+  if (!date.value || date.value < date.min) date.value = date.max;
+}
+
+ledgerForm.addEventListener('input', () => { entryId = null; });
+ledgerForm.addEventListener('change', updateLedgerForm);
+ledgerForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!ledgerVersion) return;
+  const button = ledgerForm.querySelector<HTMLButtonElement>('button')!;
+  const message = $('ledger-msg');
+  const form = new FormData(ledgerForm);
+  const product = form.get('product');
+  entryId ||= crypto.randomUUID();
+  const entry = {
+    entryId,
+    kind: form.get('kind'), account: form.get('account'), date: form.get('date'),
+    amount: Number(form.get('amount')), units: Number(form.get('units')), nav: Number(form.get('nav')),
+    code: product === 'new' ? form.get('code') : product, name: form.get('productName'), classId: form.get('classId'),
+  };
+  const fields = Array.from(ledgerForm.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input:not(:disabled), select:not(:disabled)'));
+  button.disabled = true;
+  fields.forEach((field) => { field.disabled = true; });
+  message.className = 'msg';
+  message.textContent = '保存中…';
+  try {
+    const response = await fetch('/api/me/data', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'content-type': 'application/json', 'if-match': `"${ledgerVersion}"` },
+      body: JSON.stringify(entry),
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      message.className = 'msg err';
+      message.textContent = (response.status === 409 && result.error === 'snapshot changed')
+        ? '账本刚有更新，请核对后再提交。' : result.error || '保存失败';
+      if (response.status === 409) await load();
+      if (response.status === 401) gate('login');
+      return;
+    }
+    entryId = null;
+    ledgerField('amount').value = '';
+    ledgerField('units').value = '';
+    ledgerField('nav').value = '';
+    message.className = 'msg ok';
+    message.textContent = '已记账';
+    await load();
+  } catch {
+    message.className = 'msg err';
+    message.textContent = '暂未收到保存结果，可直接重试。';
+  } finally {
+    button.disabled = false;
+    fields.forEach((field) => { field.disabled = false; });
+    updateLedgerForm();
+  }
+});
 
 load();

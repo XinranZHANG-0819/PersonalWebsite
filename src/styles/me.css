@@ -325,3 +325,15 @@ details.more summary:hover { color: var(--ink); }
   .perf-main .ctl { width: 100%; }
   .perf-main .readout > div { flex: 1; min-width: 91px; padding-inline: 9px; }
 }
+
+#ledger summary { display: flex; align-items: center; gap: 14px; cursor: pointer; list-style: none; }
+#ledger summary::-webkit-details-marker { display: none; }
+#ledger summary::after { content: '+'; margin-left: auto; color: var(--accent-2); font-size: 1.35em; }
+#ledger details[open] summary::after { content: '−'; }
+#ledger summary h2 { margin: 0; }
+#ledger-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 14px; margin-top: 18px; }
+#ledger-form label { display: grid; gap: 6px; font-size: .87rem; }
+#ledger-form label[hidden] { display: none; }
+#ledger-form input, #ledger-form select { width: 100%; min-width: 0; color: inherit; background: var(--card-solid); font: inherit; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; }
+#ledger-form .ledger-actions, #ledger-form .note { grid-column: 1 / -1; }
+.ledger-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }

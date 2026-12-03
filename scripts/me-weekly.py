@@ -10,7 +10,7 @@
   python3 scripts/me-weekly.py --dry-run  # 只打印结果，不上传
   python3 scripts/me-weekly.py --in a.json --out b.json   # 离线：读本地文件、写本地文件
 
-新交易（买入、卖出、新存入）不会自动出现，需要先手动记进数据里；这个脚本只负责按净值重估。
+新交易在私人页记账。这个脚本每天按最近可用净值重估并保存当日快照。
 """
 import argparse, datetime as dt, json, os, re, ssl, sys, urllib.request
 from copy import deepcopy
@@ -208,14 +208,19 @@ def revalue(data, markets):
         totals[k] = r2(total)
 
     dates = [h['navDate'] for h in data['holdings'] if h.get('navDate')]
-    data['asOf'] = max([data['asOf'], *dates])
+    today = dt.datetime.now(TZ).date().isoformat()
+    data['asOf'] = max(data['asOf'], today)
     month, total = data['asOf'][:7], r2(sum(totals.values()))
     if data['monthly'] and data['monthly'][-1][0] == month:
         data['monthly'][-1][1] = total
     else:
         data['monthly'].append([month, total])
-    lag = sorted({h['navDate'] for h in data['holdings'] if h.get('navDate') and h['navDate'] < data['asOf']})
-    data['source'] = f"{dt.datetime.now(TZ):%Y-%m-%d} 自动更新；净值截至 {data['asOf']}" + (f"（部分基金净值滞后，最早 {lag[0]}）" if lag else '') + '；QQQon 与 BTC 按行情和汇率估算'
+    data['source'] = f'{today} 自动估值'
+    if dates:
+        data['source'] += f'；最近净值日期 {max(dates)}'
+        if min(dates) != max(dates):
+            data['source'] += f'，最早 {min(dates)}'
+    data['source'] += '；QQQon 与 BTC 按行情和汇率估算'
     return totals, total, notes
 
 
@@ -272,7 +277,7 @@ def update(a):
             json.dump(data, f, ensure_ascii=False, indent=1)
     if a.dry_run or a.inp:
         return
-    if data.get('daily') and baseline == {k: v for k, v in data.items() if k != 'source'}:
+    if any(date == data['asOf'] for date, _ in data.get('daily', [])) and baseline == {k: v for k, v in data.items() if k != 'source'}:
         print('暂无新估值，保留当前快照。')
         return
     st, raw = http(SITE + '/api/me/data', 'PUT', json.dumps(data, ensure_ascii=False).encode(),

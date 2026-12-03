@@ -1,6 +1,7 @@
 // GET /api/me/data   读取最新一份资产数据（需要登录，或 ME_UPLOAD_TOKEN）
 // PUT /api/me/data   上传一份新数据（登录后在页面上导入，或用 ME_UPLOAD_TOKEN 自动上传）；保留最近 60 份
 import { hasDailyValuationIdentity } from '../../_lib/me-actions.js';
+import { investedValue, ledgerIds, recordLedgerEntry } from '../../_lib/me-ledger.js';
 import { fail, sameOrigin } from '../../_lib/util.js';
 import { configured, hasSession, hasUploadToken, meDb, validateData, privJson } from '../../_lib/me.js';
 
@@ -36,12 +37,46 @@ export async function onRequestPut({ request, env }) {
   if (version && version !== `"${previous?.id}"`) return privJson({ error: 'snapshot changed' }, 409);
   const old = previous ? JSON.parse(previous.data) : null;
   if (!bySession && old && d.asOf < old.asOf) return privJson({ error: 'older snapshot' }, 409);
-  const amount = (snapshot) => ['invest', 'pension'].reduce((sum, key) =>
-    sum + (snapshot.accounts[key]?.cash || 0) + snapshot.holdings.filter((h) => h.account === key).reduce((value, h) => value + h.amount, 0), 0);
+  const ids = new Set(ledgerIds(d));
+  const previousIds = ledgerIds(old);
+  if (previousIds.length && (!version || previousIds.some((id) => !ids.has(id)))) {
+    return privJson({ error: '请从最新账本开始更新并保留已有手动记录。' }, 409);
+  }
+  return saveSnapshot(db, previous, old, d);
+}
+
+export async function onRequestPost({ request, env }) {
+  if (!configured(env)) return privJson({ error: 'not configured' }, 503);
+  if (request.headers.get('origin') !== new URL(request.url).origin || !(await hasSession(request, env))) {
+    return privJson({ error: '请登录后记账。' }, 401);
+  }
+  const text = await request.text();
+  if (text.length > 4096) return privJson({ error: '记账请求太大。' }, 413);
+  let entry;
+  try { entry = JSON.parse(text); } catch { return privJson({ error: '记账格式有误。' }, 400); }
+  if (!entry || typeof entry.entryId !== 'string' || !/^[a-f0-9-]{36}$/.test(entry.entryId)) {
+    return privJson({ error: '记账格式有误。' }, 400);
+  }
+  const db = await meDb(env);
+  const previous = await db.prepare('SELECT id, data FROM me_snapshots ORDER BY id DESC LIMIT 1').first();
+  if (!previous) return privJson({ error: '请先导入初始账本。' }, 409);
+  const old = JSON.parse(previous.data);
+  if (ledgerIds(old).includes(entry.entryId)) return privJson({ ok: true, id: previous.id, asOf: old.asOf });
+  if (request.headers.get('if-match') !== `"${previous.id}"`) {
+    return privJson({ error: '账本已更新，请核对最新数据后再提交。' }, 409);
+  }
+  const d = structuredClone(old);
+  const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+  const bad = recordLedgerEntry(d, entry, today);
+  if (bad) return privJson({ error: bad }, 400);
+  return saveSnapshot(db, previous, old, d);
+}
+
+async function saveSnapshot(db, previous, old, d) {
   const daily = new Map(old?.daily || []);
-  if (old && !daily.size && old.asOf < d.asOf) daily.set(old.asOf, amount(old));
+  if (old && !daily.size && old.asOf < d.asOf) daily.set(old.asOf, investedValue(old));
   for (const [date, value] of d.daily || []) if (!daily.has(date)) daily.set(date, value);
-  daily.set(d.asOf, amount(d));
+  daily.set(d.asOf, investedValue(d));
   d.daily = [...daily].sort(([a], [b]) => a.localeCompare(b)).slice(-3660);
   const encoded = JSON.stringify(d);
   if (new TextEncoder().encode(encoded).length > MAX_BYTES) return fail('数据太大', 413);
