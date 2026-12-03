@@ -171,11 +171,13 @@ function lineChart(box: HTMLElement, xs: string[], series: any[], o: any) {
   const X = (i: number) => L + (times[i] - times[0]) / (times[n - 1] - times[0]) * (W - L - R);
   const Y = (v: number) => T + (1 - (v - sc.lo) / (sc.hi - sc.lo)) * (H - T - B);
   const svg = S('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', tabindex: 0, 'aria-label': `${o.label}，${xs[0]} 至 ${xs[n - 1]}。` + series.map((s) => `${s.name}最新 ${o.fmt(s.v[n - 1])}`).join('，') + '。可用左右方向键逐点查看。' }, box);
+  const mainStart = o.drawdown ? 'var(--dd-line)' : 'var(--accent)';
+  const mainEnd = o.drawdown ? 'var(--dd-line-end)' : 'var(--accent-2)';
   const defs = S('defs', {}, svg);
   const lg = S('linearGradient', { id: id + 'l', x1: 0, x2: 1, y1: 0, y2: 0 }, defs);
-  S('stop', { offset: 0, style: 'stop-color:var(--accent)' }, lg); S('stop', { offset: 1, style: 'stop-color:var(--accent-2)' }, lg);
-  const ag = S('linearGradient', { id: id + 'a', x1: 0, x2: 0, y1: 0, y2: 1 }, defs);
-  S('stop', { offset: 0, style: 'stop-color:var(--accent);stop-opacity:.24' }, ag); S('stop', { offset: 1, style: 'stop-color:var(--accent);stop-opacity:0' }, ag);
+  S('stop', { offset: 0, style: 'stop-color:' + mainStart }, lg); S('stop', { offset: 1, style: 'stop-color:' + mainEnd }, lg);
+  const ag = S('linearGradient', { id: id + 'a', x1: 0, x2: 0, y1: o.drawdown ? 1 : 0, y2: o.drawdown ? 0 : 1 }, defs);
+  S('stop', { offset: 0, style: 'stop-color:' + mainStart + ';stop-opacity:.24' }, ag); S('stop', { offset: 1, style: 'stop-color:' + mainStart + ';stop-opacity:0' }, ag);
   sc.ticks.forEach((t) => {
     S('line', { x1: L, x2: W - R + 8, y1: Y(t), y2: Y(t), class: t === 0 && o.zero ? 'zero' : 'gl' }, svg);
     S('text', { x: L - 10, y: Y(t) + 3.5, 'text-anchor': 'end', class: 'ax' }, svg).textContent = o.tick(t);
@@ -191,23 +193,32 @@ function lineChart(box: HTMLElement, xs: string[], series: any[], o: any) {
   const ends: any[] = [];
   series.slice().reverse().forEach((s) => {
     const d = s.v.map((v: number, i: number) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1)).join(' ');
-    if (s.main && o.area) S('path', { d: `${d} L${X(n - 1)} ${Y(sc.lo)} L${X(0)} ${Y(sc.lo)} Z`, fill: `url(#${id}a)` }, svg);
-    const p = S('path', { d, class: 'ln' + (s.main ? ' main' : '') }, svg);
+    if (s.main && o.area) {
+      const baseline = Y(o.drawdown ? 0 : sc.lo);
+      S('path', { d: `${d} L${X(n - 1)} ${baseline} L${X(0)} ${baseline} Z`, fill: `url(#${id}a)` }, svg);
+    }
+    const p = S('path', { d, class: 'ln' + (s.main ? ' main' : o.drawdown ? ' dd-benchmark' : '') }, svg);
     if (s.main) p.setAttribute('stroke', `url(#${id}l)`); else p.style.stroke = 'var(--bench)';
     if (!reduce && o.animate) { const len = p.getTotalLength(); p.style.strokeDasharray = len; p.style.strokeDashoffset = len; p.getBoundingClientRect(); p.classList.add('draw'); requestAnimationFrame(() => { p.style.strokeDashoffset = 0; }); }
+    if (s.main && o.drawdown) {
+      const trough = s.v.indexOf(Math.min(...s.v));
+      if (s.v[trough] < 0 && trough < n - 1) {
+        S('circle', { cx: X(trough), cy: Y(s.v[trough]), r: 4, class: 'dd-trough' }, svg);
+      }
+    }
     ends.push({ s, y: Y(s.v[n - 1]) });
   });
   ends.sort((a, b) => a.y - b.y);
   for (let k = 1; k < ends.length; k++) if (ends[k].y - ends[k - 1].y < 15) { const mid = (ends[k].y + ends[k - 1].y) / 2; ends[k - 1].ly = mid - 8; ends[k].ly = mid + 8; }
   ends.forEach((e) => {
     S('circle', { cx: X(n - 1), cy: e.y, r: 6, style: 'fill:var(--card-solid)' }, svg);
-    S('circle', { cx: X(n - 1), cy: e.y, r: 4, style: 'fill:' + (e.s.main ? 'var(--accent-2)' : 'var(--bench)') }, svg);
+    S('circle', { cx: X(n - 1), cy: e.y, r: 4, style: 'fill:' + (e.s.main ? mainEnd : 'var(--bench)') }, svg);
     S('text', { x: X(n - 1) + 11, y: (e.ly ?? e.y) + 4, class: 'endlab' + (e.s.main ? '' : ' bm') }, svg).textContent = o.fmt(e.s.v[n - 1]);
   });
   const hv = S('line', { y1: T, y2: H - B, class: 'hv', visibility: 'hidden' }, svg);
-  const dots = series.map((s) => { const g = S('g', { visibility: 'hidden' }, svg); S('circle', { r: 6, style: 'fill:var(--card-solid)' }, g); S('circle', { r: 4, style: 'fill:' + (s.main ? 'var(--accent-2)' : 'var(--bench)') }, g); return g; });
+  const dots = series.map((s) => { const g = S('g', { visibility: 'hidden' }, svg); S('circle', { r: 6, style: 'fill:var(--card-solid)' }, g); S('circle', { r: 4, style: 'fill:' + (s.main ? mainEnd : 'var(--bench)') }, g); return g; });
   const tip = el('div', 'tip'), td = el('div', 'd'); tip.appendChild(td);
-  const trs = series.map((s) => { const r = el('div', 'row'), i = el('i'); i.style.background = s.main ? 'var(--accent-2)' : 'var(--bench)'; r.appendChild(i); const b = el('b'); r.appendChild(b); r.appendChild(el('span', null, s.name)); tip.appendChild(r); return b; });
+  const trs = series.map((s) => { const r = el('div', 'row'), i = el('i'); i.style.background = s.main ? mainEnd : 'var(--bench)'; r.appendChild(i); const b = el('b'); r.appendChild(b); r.appendChild(el('span', null, s.name)); tip.appendChild(r); return b; });
   box.appendChild(tip);
   let cur = n - 1;
   const show = (i: number) => {
@@ -332,6 +343,8 @@ function drawPerf(animate: boolean) {
   if (!PERF) return;
   const { xs, ret, val, bm, dd, bmDd, C } = PERF, last = xs.length - 1;
   const box = $('ch'), ro = $('readout'), note = $('perf-note');
+  const title = $('perf-view-title');
+  $('perf-main').dataset.view = perfState.mode;
   const cutoff = day(xs[last]) - perfState.range * 864e5;
   const start = perfState.range ? xs.findIndex((date: string) => day(date) >= cutoff) : 0;
   const cut = (values: any[]) => values.slice(start);
@@ -349,21 +362,29 @@ function drawPerf(animate: boolean) {
   const opts = { zero: true, left: 48, animate, shortDates: perfState.range > 0 && perfState.range <= 182, fmt: (v: number) => signed(v, 1, '%'), tick: pct };
   ro.textContent = '';
   if (perfState.mode === 'ret') {
+    title.textContent = '累计收益率';
     key(ro, 'me', '我的', signed(ret[last], 1, '%'));
     if (Number.isFinite(bm[last])) key(ro, 'bm', '沪深300', signed(bm[last], 1, '%'));
     lineChart(box, ranges, series(ret, bm), { ...opts, label: '累计收益（时间加权）' });
     note.textContent = `修正 Dietz 分段连乘，按到账日计外部现金流。沪深300 从 ${C.first || '账户起点'} 起算，为不含分红的价格指数。`;
-  } else {
+  } else if (perfState.mode === 'val') {
+    title.textContent = '持仓市值';
     key(ro, 'me', '计入市值', yuan(val[last]));
     lineChart(box, ranges, [{ name: '市值', v: cut(val), main: true }], { label: '计入统计的市值', area: true, zero: true, left: 44, animate, shortDates: opts.shortDates, fmt: (v: number) => yuan(v), tick: wan });
     note.textContent = '计入统计的市值包含账户内待投资金。外部资金进出会改变市值。';
+  } else {
+    title.textContent = '距前期最高点的回撤';
+    const visible = cut(dd) as number[];
+    const min = Math.min(...visible);
+    const trough = visible.indexOf(min);
+    key(ro, 'me', '当前回撤', signed(dd[last], 1, '%'));
+    key(ro, 'trough', '区间最深回撤', signed(min, 1, '%'));
+    if (min < 0) ro.lastElementChild!.appendChild(el('small', null, ranges[trough]));
+    if (Number.isFinite(bmDd[last])) key(ro, 'bm', '沪深300回撤', signed(bmDd[last], 1, '%'));
+    lineChart(box, ranges, series(dd, bmDd), { ...opts, area: true, drawdown: true, label: '距前期最高点的回撤' });
+    note.textContent = '回撤以百分比显示，比较当日收益净值与历史最高净值。切换区间仍沿用此前峰值。';
   }
-  const ddReadout = $('dd-readout');
-  ddReadout.textContent = '';
-  key(ddReadout, 'me', '当前回撤', signed(dd[last], 1, '%'));
-  key(ddReadout, 'me', '所选区间最深回撤', signed(Math.min(...cut(dd)), 1, '%'));
-  lineChart($('ch-dd'), ranges, series(dd, bmDd), { ...opts, label: '距前期最高点的回撤' });
-  $('dd-note').textContent = '按累计收益净值 ÷ 截至当时历史最高净值 − 1 计算。切换区间仍沿用此前峰值；旧历史沿用月度点，新增日度快照后按日显示。';
+  note.appendChild(el('span', 'perf-cadence', '新增快照按日，早期历史按月。'));
 }
 function renderPerf(C: any) {
   const xs = C.series.map((s: any) => s.date);

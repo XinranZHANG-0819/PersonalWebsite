@@ -300,5 +300,28 @@ details.more summary:hover { color: var(--ink); }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .hero-lock { margin-top: 18px; font-size: 15px; color: var(--ink-2); }
 
-#ch-dd { height: 220px; }
-#perf-note + .panel-h { margin-top: 24px; }
+/* 收益、持仓与回撤共用图表面板。 */
+.perf-main { --dd-line: #4ccdab; --dd-line-end: #86e6cf; }
+:root[data-theme="light"] .perf-main { --dd-line: #07866c; --dd-line-end: #06735e; }
+.perf-main .panel-h { align-items: flex-start; }
+.perf-main .ctl { gap: 6px 8px; }
+.perf-main .seg-ctl button { padding-inline: clamp(8px, 1.1vw, 13px); }
+.perf-main .seg-ctl button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.perf-main .readout { gap: 8px; }
+.perf-main .readout > div {
+  display: grid; grid-template-columns: auto 1fr; column-gap: 7px; row-gap: 4px;
+  min-width: 110px; padding: 9px 12px; border: 1px solid var(--card-line);
+  border-radius: 12px; background: color-mix(in srgb, var(--surface) 70%, transparent);
+  font-size: 12px;
+}
+.perf-main .readout b { grid-column: 1 / -1; font-size: clamp(18px, 2vw, 25px); line-height: 1.12; }
+.perf-main .readout small { grid-column: 1 / -1; color: var(--ink-3); font-family: var(--mono); font-size: 11px; }
+.perf-main[data-view="dd"] .readout .me { background: var(--dd-line); }
+.perf-main[data-view="dd"] .readout .trough { width: 6px; height: 6px; border-radius: 50%; background: var(--dd-line-end); }
+.perf-main .dd-benchmark { stroke-dasharray: 4 4; opacity: .8; }
+.perf-main .dd-trough { fill: var(--dd-line-end); stroke: var(--card-solid); stroke-width: 2; }
+.perf-cadence { display: block; margin-top: 3px; }
+@media (max-width: 480px) {
+  .perf-main .ctl { width: 100%; }
+  .perf-main .readout > div { flex: 1; min-width: 91px; padding-inline: 9px; }
+}

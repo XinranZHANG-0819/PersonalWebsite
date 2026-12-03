@@ -54,12 +54,13 @@ const pub = {
       <section class="card" id="perf" aria-labelledby="h-perf">
         <div class="head"><div><div class="eb">Performance</div><h2 id="h-perf">收益走势</h2></div><span class="muted" style="font-size:12.5px">养老金 + 理财账户 · 时间加权</span></div>
         <div class="perf-grid">
-          <div class="panel">
-            <div class="panel-h"><b>累计</b>
+          <div class="panel perf-main" id="perf-main" data-view="ret">
+            <div class="panel-h"><b id="perf-view-title">累计收益率</b>
               <div class="ctl">
                 <div class="seg-ctl" role="group" aria-label="指标" id="mode">
                   <button type="button" data-mode="ret" aria-pressed="true">收益率</button>
                   <button type="button" data-mode="val" aria-pressed="false">市值</button>
+                  <button type="button" data-mode="dd" aria-pressed="false">回撤</button>
                 </div>
                 <div class="seg-ctl" role="group" aria-label="时间范围" id="range">
                   <button type="button" data-range="30" aria-pressed="false">近 1 月</button>
@@ -70,12 +71,8 @@ const pub = {
                 </div>
               </div>
             </div>
-            <div class="readout" id="readout"></div>
+            <div class="readout" id="readout" aria-live="polite"></div>
             <div class="chart" id="ch"></div>
-            <div class="panel-h"><b>距前期最高点的回撤</b></div>
-            <div class="readout" id="dd-readout"></div>
-            <div class="chart" id="ch-dd"></div>
-            <div class="note" id="dd-note"></div>
             <div class="note" id="perf-note"></div>
           </div>
           <div class="panel">
