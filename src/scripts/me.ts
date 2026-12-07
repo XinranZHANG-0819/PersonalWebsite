@@ -398,7 +398,7 @@ function accountPerformance(data: any, scope: string) {
     return { y, me: (rows.reduce((acc, s) => acc * (1 + s.r), 1) - 1) * 100,
       bm: (px(to) / px(from) - 1) * 100, ytd: to !== y + '-12-31' };
   }).filter(y => Number.isFinite(y.bm));
-  return { series, bmSeries, years, first, asOf: data.asOf, dailyDates: new Set(series.map(s => s.date)) };
+  return { series, bmSeries, years, first, opened: flows[0]?.date, asOf: data.asOf, dailyDates: new Set(series.map(s => s.date)) };
 }
 
 let PERF: any = null, perfBound = false;
@@ -409,7 +409,7 @@ function drawPerf() {
   const box = $('ch'), ro = $('readout'), note = $('perf-note');
   const title = $('perf-view-title');
   $('perf-main').dataset.view = perfState.mode;
-  const cutoff = day(C.asOf) - perfState.range * 864e5;
+  const cutoff = day(C.asOf) - (perfState.range - 1) * 864e5;
   const included = xs.flatMap((date: string, i: number) =>
     C.dailyDates.has(date) && (!perfState.range || day(date) >= cutoff) ? [i] : []);
   const cut = (values: any[]) => included.map((i: number) => values[i]);
@@ -457,8 +457,29 @@ function drawPerf() {
     lineChart(box, ranges, series(dd, bmDd), { ...opts, area: true, drawdown: true, label: '距前期最高点的回撤' });
     note.textContent = '回撤以百分比显示，比较当日收益净值与历史最高净值。切换区间仍沿用此前峰值。';
   }
+  const lower = perfState.range ? Math.max(cutoff, day(C.opened || C.first)) : day(C.opened || C.first);
+  const observed = new Set(ranges);
+  const gaps: string[] = [];
+  let start = '';
+  for (let t = lower; t <= day(C.asOf); t += 864e5) {
+    const date = new Date(t).toISOString().slice(0, 10);
+    if (!observed.has(date)) {
+      if (!start) start = date;
+      if (date !== C.asOf) continue;
+    }
+    if (start) {
+      const end = observed.has(date) ? new Date(t - 864e5).toISOString().slice(0, 10) : date;
+      gaps.push(start === end ? start : start + ' 至 ' + end);
+      start = '';
+    }
+  }
   note.appendChild(el('span', 'perf-cadence',
-    `所选区间有 ${ranges.length} 个估值日（${ranges[0]} 至 ${ranges.at(-1)}），区间内缺少 ${Math.round((day(ranges.at(-1)) - day(ranges[0])) / 864e5) + 1 - ranges.length} 天的可核对估值。休市时沿用最近净值，代理估值产品按账本约定折算。`));
+    `共 ${ranges.length} 个估值日。首个可核对估值日 ${C.first} 为收益基准。休市沿用最近净值，代理估值按账本约定折算。`));
+  if (gaps.length) {
+    const detail = el('details');
+    detail.append(el('summary', null, '查看缺少估值的日期'), el('p', null, gaps.join('、')));
+    note.appendChild(detail);
+  }
 }
 function renderPerf(data: any) {
   const selector = $('perf-account') as HTMLSelectElement;
