@@ -52,7 +52,7 @@ const pub = {
   <div id="app" hidden>
     <div class="stack">
       <section class="card" id="perf" aria-labelledby="h-perf">
-        <div class="head"><div><div class="eb">Performance</div><h2 id="h-perf">日度收益走势</h2></div><span class="muted" style="font-size:12.5px">养老金 + 理财账户 · 时间加权</span></div>
+        <div class="head"><div><div class="eb">Performance</div><h2 id="h-perf">日度收益走势</h2></div><label>统计账户 <select id="perf-account"><option value="invest">个人理财账户</option><option value="pension">个人养老金</option><option value="all">两账户合计</option></select></label></div>
         <div class="perf-grid">
           <div class="panel perf-main" id="perf-main" data-view="ret">
             <div class="panel-h"><b id="perf-view-title">累计收益率</b>
@@ -82,8 +82,8 @@ const pub = {
             <div class="note" id="yr-note"></div>
           </div>
         </div>
-        <details class="more"><summary>日度快照与早期月度数据</summary>
-          <div class="more-in dwrap"><table class="dtab" id="curve-table"><thead><tr><th>日期</th><th>计入市值（元）</th><th>我的累计</th><th>沪深300 累计</th></tr></thead><tbody></tbody></table></div>
+        <details class="more"><summary>逐日持仓与收益明细</summary>
+          <div class="more-in dwrap"><table class="dtab" id="curve-table"><thead><tr><th>日期</th><th>持仓市值（元）</th><th>账户现金（元）</th><th>累计收益率</th><th>回撤</th><th>沪深300 累计</th></tr></thead><tbody></tbody></table></div>
         </details>
       </section>
 

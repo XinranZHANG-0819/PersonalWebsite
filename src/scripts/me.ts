@@ -350,6 +350,57 @@ function renderHero(C: any, data: any) {
   box.appendChild(toc);
 }
 
+type AccountMark = [string, number, number]; // date, securities value, cash
+
+function accountPerformance(data: any, scope: string) {
+  const keys = ['invest', 'pension'].filter(k => data.accounts[k] && (scope === 'all' || scope === k));
+  const books = keys.map(k => {
+    const book = new Map<string, AccountMark>();
+    for (const point of data.accountDaily?.[k] || []) book.set(point[0], point);
+    const securities = data.holdings.filter((h: any) => h.account === k).reduce((sum: number, h: any) => sum + h.amount, 0);
+    book.set(data.asOf, [data.asOf, securities, data.accounts[k].cash || 0]);
+    return book;
+  });
+  const flows = data.flows.filter((f: any) => keys.includes(f.account)).sort((a: any, b: any) => a.date.localeCompare(b.date));
+  const starts = keys.map(k => flows.find((f: any) => f.account === k)?.date);
+  const dates = [...new Set(books.flatMap(book => [...book.keys()]))].sort();
+  const series = [];
+  let previous = '', equity = 0, index = 1, flowIndex = 0;
+  for (const date of dates) {
+    if (books.some((book, i) => !book.has(date) && !(starts[i] && date < starts[i]))) continue;
+    let securities = 0, cash = 0;
+    for (const book of books) {
+      const mark = book.get(date);
+      if (mark) { securities += mark[1]; cash += mark[2]; }
+    }
+    const value = securities + cash;
+    let added = 0, weighted = 0;
+    while (flowIndex < flows.length && flows[flowIndex].date <= date) {
+      const f = flows[flowIndex++];
+      if (previous) {
+        added += f.amount;
+        weighted += f.amount * (day(date) - day(f.date)) / (day(date) - day(previous));
+      }
+    }
+    const base = equity + weighted;
+    const r = previous && base > 0 ? (value - equity - added) / base : 0;
+    index *= 1 + r;
+    series.push({date, v: securities, cash, r, cum: (index - 1) * 100});
+    previous = date;
+    equity = value;
+  }
+  const first = series[0]?.date, bmBase = first ? px(first) : NaN;
+  const bmSeries = series.map(s => (px(s.date) / bmBase - 1) * 100);
+  const years = [...new Set(series.map(s => s.date.slice(0, 4)))].map(y => {
+    const rows = series.filter(s => s.date.startsWith(y));
+    const i = series.indexOf(rows[0]);
+    const from = series[Math.max(0, i - 1)].date, to = rows[rows.length - 1].date;
+    return { y, me: (rows.reduce((acc, s) => acc * (1 + s.r), 1) - 1) * 100,
+      bm: (px(to) / px(from) - 1) * 100, ytd: to !== y + '-12-31' };
+  }).filter(y => Number.isFinite(y.bm));
+  return { series, bmSeries, years, first, asOf: data.asOf, dailyDates: new Set(series.map(s => s.date)) };
+}
+
 let PERF: any = null, perfBound = false;
 const perfState = { mode: 'ret', range: 30 };
 function drawPerf() {
@@ -358,7 +409,7 @@ function drawPerf() {
   const box = $('ch'), ro = $('readout'), note = $('perf-note');
   const title = $('perf-view-title');
   $('perf-main').dataset.view = perfState.mode;
-  const cutoff = day(xs[last]) - perfState.range * 864e5;
+  const cutoff = day(C.asOf) - perfState.range * 864e5;
   const included = xs.flatMap((date: string, i: number) =>
     C.dailyDates.has(date) && (!perfState.range || day(date) >= cutoff) ? [i] : []);
   const cut = (values: any[]) => included.map((i: number) => values[i]);
@@ -388,12 +439,12 @@ function drawPerf() {
     key(ro, 'me', '我的', signed(ret[last], 1, '%'));
     if (Number.isFinite(bm[last])) key(ro, 'bm', '沪深300', signed(bm[last], 1, '%'));
     lineChart(box, ranges, series(ret, bm), { ...opts, label: '累计收益（时间加权）' });
-    note.textContent = `修正 Dietz 分段连乘，按到账日计外部现金流。沪深300 从 ${C.first || '账户起点'} 起算，为不含分红的价格指数。`;
+    note.textContent = `账户总值含现金，外部入金、出金按到账日扣除，内部买卖不计入金。收益和沪深300 均从 ${C.first || '账户起点'} 起算。沪深300 为价格指数。`;
   } else if (perfState.mode === 'val') {
     title.textContent = '持仓市值';
-    key(ro, 'me', '计入市值', yuan(val[last]));
-    lineChart(box, ranges, [{ name: '市值', v: cut(val), main: true }], { label: '计入统计的市值', area: true, zero: true, left: 44, dailyDates: C.dailyDates, shortDates: opts.shortDates, fmt: (v: number) => yuan(v), tick: wan });
-    note.textContent = '计入统计的市值包含账户内待投资金。外部资金进出会改变市值。';
+    key(ro, 'me', '持仓市值', yuan(val[last]));
+    lineChart(box, ranges, [{ name: '市值', v: cut(val), main: true }], { label: '持仓市值', area: true, zero: true, left: 44, dailyDates: C.dailyDates, shortDates: opts.shortDates, fmt: (v: number) => yuan(v), tick: wan });
+    note.textContent = '持仓市值为所选账户各产品当日估值之和。待投资金在明细中单列，计算账户收益时计入。';
   } else {
     title.textContent = '距前期最高点的回撤';
     const visible = cut(dd) as number[];
@@ -407,9 +458,12 @@ function drawPerf() {
     note.textContent = '回撤以百分比显示，比较当日收益净值与历史最高净值。切换区间仍沿用此前峰值。';
   }
   note.appendChild(el('span', 'perf-cadence',
-    `所选区间有 ${ranges.length} 条日度快照（${ranges[0]} 至 ${ranges.at(-1)}），折线连接相邻快照，间隔中的日期没有估值记录。月度历史可在下方表格查看。`));
+    `所选区间有 ${ranges.length} 个估值日（${ranges[0]} 至 ${ranges.at(-1)}），区间内缺少 ${Math.round((day(ranges.at(-1)) - day(ranges[0])) / 864e5) + 1 - ranges.length} 天的可核对估值。休市时沿用最近净值，代理估值产品按账本约定折算。`));
 }
-function renderPerf(C: any) {
+function renderPerf(data: any) {
+  const selector = $('perf-account') as HTMLSelectElement;
+  const C = accountPerformance(data, selector.value);
+  selector.onchange = () => renderPerf(data);
   const xs = C.series.map((s: any) => s.date);
   const ret = C.series.map((s: any) => s.cum), val = C.series.map((s: any) => s.v), bm = C.bmSeries;
   PERF = { xs, ret, val, bm, dd: drawdown(ret), bmDd: drawdown(bm), C };
@@ -430,12 +484,12 @@ function renderPerf(C: any) {
   const wins = C.years.filter((d: any) => d.me >= d.bm).length;
   $('yr-readout').textContent = '';
   const d = el('div'); d.appendChild(el('b', null, `${wins} / ${C.years.length}`)); d.appendChild(document.createTextNode('年跑赢沪深300')); $('yr-readout').appendChild(d);
-  $('yr-note').textContent = `每年按时间加权计算，与沪深300 取同一时段：首年从 ${C.first} 首次买入起算，今年截至 ${C.asOf}。沪深300 为价格指数，不含分红。`;
+  $('yr-note').textContent = `每年按时间加权计算，与沪深300 取同一时段：首年从首个可核对估值日 ${C.first || '—'} 起算，今年截至 ${C.asOf}。沪深300 为价格指数，不含分红。`;
   const tb = $('curve-table').querySelector('tbody')!; tb.textContent = '';
   for (let i = xs.length - 1; i >= 0; i--) {
-    const m = C.dailyDates.has(xs[i]) ? xs[i] : C.series[i].m;
+    const m = xs[i];
     const tr = el('tr');
-    [m, money(val[i], 0), signed(ret[i], 1, '%'), Number.isFinite(bm[i]) ? signed(bm[i], 1, '%') : '—'].forEach((t) => tr.appendChild(el('td', null, t)));
+    [m, money(val[i]), money(C.series[i].cash), signed(ret[i], 2, '%'), signed(PERF.dd[i], 2, '%'), Number.isFinite(bm[i]) ? signed(bm[i], 1, '%') : '—'].forEach((t) => tr.appendChild(el('td', null, t)));
     tb.appendChild(tr);
   }
 }
@@ -576,7 +630,7 @@ function render(data: any, meta: any) {
   ledgerVersion = meta.id;
   updateLedgerForm();
   renderHero(C, data);
-  renderPerf(C);
+  renderPerf(data);
   renderAdvice(A, C);
   renderAccount('invest', C, A);
   renderAccount('pension', C, A);

@@ -87,7 +87,7 @@ export function recordLedgerEntry(data, entry, today) {
       }
     }
   }
-  (a.trades ||= []).unshift({ entryId, date, name, side: { deposit: '入金', buy: '买入', sell: '卖出' }[kind],
+  (a.trades ||= []).unshift({ entryId, date, name, ...(kind === 'deposit' ? {} : { code, units, ...(kind === 'buy' ? { nav } : {}) }), side: { deposit: '入金', buy: '买入', sell: '卖出' }[kind],
     amount: amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) });
 
   data.asOf = date;

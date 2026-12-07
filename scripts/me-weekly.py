@@ -16,6 +16,7 @@ import argparse, datetime as dt, json, os, re, ssl, sys, urllib.request
 from copy import deepcopy
 from base64 import urlsafe_b64decode
 from functools import cache
+from bisect import bisect_right
 from urllib.parse import urlencode, urlparse
 
 SITE = os.environ.get('ME_SITE', 'https://xinran.wiki')
@@ -85,13 +86,8 @@ def nav(code):
 
 
 def on(series, day):
-    best = None
-    for d, v in series:
-        if d <= day:
-            best = (d, v)
-        else:
-            break
-    return best
+    i = bisect_right(series, day, key=lambda point: point[0])
+    return series[i - 1] if i else None
 
 
 def first_on_or_after(series, day):
@@ -224,6 +220,188 @@ def revalue(data, markets):
     return totals, total, notes
 
 
+def historical_amount(h, date, markets):
+    """End-of-day RMB mark using only prices dated on or before the valuation."""
+    proxy = h.get('proxy') or {}
+    units = h.get('units')
+    def quote(key):
+        point = on(markets['series'][key]['points'], date)
+        return point[1] if point else None
+    if markets.get('demo') and (proxy or h.get('class') == 'btc'):
+        return None
+    if h.get('class') == 'btc' or proxy.get('type') == 'btc×usdcny':
+        price, fx = quote('btc'), quote('usdcny')
+        return r2(units * price * fx) if units is not None and price and fx else None
+    if proxy.get('type') == 'ndx×usdcny':
+        anchor = proxy['date']
+        if date < anchor:
+            return None
+        index, fx = quote('ndx'), quote('usdcny')
+        i0 = on(markets['series']['ndx']['points'], anchor)
+        f0 = on(markets['series']['usdcny']['points'], anchor)
+        return r2(proxy['base'] * index / i0[1] * fx / f0[1]) if index and fx and i0 and f0 else None
+    if h.get('code') and units is not None:
+        prices = nav(h['code'])
+        if h.get('pending'):
+            confirm = first_on_or_after(prices, h['pending'])
+            if not confirm or date < confirm[0]:
+                return h['cost']
+            units = round(h['cost'] / (1 + h.get('fee', 0)) / confirm[1], 4)
+        price = on(prices, date)
+        return r2(units * price[1]) if price else None
+    return None
+
+
+def position_key(holdings):
+    fields = ('code', 'name', 'units', 'class', 'cost', 'proxy', 'pending')
+    return sorted(json.dumps([h.get(k) for k in fields], sort_keys=True) for h in holdings)
+
+
+def replay_trades(rows, start, end, opening, opening_cash, closing, closing_cash, flows, trades, markets):
+    """Replay confirmed orders when every cash and share movement reconciles at both ends."""
+    def key(h):
+        return (h.get('code'), h.get('name'))
+    positions = {key(h): deepcopy(h) for h in opening}
+    target = {key(h): h for h in closing}
+    if len(positions) != len(opening) or len(target) != len(closing):
+        return
+    orders = sorted((t for t in reversed(trades) if start < t.get('date', '') <= end and t.get('side') != '入金'),
+                    key=lambda t: t['date'])
+    if not orders or any(t.get('side') not in ('买入', '卖出') or not t.get('units') or not t.get('code') for t in orders):
+        return
+    cash = opening_cash
+    staged = {}
+    day = shift(start, -1)
+    while day <= end:
+        cash += sum(f['amount'] for f in flows if f['date'] == day)
+        for order in (t for t in orders if t['date'] == day):
+            k = (order['code'], order['name'])
+            if k not in positions:
+                positions[k] = {**target.get(k, {'code': k[0], 'name': k[1]}), 'units': 0}
+            h = positions[k]
+            if h.get('proxy') or h.get('pending') or h.get('units') is None:
+                return
+            sign = 1 if order['side'] == '买入' else -1
+            h['units'] = round(h['units'] + sign * order['units'], 8)
+            cash -= sign * float(str(order['amount']).replace(',', ''))
+        if any(h.get('units', 0) is not None and h.get('units', 0) < 0 for h in positions.values()) or cash < -0.011:
+            return
+        values = [historical_amount(h, day, markets) for h in positions.values() if h.get('units') != 0]
+        if all(v is not None for v in values):
+            staged[day] = [day, r2(sum(values)), r2(cash)]
+        day = shift(day, -1)
+    if abs(cash - closing_cash) > 0.011:
+        return
+    for k in set(positions) | set(target):
+        if positions.get(k, {}).get('units', 0) != target.get(k, {}).get('units', 0):
+            return
+        for field in ('proxy', 'pending'):
+            if positions.get(k, {}).get(field) != target.get(k, {}).get(field):
+                return
+    rows.update(staged)
+
+
+def rebuild_history(data, archive, markets):
+    snapshots = {s['asOf']: s for s in archive}
+    snapshots[data['asOf']] = data
+    history = data.setdefault('accountDaily', {})
+    for key in ('invest', 'pension'):
+        rows = {row[0]: row for row in history.get(key, [])}
+        last = None
+        for date, snap in sorted(snapshots.items()):
+            if key not in snap['accounts']:
+                last = None
+                continue
+            account = snap['accounts'][key]
+            cash = account.get('cash', 0)
+            holdings = [h for h in snap['holdings'] if h['account'] == key]
+            flows = [f for f in snap['flows'] if f.get('account') == key]
+            trades = account.get('trades', [])
+            if last:
+                start, prev, opening_cash = last
+                changes = [t['date'] for t in trades if start < t.get('date', '') <= date]
+                changes.extend(lot[0] for h in holdings for lot in h.get('buys', []) if start < lot[0] <= date)
+                flows_in_gap = [f for f in flows if start < f['date'] <= date]
+                replay_trades(rows, start, date, prev, opening_cash, holdings, cash, flows_in_gap, trades, markets)
+                same = position_key(prev) == position_key(holdings)
+                cash_matches = abs(opening_cash + sum(f['amount'] for f in flows_in_gap) - cash) < 0.011
+                # A changed book without a dated transaction cannot be projected backward.
+                stop = min(changes) if changes else date if same and cash_matches else start
+                day = shift(start, -1)
+                while day < stop:
+                    values = [historical_amount(h, day, markets) for h in prev]
+                    if all(v is not None for v in values):
+                        balance = opening_cash + sum(f['amount'] for f in flows_in_gap if f['date'] <= day)
+                        rows[day] = [day, r2(sum(values)), r2(balance)]
+                    day = shift(day, -1)
+                # After the final dated change, use the closing book when all later
+                # changes are accounted for by dated trades, including cash flows.
+                if changes and same and cash_matches:
+                    day = shift(max(changes), -1)
+                    while day < date:
+                        values = [historical_amount(h, day, markets) for h in holdings]
+                        if all(v is not None for v in values):
+                            balance = cash - sum(f['amount'] for f in flows_in_gap if f['date'] > day)
+                            rows[day] = [day, r2(sum(values)), r2(balance)]
+                        day = shift(day, -1)
+            else:
+                replay_opening_lots(rows, date, holdings, cash, account, flows, markets)
+            rows[date] = [date, r2(sum(h['amount'] for h in holdings)), cash]
+            last = date, holdings, cash
+        history[key] = [rows[d] for d in sorted(rows) if d <= data['asOf']][-3660:]
+
+
+def replay_opening_lots(rows, end, holdings, cash, account, flows, markets):
+    """Use pre-archive lots only if both shares and cash reconcile to the first statement."""
+    if not flows or any(t.get('side') not in ('买入', '入金') for t in account.get('trades', [])):
+        return
+    if any(x.get('pnl') for x in account.get('extra', [])):
+        return
+    lots = []
+    for h in holdings:
+        purchases = h.get('buys', [])
+        if not purchases or not h.get('code') or h.get('proxy') or h.get('pending') or h.get('units') is None:
+            return
+        pieces = []
+        for lot in purchases:
+            if lot[0] > end:
+                return
+            if len(lot) >= 3 and isinstance(lot[2], (float, int)):
+                units = lot[2]
+            else:
+                trade_price = first_on_or_after(nav(h['code']), lot[0])
+                if not trade_price or trade_price[0] != lot[0]:
+                    return
+                units = round(lot[1] / (1 + h.get('fee', 0)) / trade_price[1], 4)
+            pieces.append((lot[0], lot[1], units, h))
+        if abs(sum(l[2] for l in pieces) - h['units']) > 0.000001 or abs(sum(l[1] for l in pieces) - h['cost']) > 0.011:
+            return
+        lots.extend(pieces)
+    if abs(sum(f['amount'] for f in flows) - sum(l[1] for l in lots) - cash) > 0.011:
+        return
+    day = min(f['date'] for f in flows)
+    if any(l[0] < day for l in lots):
+        return
+    rebuilt = {}
+    while day < end:
+        active = [l for l in lots if l[0] <= day]
+        balance = r2(sum(f['amount'] for f in flows if f['date'] <= day) - sum(l[1] for l in active))
+        if balance < 0:
+            return
+        amounts = []
+        for h in holdings:
+            units = sum(l[2] for l in active if l[3] is h)
+            if units:
+                amount = historical_amount({**h, 'units': units}, day, markets)
+                if amount is None:
+                    return
+                amounts.append(amount)
+        rebuilt[day] = [day, r2(sum(amounts)), balance]
+        day = shift(day, -1)
+    for d, row in rebuilt.items():
+        rows.setdefault(d, row)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--dry-run', action='store_true')
@@ -246,12 +424,14 @@ def main():
 
 def update(a):
     snapshot_id = None
+    archive = []
     if a.inp:
         with open(a.inp, encoding='utf-8') as f:
             data = json.load(f)
     else:
-        _, raw = http(SITE + '/api/me/data', headers=auth())
+        _, raw = http(SITE + '/api/me/data?history=positions', headers=auth())
         pack = json.loads(raw)
+        archive = pack.get('archive', [])
         data, snapshot_id = pack['data'], pack.get('id')
         if not data or not snapshot_id:
             raise RuntimeError('没有可重估的私人快照')
@@ -261,8 +441,13 @@ def update(a):
     before = {k: r2(sum(h['amount'] for h in data['holdings'] if h['account'] == k) + v.get('cash', 0)) for k, v in data['accounts'].items()}
     with open(os.path.join(ROOT, 'src/data/markets.json'), encoding='utf-8') as f:
         markets = json.load(f)
+    archive.append(deepcopy(data))
     totals, total, notes = revalue(data, markets)
+    rebuild_history(data, archive, markets)
     for k in totals:
+        rows = data['accountDaily'][k]
+        if not rows or rows[-1][0] != data['asOf'] or r2(sum(rows[-1][1:])) != totals[k]:
+            raise RuntimeError('末日持仓与账户总值对账失败')
         chg = totals[k] / before[k] - 1 if before[k] else 0
         if abs(chg) > 0.15:
             raise RuntimeError('账户变动超过 15%，保留上一份快照，等待复核')
@@ -289,10 +474,14 @@ def update(a):
     observed = json.loads(raw)
     if observed.get('id') == uploaded.get('id'):
         live = observed['data']
-        if live['asOf'] != data['asOf'] or live['holdings'] != data['holdings'] or live['accounts'] != data['accounts']:
+        if live['asOf'] != data['asOf'] or live['holdings'] != data['holdings'] or live['accounts'] != data['accounts'] or live.get('accountDaily') != data['accountDaily']:
             raise RuntimeError('线上快照读回不一致')
     elif not (observed.get('id') and observed['id'] > uploaded['id']):
         raise RuntimeError('线上快照未读回')
+    if a.quiet:
+        cutoff = shift(data['asOf'], 29)
+        complete = all(sum(row[0] >= cutoff for row in data['accountDaily'][k]) == 30 for k in totals)
+        print('近30天逐日覆盖完整。' if complete else '近30天存在无法从已有账本核实的日期。')
     print('私人估值更新成功。' if a.quiet else f"已上传 {data['asOf']} 快照。")
 
 

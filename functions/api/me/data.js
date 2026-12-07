@@ -16,7 +16,17 @@ export async function onRequestGet({ request, env }) {
   if (!row) return privJson({ data: null });
   const data = JSON.parse(row.data);
   data.daily = await restoreDaily(db, row.id, data);
-  return privJson({ id: row.id, uploadedAt: row.created_at, data });
+  const archive = [];
+  if (new URL(request.url).searchParams.get('history') === 'positions') {
+    // Only authenticated valuation clients request the position history.
+    const rows = await db.prepare(`SELECT data FROM me_snapshots WHERE id IN
+      (SELECT MAX(id) FROM me_snapshots WHERE id <= ? GROUP BY as_of) ORDER BY as_of`).bind(row.id).all();
+    for (const item of rows.results) {
+      const { asOf, accounts, holdings, flows } = JSON.parse(item.data);
+      archive.push({ asOf, accounts, holdings, flows });
+    }
+  }
+  return privJson({ id: row.id, uploadedAt: row.created_at, data, ...(archive.length ? { archive } : {}) });
 }
 
 export async function onRequestPut({ request, env }) {
@@ -95,6 +105,20 @@ async function restoreDaily(db, latestId, data, previous) {
 
 async function saveSnapshot(db, previous, old, d) {
   d.daily = await restoreDaily(db, previous?.id || 0, d, old);
+  // Retain per-account history across manual entries and older imports.
+  const history = d.accountDaily ||= {};
+  for (const key of ['invest', 'pension']) {
+    const points = new Map();
+    for (const row of [...(old?.accountDaily?.[key] || []), ...(history[key] || [])]) {
+      if (Array.isArray(row) && row.length === 3 && row[0] < d.asOf &&
+          Number.isFinite(row[1]) && Number.isFinite(row[2])) points.set(row[0], row);
+    }
+    if (d.accounts[key]) {
+      const holdings = d.holdings.filter(h => h.account === key).reduce((sum, h) => sum + h.amount, 0);
+      points.set(d.asOf, [d.asOf, Math.round(holdings * 100) / 100, d.accounts[key].cash || 0]);
+    }
+    history[key] = [...points.values()].sort((a, b) => a[0].localeCompare(b[0])).slice(-3660);
+  }
   const encoded = JSON.stringify(d);
   if (new TextEncoder().encode(encoded).length > MAX_BYTES) return fail('数据太大', 413);
   const row = await db.prepare(`INSERT INTO me_snapshots (as_of, data)

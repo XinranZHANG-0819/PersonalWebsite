@@ -94,6 +94,10 @@ export function validateData(d) {
   if (!Array.isArray(d.flows) || !d.flows.every((f) => /^\d{4}-\d{2}-\d{2}$/.test(f?.date) && Number.isFinite(f?.amount))) return 'flows 格式不对';
   if (!Array.isArray(d.monthly) || !d.monthly.every((r) => Array.isArray(r) && /^\d{4}-\d{2}$/.test(r[0]) && Number.isFinite(r[1]))) return 'monthly 格式不对';
   if (d.daily !== undefined && (!Array.isArray(d.daily) || !d.daily.every((r) => Array.isArray(r) && /^\d{4}-\d{2}-\d{2}$/.test(r[0]) && Number.isFinite(r[1])))) return 'daily 格式不对';
+  if (d.accountDaily !== undefined && (!d.accountDaily || typeof d.accountDaily !== 'object' || Array.isArray(d.accountDaily) ||
+      Object.entries(d.accountDaily).some(([key, rows]) => !['invest', 'pension'].includes(key) || !Array.isArray(rows) ||
+        rows.length > 3660 || rows.some(row => !Array.isArray(row) || row.length !== 3 ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(row[0]) || !Number.isFinite(row[1]) || !Number.isFinite(row[2]))))) return '分账户日估值格式不对';
   if (d.holdings.some((h) => !Number.isFinite(h?.amount))) return 'holdings 市值格式不对';
   return null;
 }
