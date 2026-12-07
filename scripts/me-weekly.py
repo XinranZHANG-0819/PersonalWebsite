@@ -347,10 +347,19 @@ def identify(order, catalogue):
     candidates = [h for h in catalogue if (code and h.get('code') == code) or
                   (not code and name and norm_name(h.get('name')) == name)]
     if candidates:
+        candidates = [enrich(h, catalogue) for h in candidates]
         ids = {h.get('code') or (h.get('proxy') or {}).get('type') or h.get('class') for h in candidates}
         if len(ids) != 1:
             raise HistoryIssue('ambiguous-product')
-        return enrich(candidates[-1], catalogue)
+        best = candidates[-1]
+        if best.get('code') or best.get('proxy') or best.get('class') == 'btc':
+            return best
+    if not code and name:
+        known = {h.get('code') for h in catalogue if h.get('code') and
+                 (norm_name(h.get('name')) in name or name in norm_name(h.get('name'))) and
+                 min(len(name), len(norm_name(h.get('name')))) >= 5}
+        if len(known) == 1:
+            code = known.pop()
     if not code and name:
         short = re.sub(r'(已清仓|已赎回|已卖出)$', '', name)
         matches = {k for k, label in fund_directory() if label in (name, short)}
@@ -376,12 +385,39 @@ def enrich(h, catalogue):
     return h
 
 
+def dated_parts(text):
+    """Extract full dates, compact dates and month/day labels, preserving multiple dates."""
+    text = str(text or '').strip()
+    compact = re.fullmatch(r'(20\d{2})(\d{2})(\d{2})', text)
+    if compact:
+        return [dt.date(*map(int, compact.groups())).isoformat()], []
+    full, partial = [], []
+    pattern = r'(?<!\d)(?:(20\d{2}|\d{2})\s*[-./年]\s*)?(\d{1,2})\s*[-./月]\s*(\d{1,2})(?!\d)'
+    for y, m, d in re.findall(pattern, text):
+        try:
+            sample = dt.date(int(y) + (2000 if len(y) == 2 else 0) if y else 2000, int(m), int(d))
+        except ValueError:
+            continue
+        if y:
+            full.append(sample.isoformat())
+        else:
+            partial.append((int(m), int(d)))
+    return full, partial
+
+
 def legacy_date(source, flows, catalogue, lifespan):
     value = str(source.get('date') or '').strip()
     try:
         return trading_date(value)
     except HistoryIssue as problem:
         reason = str(problem)
+    full, partial = dated_parts(value)
+    if len(full) == 1 and not partial and not re.search(r'至|~|～|—|到|起|以来', value):
+        return full[0]
+    if len(partial) == 1 and not full and not re.search(r'至|~|～|—|到|起|以来', value):
+        month, day = partial[0]
+        value = f'{month:02}-{day:02}'
+        reason = 'date-missing-year'
     # A yearless/month-only display label may be resolved from an actual dated
     # lot, or the linked pre-cash-accounting flow, never from the current year.
     amount = abs(number(source.get('amount')))
@@ -423,6 +459,33 @@ def legacy_date(source, flows, catalogue, lifespan):
     raise HistoryIssue(reason)
 
 
+def expand_display_trade(source, catalogue, flows, lifespan):
+    try:
+        return [{**source, 'date': legacy_date(source, flows, catalogue, lifespan)}]
+    except HistoryIssue as issue:
+        issue.record = source
+        if source.get('side') not in ('买入', '定投', '认购', '申购'):
+            raise
+        name = norm_name(source.get('name'))
+        full, partial = dated_parts(source.get('date'))
+        amount = abs(number(source['amount']))
+        # Match a multi-buy display row to dated lots on a single statement.
+        # Never combine repeated copies of a lot across archived statements.
+        solutions = set()
+        for h in catalogue:
+            if not name or norm_name(h.get('name')) != name:
+                continue
+            lots = [(trading_date(l[0]), number(l[1]), l[2] if len(l) > 2 else None) for l in h.get('buys', [])]
+            if full or partial:
+                lots = [l for l in lots if l[0] in full or tuple(map(int, l[0].split('-')[1:])) in partial]
+            if lots and abs(sum(l[1] for l in lots) - amount) < .011:
+                solutions.add(tuple(sorted(lots, key=lambda l:l[0])))
+        if len(solutions) == 1:
+            return [{**source, 'date': date, 'amount': amount, 'units': units}
+                    for date, amount, units in solutions.pop()]
+        raise
+
+
 def instrument(h):
     proxy = (h.get('proxy') or {}).get('type')
     if h.get('class') == 'btc' or proxy == 'btc×usdcny':
@@ -430,7 +493,11 @@ def instrument(h):
     if proxy == 'ndx×usdcny':
         return proxy
     if not h.get('code'):
-        raise HistoryIssue('product-code')
+        try:
+            return identify(h, [])['code']
+        except HistoryIssue as issue:
+            issue.record = h
+            raise
     return h['code']
 
 
@@ -459,8 +526,10 @@ def replay_book(snap, key, catalogue, markets, start=None, prior=None):
     flows = [f for f in snap['flows'] if f.get('account') == key and f['date'] <= end and (not start or start < f['date'])]
     orders = []
     inception = min((f['date'] for f in snap['flows'] if f.get('account') == key), default=end)
-    for source in reversed(account.get('trades', [])):
-        date = legacy_date(source, flows, catalogue, (inception, end))
+    sources = [order for row in reversed(account.get('trades', []))
+               for order in expand_display_trade(row, catalogue, flows, (inception, end))]
+    for source in sources:
+        date = source['date']
         if date > end or (start and date <= start):
             continue
         side = str(source.get('side') or '').strip()
@@ -472,7 +541,11 @@ def replay_book(snap, key, catalogue, markets, start=None, prior=None):
         if side not in kinds:
             raise HistoryIssue('trade-type')
         kind = kinds[side]
-        product = identify(source, catalogue) if kind not in ('cash', 'fee') else None
+        try:
+            product = identify(source, catalogue) if kind not in ('cash', 'fee') else None
+        except HistoryIssue as issue:
+            issue.record = source
+            raise
         orders.append(dict(date=date, kind=kind, h=product, amount=abs(number(source['amount'])),
                            units=source.get('units'), nav=source.get('nav')))
     # Lots are a second representation of buys. Match each one at most once.
@@ -505,10 +578,13 @@ def replay_book(snap, key, catalogue, markets, start=None, prior=None):
             proxy = h['proxy']
             return proxy['base'] / unit_price(k, proxy['date'], markets)
         if h.get('pending'):
-            raise HistoryIssue('pending-shares')
+            mark = first_on_or_after(nav(k), h['pending'])
+            if mark and mark[0] <= date:
+                return h['cost'] / (1 + h.get('fee', 0)) / mark[1]
+            raise HistoryIssue('awaiting-confirmation')
         if h.get('units') is None:
-            mark = h.get('navDate')
-            if mark and mark <= date and h.get('amount') is not None:
+            mark = h.get('navDate') or date
+            if mark <= date and h.get('amount') is not None:
                 return h['amount'] / unit_price(k, mark, markets)
             raise HistoryIssue('undated-position-value')
         return h['units']
@@ -572,6 +648,15 @@ def rebuild_history(data, archive, markets):
     snapshots[data['asOf']] = data
     history = data.setdefault('accountDaily', {})
     problems = set()
+    diagnostics = {}
+    def remember(key, issue):
+        problems.add(str(issue))
+        record = getattr(issue, 'record', {})
+        fields = [str(record.get(k) or '')[:90] for k in ('date', 'name', 'side')]
+        line = [str(issue), *fields]
+        entries = diagnostics.setdefault(key, [])
+        if line not in entries:
+            entries.append(line)
     for key in ('invest', 'pension'):
         ordered = [snap for _, snap in sorted(snapshots.items()) if key in snap['accounts']]
         catalogue = [h for snap in ordered for h in snap['holdings'] if h['account'] == key]
@@ -580,7 +665,7 @@ def rebuild_history(data, archive, markets):
             try:
                 rows.update(replay_book(data, key, catalogue, markets))
             except HistoryIssue as issue:
-                problems.add(str(issue))
+                remember(key, issue)
         last = None
         for date, snap in sorted(snapshots.items()):
             if key not in snap['accounts']:
@@ -624,10 +709,11 @@ def rebuild_history(data, archive, markets):
             try:
                 rows.update(replay_book(snap, key, catalogue, markets, last[0] if last else None, prior))
             except HistoryIssue as issue:
-                problems.add(str(issue))
+                remember(key, issue)
             rows[date] = [date, r2(sum(h['amount'] for h in holdings)), cash]
             last = date, holdings, cash
         history[key] = [rows[d] for d in sorted(rows) if d <= data['asOf']]
+    data['historyDiagnostics'] = diagnostics
     return problems
 
 
