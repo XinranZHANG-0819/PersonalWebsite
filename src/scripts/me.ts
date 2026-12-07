@@ -177,7 +177,7 @@ function lineChart(box: HTMLElement, xs: string[], series: any[], o: any) {
   const mainStart = o.drawdown ? 'var(--dd-line)' : 'var(--accent)';
   const mainEnd = o.drawdown ? 'var(--dd-line-end)' : 'var(--accent-2)';
   const defs = S('defs', {}, svg);
-  const lg = S('linearGradient', { id: id + 'l', x1: 0, x2: 1, y1: 0, y2: 0 }, defs);
+  const lg = S('linearGradient', { id: id + 'l', gradientUnits: 'userSpaceOnUse', x1: L, x2: W - R, y1: 0, y2: 0 }, defs);
   S('stop', { offset: 0, style: 'stop-color:' + mainStart }, lg); S('stop', { offset: 1, style: 'stop-color:' + mainEnd }, lg);
   const ag = S('linearGradient', { id: id + 'a', x1: 0, x2: 0, y1: o.drawdown ? 1 : 0, y2: o.drawdown ? 0 : 1 }, defs);
   S('stop', { offset: 0, style: 'stop-color:' + mainStart + ';stop-opacity:.24' }, ag); S('stop', { offset: 1, style: 'stop-color:' + mainStart + ';stop-opacity:0' }, ag);
@@ -198,23 +198,12 @@ function lineChart(box: HTMLElement, xs: string[], series: any[], o: any) {
   }
   const ends: any[] = [];
   series.slice().reverse().forEach((s) => {
-    const segments: string[][] = [];
-    s.v.forEach((v: number, i: number) => {
-      if (!i || (o.dailyDates?.has(xs[i]) &&
-        (!o.dailyDates.has(xs[i - 1]) || times[i] - times[i - 1] > 864e5))) segments.push([]);
-      segments[segments.length - 1].push(X(i).toFixed(1) + ' ' + Y(v).toFixed(1));
-    });
-    const baseline = Y(o.drawdown ? 0 : sc.lo);
-    for (const points of segments) {
-      if (points.length === 1) {
-        const [cx, cy] = points[0].split(' ');
-        S('circle', { cx, cy, r: 2.5, style: 'fill:' + (s.main ? mainEnd : 'var(--bench)') }, svg);
-        continue;
-      }
+    if (n > 1) {
+      const points = s.v.map((v: number, i: number) => X(i).toFixed(1) + ' ' + Y(v).toFixed(1));
       const d = 'M' + points.join(' L');
       if (s.main && o.area) {
-        const first = points[0].split(' ')[0], last = points.at(-1)!.split(' ')[0];
-        S('path', { d: `${d} L${last} ${baseline} L${first} ${baseline} Z`, fill: `url(#${id}a)` }, svg);
+        const baseline = Y(o.drawdown ? 0 : sc.lo);
+        S('path', { d: `${d} L${X(n - 1)} ${baseline} L${X(0)} ${baseline} Z`, fill: `url(#${id}a)` }, svg);
       }
       const p = S('path', { d, class: 'ln' + (s.main ? ' main' : o.drawdown ? ' dd-benchmark' : '') }, svg);
       if (s.main) p.setAttribute('stroke', `url(#${id}l)`); else p.style.stroke = 'var(--bench)';
@@ -418,7 +407,7 @@ function drawPerf() {
     note.textContent = '回撤以百分比显示，比较当日收益净值与历史最高净值。切换区间仍沿用此前峰值。';
   }
   note.appendChild(el('span', 'perf-cadence',
-    `所选区间有 ${ranges.length} 条日度快照（${ranges[0]} 至 ${ranges.at(-1)}），缺失日期留空。月度历史可在下方表格查看。`));
+    `所选区间有 ${ranges.length} 条日度快照（${ranges[0]} 至 ${ranges.at(-1)}），折线连接相邻快照，间隔中的日期没有估值记录。月度历史可在下方表格查看。`));
 }
 function renderPerf(C: any) {
   const xs = C.series.map((s: any) => s.date);
