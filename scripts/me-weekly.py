@@ -318,7 +318,12 @@ def number(value):
 def trading_date(value):
     match = re.fullmatch(r'(\d{4})[-./年](\d{1,2})[-./月](\d{1,2})日?', str(value).strip())
     if not match:
-        raise HistoryIssue('trade-date')
+        text = str(value or '').strip()
+        if re.fullmatch(r'\d{1,2}[-./月]\d{1,2}日?', text):
+            raise HistoryIssue('date-missing-year')
+        if re.fullmatch(r'\d{4}[-./年]\d{1,2}月?', text):
+            raise HistoryIssue('date-month-only')
+        raise HistoryIssue('date-description' if text else 'date-empty')
     return dt.date(*map(int, match.groups())).isoformat()
 
 
@@ -345,14 +350,77 @@ def identify(order, catalogue):
         ids = {h.get('code') or (h.get('proxy') or {}).get('type') or h.get('class') for h in candidates}
         if len(ids) != 1:
             raise HistoryIssue('ambiguous-product')
-        return candidates[-1]
+        return enrich(candidates[-1], catalogue)
     if not code and name:
-        matches = {k for k, label in fund_directory() if label == name}
+        short = re.sub(r'(已清仓|已赎回|已卖出)$', '', name)
+        matches = {k for k, label in fund_directory() if label in (name, short)}
+        if not matches and len(short) >= 5:
+            matches = {k for k, label in fund_directory() if short in label}
         if len(matches) == 1:
             code = matches.pop()
     if not code:
         raise HistoryIssue('product-code')
     return {'name': order.get('name'), 'code': code}
+
+
+def enrich(h, catalogue):
+    candidates = [x for x in catalogue if x is not h and x.get('account') == h.get('account') and
+                  ((h.get('code') and x.get('code') == h['code']) or norm_name(x.get('name')) == norm_name(h.get('name')))]
+    ids = {x['code'] for x in candidates if x.get('code')}
+    if not h.get('code') and len(ids) == 1:
+        h = {**h, 'code': ids.pop()}
+    if h.get('fee') is None and candidates:
+        fees = {x['fee'] for x in candidates if x.get('fee') is not None}
+        if len(fees) == 1:
+            h = {**h, 'fee': fees.pop()}
+    return h
+
+
+def legacy_date(source, flows, catalogue, lifespan):
+    value = str(source.get('date') or '').strip()
+    try:
+        return trading_date(value)
+    except HistoryIssue as problem:
+        reason = str(problem)
+    # A yearless/month-only display label may be resolved from an actual dated
+    # lot, or the linked pre-cash-accounting flow, never from the current year.
+    amount = abs(number(source.get('amount')))
+    name = norm_name(source.get('name'))
+    candidates = set()
+    for h in catalogue:
+        if name and norm_name(h.get('name')) == name:
+            for lot in h.get('buys', []):
+                if abs(number(lot[1]) - amount) < .011:
+                    candidates.add(trading_date(lot[0]))
+    candidates.update(f['date'] for f in flows if f['date'] < '2026-10-31' and
+                      abs(f['amount'] - amount) < .011 and name and name in norm_name(f.get('note')))
+    if reason == 'date-missing-year':
+        digits = list(map(int, re.findall(r'\d+', value)))
+        if not candidates:
+            for year in range(int(lifespan[0][:4]), int(lifespan[1][:4]) + 1):
+                try:
+                    d = dt.date(year, *digits).isoformat()
+                except ValueError:
+                    continue
+                if lifespan[0] <= d <= lifespan[1]:
+                    candidates.add(d)
+            if len(candidates) == 1:
+                return candidates.pop()
+        candidates = {d for d in candidates if list(map(int, d.split('-')[1:])) == digits}
+    elif reason == 'date-month-only':
+        year, month = map(int, re.findall(r'\d+', value))
+        candidates = {d for d in candidates if d.startswith(f'{year:04}-{month:02}-')}
+    if len(candidates) == 1 and source.get('side') in ('买入','申购','认购','定投'):
+        return candidates.pop()
+    if reason == 'date-description':
+        # Only expose the format class to the job log; actual dates stay private.
+        if re.search(r'\d{4}[-./年]\d{1,2}[-./月]\d{1,2}', value):
+            reason = 'date-with-qualifier'
+        elif re.search(r'\d{1,2}[-./月]\d{1,2}', value):
+            reason = 'partial-date-with-qualifier'
+        else:
+            reason = 'date-not-dated'
+    raise HistoryIssue(reason)
 
 
 def instrument(h):
@@ -387,11 +455,12 @@ def replay_book(snap, key, catalogue, markets, start=None, prior=None):
     Reconcile the closing securities/units and cash before using the interval."""
     account = snap['accounts'][key]
     end = snap['asOf']
-    closing = [h for h in snap['holdings'] if h['account'] == key]
+    closing = [enrich(h, catalogue) for h in snap['holdings'] if h['account'] == key]
     flows = [f for f in snap['flows'] if f.get('account') == key and f['date'] <= end and (not start or start < f['date'])]
     orders = []
+    inception = min((f['date'] for f in snap['flows'] if f.get('account') == key), default=end)
     for source in reversed(account.get('trades', [])):
-        date = trading_date(source.get('date'))
+        date = legacy_date(source, flows, catalogue, (inception, end))
         if date > end or (start and date <= start):
             continue
         side = str(source.get('side') or '').strip()
@@ -430,12 +499,18 @@ def replay_book(snap, key, catalogue, markets, start=None, prior=None):
     cash = prior['accounts'][key].get('cash', 0) if prior else 0
     units = {}
     def shares(h, date):
+        h = enrich(h, catalogue)
         k = instrument(h)
         if k == 'ndx×usdcny':
             proxy = h['proxy']
             return proxy['base'] / unit_price(k, proxy['date'], markets)
-        if h.get('units') is None or h.get('pending'):
-            raise HistoryIssue('confirmed-shares')
+        if h.get('pending'):
+            raise HistoryIssue('pending-shares')
+        if h.get('units') is None:
+            mark = h.get('navDate')
+            if mark and mark <= date and h.get('amount') is not None:
+                return h['amount'] / unit_price(k, mark, markets)
+            raise HistoryIssue('undated-position-value')
         return h['units']
     for h in (prior or {}).get('holdings', []):
         if h['account'] == key:
@@ -501,6 +576,11 @@ def rebuild_history(data, archive, markets):
         ordered = [snap for _, snap in sorted(snapshots.items()) if key in snap['accounts']]
         catalogue = [h for snap in ordered for h in snap['holdings'] if h['account'] == key]
         rows = {row[0]: row for row in history.get(key, [])}
+        if key in data['accounts']:
+            try:
+                rows.update(replay_book(data, key, catalogue, markets))
+            except HistoryIssue as issue:
+                problems.add(str(issue))
         last = None
         for date, snap in sorted(snapshots.items()):
             if key not in snap['accounts']:
