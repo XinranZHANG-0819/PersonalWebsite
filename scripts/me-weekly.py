@@ -301,11 +301,205 @@ def replay_trades(rows, start, end, opening, opening_cash, closing, closing_cash
     rows.update(staged)
 
 
+# The old private ledger stores some trades as display rows (name and RMB
+# amount); newer rows also contain code and confirmed shares. Normalize both.
+class HistoryIssue(ValueError):
+    pass
+
+
+def number(value):
+    text = str(value).strip().replace(',', '').replace('，', '').replace('−', '-')
+    match = re.fullmatch(r'[¥￥]?\s*([+-]?\d+(?:\.\d+)?)\s*(?:元|份)?', text)
+    if not match:
+        raise HistoryIssue('amount')
+    return float(match[1])
+
+
+def trading_date(value):
+    match = re.fullmatch(r'(\d{4})[-./年](\d{1,2})[-./月](\d{1,2})日?', str(value).strip())
+    if not match:
+        raise HistoryIssue('trade-date')
+    return dt.date(*map(int, match.groups())).isoformat()
+
+
+def norm_name(name):
+    return re.sub(r'[\s·（）()\-]', '', name or '').casefold()
+
+
+@cache
+def fund_directory():
+    _, raw = http('https://fund.eastmoney.com/js/fundcode_search.js')
+    entries = json.loads(raw.decode('utf-8-sig').split('=', 1)[1].strip().rstrip(';'))
+    return [(row[0], norm_name(row[2])) for row in entries]
+
+
+def identify(order, catalogue):
+    name = norm_name(order.get('name'))
+    code = order.get('code')
+    if not code:
+        match = re.search(r'(?<!\d)\d{6}(?!\d)', (order.get('name') or '') + ' ' + (order.get('note') or ''))
+        code = match[0] if match else None
+    candidates = [h for h in catalogue if (code and h.get('code') == code) or
+                  (not code and name and norm_name(h.get('name')) == name)]
+    if candidates:
+        ids = {h.get('code') or (h.get('proxy') or {}).get('type') or h.get('class') for h in candidates}
+        if len(ids) != 1:
+            raise HistoryIssue('ambiguous-product')
+        return candidates[-1]
+    if not code and name:
+        matches = {k for k, label in fund_directory() if label == name}
+        if len(matches) == 1:
+            code = matches.pop()
+    if not code:
+        raise HistoryIssue('product-code')
+    return {'name': order.get('name'), 'code': code}
+
+
+def instrument(h):
+    proxy = (h.get('proxy') or {}).get('type')
+    if h.get('class') == 'btc' or proxy == 'btc×usdcny':
+        return 'btc×usdcny'
+    if proxy == 'ndx×usdcny':
+        return proxy
+    if not h.get('code'):
+        raise HistoryIssue('product-code')
+    return h['code']
+
+
+def unit_price(key, date, markets):
+    if key in ('btc×usdcny', 'ndx×usdcny'):
+        if markets.get('demo'):
+            raise HistoryIssue('price')
+        series = markets['series']
+        price = on(series['btc' if key == 'btc×usdcny' else 'ndx']['points'], date)
+        fx = on(series['usdcny']['points'], date)
+        if price and fx:
+            return price[1] * fx[1]
+    else:
+        point = on(nav(key), date)
+        if point:
+            return point[1]
+    raise HistoryIssue('price')
+
+
+def replay_book(snap, key, catalogue, markets, start=None, prior=None):
+    """Replay a statement interval. Transactions and cash movements are distinct.
+    Reconcile the closing securities/units and cash before using the interval."""
+    account = snap['accounts'][key]
+    end = snap['asOf']
+    closing = [h for h in snap['holdings'] if h['account'] == key]
+    flows = [f for f in snap['flows'] if f.get('account') == key and f['date'] <= end and (not start or start < f['date'])]
+    orders = []
+    for source in reversed(account.get('trades', [])):
+        date = trading_date(source.get('date'))
+        if date > end or (start and date <= start):
+            continue
+        side = str(source.get('side') or '').strip()
+        if side in ('入金', '出金', '存入', '转入资金', '转出资金'):
+            continue
+        kinds = {'买入': 'buy', '申购': 'buy', '认购': 'buy', '定投': 'buy', '卖出': 'sell',
+                 '赎回': 'sell', '清仓': 'sell', '现金分红': 'cash', '利息': 'cash', '手续费': 'fee',
+                 '红利再投': 'reinvest', '红利再投资': 'reinvest'}
+        if side not in kinds:
+            raise HistoryIssue('trade-type')
+        kind = kinds[side]
+        product = identify(source, catalogue) if kind not in ('cash', 'fee') else None
+        orders.append(dict(date=date, kind=kind, h=product, amount=abs(number(source['amount'])),
+                           units=source.get('units'), nav=source.get('nav')))
+    # Lots are a second representation of buys. Match each one at most once.
+    trade_count = len(orders)
+    matched = set()
+    for h in closing:
+        for lot in h.get('buys', []):
+            date = trading_date(lot[0])
+            if date > end or (start and date <= start):
+                continue
+            amount = number(lot[1])
+            product = instrument(h)
+            matches = [(i, o) for i, o in enumerate(orders) if o['kind'] == 'buy' and o['date'] == date
+                       and instrument(o['h']) == product and abs(o['amount'] - amount) < 0.011 and i not in matched]
+            if matches:
+                i, o = matches[0]
+                matched.add(i)
+                if o['units'] is None and len(lot) > 2:
+                    o['units'] = lot[2]
+            elif not any(o['kind'] == 'buy' and o['date'] == date and instrument(o['h']) == product for o in orders[:trade_count]):
+                orders.append(dict(date=date, kind='buy', h=h, amount=amount, units=lot[2] if len(lot) > 2 else None, nav=None))
+    opening = min([o['date'] for o in orders] + [f['date'] for f in flows], default=end)
+    first = shift(start, -1) if start else opening
+    cash = prior['accounts'][key].get('cash', 0) if prior else 0
+    units = {}
+    def shares(h, date):
+        k = instrument(h)
+        if k == 'ndx×usdcny':
+            proxy = h['proxy']
+            return proxy['base'] / unit_price(k, proxy['date'], markets)
+        if h.get('units') is None or h.get('pending'):
+            raise HistoryIssue('confirmed-shares')
+        return h['units']
+    for h in (prior or {}).get('holdings', []):
+        if h['account'] == key:
+            k = instrument(h)
+            units[k] = units.get(k, 0) + shares(h, start)
+    by_day = {}
+    for o in orders:
+        by_day.setdefault(o['date'], []).append(o)
+    by_flow = {}
+    for f in flows:
+        by_flow[f['date']] = by_flow.get(f['date'], 0) + f['amount']
+    rows = {}
+    for ordinal in range(dt.date.fromisoformat(first).toordinal(), dt.date.fromisoformat(end).toordinal() + 1):
+        date = dt.date.fromordinal(ordinal).isoformat()
+        cash += by_flow.get(date, 0)
+        for o in by_day.get(date, []):
+            kind, amount = o['kind'], o['amount']
+            if kind in ('cash', 'fee'):
+                cash += amount if kind == 'cash' else -amount
+                continue
+            k = instrument(o['h'])
+            sign = -1 if kind == 'sell' else 1
+            qty = o['units']
+            if qty is None:
+                price = o['nav']
+                if not price and k not in ('btc×usdcny', 'ndx×usdcny'):
+                    mark = first_on_or_after(nav(k), date)
+                    if not mark or mark[0] != date:
+                        raise HistoryIssue('execution-nav-date')
+                    price = mark[1]
+                price = price or unit_price(k, date, markets)
+                fee = o['h'].get('fee', 0) if kind == 'buy' else 0
+                qty = amount / (1 + fee) / price
+            qty = number(qty) if isinstance(qty, str) else qty
+            units[k] = units.get(k, 0) + sign * qty
+            if units[k] < -0.011:
+                raise HistoryIssue('sale-shares')
+            if kind != 'reinvest':
+                cash -= sign * amount
+        if cash < -0.02:
+            raise HistoryIssue('cash-movement')
+        value = sum(r2(max(0, u) * unit_price(k, date, markets)) for k, u in units.items() if u > 1e-8)
+        rows[date] = [date, r2(value), r2(max(0, cash))]
+    expected = {}
+    for h in closing:
+        k = instrument(h)
+        expected[k] = expected.get(k, 0) + shares(h, end)
+    for k in set(units) | set(expected):
+        # Allow at most a few cents of rounding per reconstructed order.
+        delta = abs(units.get(k, 0) - expected.get(k, 0))
+        if delta > 1e-8 and delta * unit_price(k, end, markets) > max(.02, .02 * len(orders)):
+            raise HistoryIssue('share-reconciliation')
+    if abs(cash - account.get('cash', 0)) > .02:
+        raise HistoryIssue('cash-reconciliation')
+    return rows
+
 def rebuild_history(data, archive, markets):
     snapshots = {s['asOf']: s for s in archive}
     snapshots[data['asOf']] = data
     history = data.setdefault('accountDaily', {})
+    problems = set()
     for key in ('invest', 'pension'):
+        ordered = [snap for _, snap in sorted(snapshots.items()) if key in snap['accounts']]
+        catalogue = [h for snap in ordered for h in snap['holdings'] if h['account'] == key]
         rows = {row[0]: row for row in history.get(key, [])}
         last = None
         for date, snap in sorted(snapshots.items()):
@@ -346,9 +540,15 @@ def rebuild_history(data, archive, markets):
                         day = shift(day, -1)
             else:
                 replay_opening_lots(rows, date, holdings, cash, account, flows, markets)
+            prior = snapshots[last[0]] if last else None
+            try:
+                rows.update(replay_book(snap, key, catalogue, markets, last[0] if last else None, prior))
+            except HistoryIssue as issue:
+                problems.add(str(issue))
             rows[date] = [date, r2(sum(h['amount'] for h in holdings)), cash]
             last = date, holdings, cash
-        history[key] = [rows[d] for d in sorted(rows) if d <= data['asOf']][-3660:]
+        history[key] = [rows[d] for d in sorted(rows) if d <= data['asOf']]
+    return problems
 
 
 def replay_opening_lots(rows, end, holdings, cash, account, flows, markets):
@@ -443,7 +643,7 @@ def update(a):
         markets = json.load(f)
     archive.append(deepcopy(data))
     totals, total, notes = revalue(data, markets)
-    rebuild_history(data, archive, markets)
+    problems = rebuild_history(data, archive, markets)
     for k in totals:
         rows = data['accountDaily'][k]
         if not rows or rows[-1][0] != data['asOf'] or r2(sum(rows[-1][1:])) != totals[k]:
@@ -457,6 +657,17 @@ def update(a):
         for n in notes:
             print(' ·', n)
         print(f"截至 {data['asOf']}，两个账户合计 {total:,.2f}")
+    complete = True
+    for key in totals:
+        dates = {r[0] for r in data['accountDaily'][key]}
+        starts = [f['date'] for f in data['flows'] if f.get('account') == key]
+        starts.extend(trading_date(t['date']) for t in data['accounts'][key].get('trades', []) if re.fullmatch(r'\d{4}-\d{2}-\d{2}', t.get('date', '')))
+        starts.extend(l[0] for h in data['holdings'] if h['account'] == key for l in h.get('buys', []))
+        start = min(starts, default=data['asOf'])
+        days = (dt.date.fromisoformat(data['asOf']) - dt.date.fromisoformat(start)).days + 1
+        if sum(start <= d <= data['asOf'] for d in dates) != days:
+            complete = False
+    print('FULL_HISTORY_OK' if complete else 'FULL_HISTORY_INCOMPLETE ' + ','.join(sorted(problems)))
     if a.out:
         with open(a.out, 'w', encoding='utf-8') as f:
             json.dump(data, f, ensure_ascii=False, indent=1)

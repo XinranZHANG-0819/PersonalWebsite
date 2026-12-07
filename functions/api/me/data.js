@@ -117,7 +117,7 @@ async function saveSnapshot(db, previous, old, d) {
       const holdings = d.holdings.filter(h => h.account === key).reduce((sum, h) => sum + h.amount, 0);
       points.set(d.asOf, [d.asOf, Math.round(holdings * 100) / 100, d.accounts[key].cash || 0]);
     }
-    history[key] = [...points.values()].sort((a, b) => a[0].localeCompare(b[0])).slice(-3660);
+    history[key] = [...points.values()].sort((a, b) => a[0].localeCompare(b[0]));
   }
   const encoded = JSON.stringify(d);
   if (new TextEncoder().encode(encoded).length > MAX_BYTES) return fail('数据太大', 413);
