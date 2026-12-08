@@ -151,7 +151,7 @@
       "asset": "黄金",
       "weight": 15,
       "metric": "24 个月动量",
-      "reading": "+43.0%",
+      "reading": "+43.3%",
       "gauge": null,
       "chart": {
         "main": "gold",
@@ -167,7 +167,7 @@
           ]
         }
       },
-      "readingAsOf": "2026-12-07"
+      "readingAsOf": "2026-12-08"
     },
     {
       "id": "usdcny",
