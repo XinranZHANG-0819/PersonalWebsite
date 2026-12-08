@@ -873,7 +873,23 @@ def replay_book(snap, key, catalogue, markets, start=None, prior=None):
         raise unresolved[0]
     return rows
 
+def apply_backfilled_deposits(snapshot, entries):
+    """Bring older valuation snapshots forward to the corrected cash ledger."""
+    known = {flow.get('entryId') for flow in snapshot['flows']}
+    for flow in entries:
+        key = flow['account']
+        if key not in snapshot['accounts'] or flow['date'] > snapshot['asOf'] or flow['entryId'] in known:
+            continue
+        account = snapshot['accounts'][key]
+        account['cash'] = r2(account.get('cash', 0) + flow['amount'])
+        snapshot['flows'].append(flow)
+        known.add(flow['entryId'])
+
+
 def rebuild_history(data, archive, markets):
+    entries = [f for f in data['flows'] if f.get('backfilled') and f.get('entryId')]
+    for snapshot in archive:
+        apply_backfilled_deposits(snapshot, entries)
     snapshots = {s['asOf']: s for s in archive}
     snapshots[data['asOf']] = data
     history = data.setdefault('accountDaily', {})

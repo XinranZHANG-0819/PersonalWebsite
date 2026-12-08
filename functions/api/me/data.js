@@ -87,6 +87,13 @@ export async function onRequestPost({ request, env }) {
 // Earlier versions kept full snapshots in D1 without copying them into the daily series.
 async function restoreDaily(db, latestId, data, previous) {
   const daily = new Map(previous?.daily || []);
+  const priorEntries = new Set((previous?.flows || []).map(flow => flow.entryId));
+  for (const flow of data.flows) {
+    if (!flow.backfilled || !flow.entryId || priorEntries.has(flow.entryId)) continue;
+    for (const [date, total] of daily) {
+      if (date >= flow.date) daily.set(date, Math.round((total + flow.amount) * 100) / 100);
+    }
+  }
   for (const [date, value] of data.daily || []) if (!daily.has(date)) daily.set(date, value);
   const archive = await db.prepare(`
     SELECT as_of, data FROM me_snapshots
