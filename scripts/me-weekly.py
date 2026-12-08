@@ -886,10 +886,39 @@ def apply_backfilled_deposits(snapshot, entries):
         known.add(flow['entryId'])
 
 
+def apply_backfilled_btc_purchases(snapshot, entries, markets):
+    account = snapshot['accounts'].get('invest')
+    if account is None:
+        return
+    holdings = [h for h in snapshot['holdings'] if h['account'] == 'invest' and h.get('class') == 'btc']
+    if len(holdings) != 1:
+        return
+    holding = holdings[0]
+    trades = account.setdefault('trades', [])
+    known = {trade.get('entryId') for trade in trades}
+    added = [trade for trade in entries if trade['date'] <= snapshot['asOf'] and trade['entryId'] not in known]
+    if not added:
+        return
+    cost = sum(trade['cost'] for trade in added)
+    units = sum(trade['units'] for trade in added)
+    updated = {**holding, 'units': round(holding['units'] + units, 8)}
+    value = historical_amount(updated, snapshot['asOf'], markets)
+    if value is None:
+        return
+    holding.update(units=updated['units'], amount=value, cost=r2(holding['cost'] + cost))
+    if account.get('cash') is None:
+        account['cash'] = 0
+    account['cash'] = r2(account['cash'] - cost)
+    trades.extend(added)
+    holding.setdefault('buys', []).extend([trade['date'], trade['cost'], trade['units']] for trade in added)
+
+
 def rebuild_history(data, archive, markets):
     entries = [f for f in data['flows'] if f.get('backfilled') and f.get('entryId')]
+    btc_entries = [t for t in data['accounts'].get('invest', {}).get('trades', []) if t.get('backfilledBtc')]
     for snapshot in archive:
         apply_backfilled_deposits(snapshot, entries)
+        apply_backfilled_btc_purchases(snapshot, btc_entries, markets)
     snapshots = {s['asOf']: s for s in archive}
     snapshots[data['asOf']] = data
     history = data.setdefault('accountDaily', {})
