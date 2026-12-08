@@ -415,11 +415,21 @@ def identify(order, catalogue):
         if best.get('code') or best.get('proxy') or best.get('class') == 'btc':
             return best
     if not code and name:
-        known = {h.get('code') for h in catalogue if h.get('code') and
-                 (norm_name(h.get('name')) in name or name in norm_name(h.get('name'))) and
-                 min(len(name), len(norm_name(h.get('name')))) >= 5}
+        short = short_fund_name(order.get('name'))
+        known = {}
+        for holding in catalogue:
+            label = short_fund_name(holding.get('name'))
+            key = holding.get('code') or (holding.get('proxy') or {}).get('type')
+            if key and min(len(label), len(short)) >= 5 and (label in short or short in label):
+                known[key] = holding
         if len(known) == 1:
-            code = known.pop()
+            return next(iter(known.values()))
+    if not code and order.get('date') and order.get('side') in BUY_SIDES:
+        verified_lot = lot_for_order(order, catalogue)
+        if verified_lot:
+            return verified_lot[0]
+    if not code and name and order.get('account') == 'pension':
+        code = find_fund(code, order.get('name'), order['account'])
     if not code and name:
         short = re.sub(r'(已清仓|已赎回|已卖出)$', '', name)
         matches = {k for k, label in fund_directory() if label in (name, short)}
@@ -659,7 +669,7 @@ def replay_book(snap, key, catalogue, markets, start=None, prior=None):
     unresolved = []
     sources = []
     for row in reversed(account.get('trades', [])):
-        if str(row.get('side') or '').strip() in CASH_FLOW_SIDES:
+        if row.get('muted') or str(row.get('side') or '').strip() in CASH_FLOW_SIDES:
             continue
         try:
             sources.extend(expand_display_trade(row, catalogue, account_flows, (inception, end), start))
@@ -679,13 +689,16 @@ def replay_book(snap, key, catalogue, markets, start=None, prior=None):
             raise HistoryIssue('trade-type')
         kind = kinds[side]
         try:
-            product = identify(source, catalogue) if kind not in ('cash', 'fee') else None
+            submitted = date
+            date = confirmed_date(source, date)
+            contextual = {**source, 'date': date, 'account': key}
+            product = identify(contextual, catalogue) if kind not in ('cash', 'fee') else None
         except HistoryIssue as issue:
             unresolved.append(issue)
             issue.record = source
             continue
-        orders.append(dict(date=date, kind=kind, h=product, amount=trade_amount(source['amount']),
-                           units=source.get('units'), nav=source.get('nav')))
+        orders.append(dict(date=date, submitted=submitted, kind=kind, h=product, amount=trade_amount(source['amount']),
+                           units=source.get('units'), nav=source.get('nav'), note=source.get('note') or ''))
     # Lots are a second representation of buys. Match each one at most once.
     trade_count = len(orders)
     matched = set()
@@ -703,7 +716,8 @@ def replay_book(snap, key, catalogue, markets, start=None, prior=None):
                 matched.add(i)
                 if o['units'] is None and len(lot) > 2:
                     o['units'] = lot[2]
-            elif not any(o['kind'] == 'buy' and o['date'] == date and instrument(o['h']) == product for o in orders[:trade_count]):
+            elif not any(o['kind'] == 'buy' and (o['date'] == date or o.get('submitted') == date)
+                         and instrument(o['h']) == product for o in orders[:trade_count]):
                 orders.append(dict(date=date, kind='buy', h=h, amount=amount, units=lot[2] if len(lot) > 2 else None, nav=None))
     opening = min([o['date'] for o in orders] + [f['date'] for f in flows], default=end)
     first = shift(start, -1) if start else opening
@@ -728,6 +742,7 @@ def replay_book(snap, key, catalogue, markets, start=None, prior=None):
         return h['units']
     for h in (prior or {}).get('holdings', []):
         if h['account'] == key:
+            h = enrich(h, catalogue)
             k = instrument(h)
             units[k] = units.get(k, 0) + shares(h, start)
     expected = {}
