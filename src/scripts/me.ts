@@ -602,7 +602,12 @@ function renderAccount(key: string, C: any, A: any) {
   a.classes.filter((c: any) => !c.hidden).forEach((c: any) => {
     const d = advBy[c.id];
     const gapTxt = c.target == null ? '' : Math.abs(c.gap) < a.total * 0.02 ? '已达标' : c.gap > 0 ? `差 ¥${fmt(c.gap, 0)}` : `超 ¥${fmt(-c.gap, 0)}`;
-    row({ t: 'cls', n: c.name, s: c.note, act: c.act, tgt: c.target, amt: c.holdings.length ? c.amt : null, pnl: c.holdings.length ? c.pnl : null, ret: c.ret, m1: c.m1, gap: gapTxt, pill: d ? d.target == null ? '待复核' : `策略 ${d.target}%` : c.holdings.length ? '持有' : '', go: d?.target != null && d.target > c.act });
+    const hasBtcUnits = c.id === 'btc' && c.holdings.length > 0 &&
+      c.holdings.every((h: any) => Number.isFinite(h.units));
+    const note = hasBtcUnits
+      ? `BTC · ${c.holdings.reduce((total: number, h: any) => total + h.units, 0).toLocaleString('en-US', { maximumFractionDigits: 8 })} 枚`
+      : c.note;
+    row({ t: 'cls', n: c.name, s: note, act: c.act, tgt: c.target, amt: c.holdings.length ? c.amt : null, pnl: c.holdings.length ? c.pnl : null, ret: c.ret, m1: c.m1, gap: gapTxt, pill: d ? d.target == null ? '待复核' : `策略 ${d.target}%` : c.holdings.length ? '持有' : '', go: d?.target != null && d.target > c.act });
     if (c.holdings.length > 1) c.holdings.forEach((h: any) => row({ t: 'sub', n: h.name, amt: h.amount, pnl: h.pnl, ret: h.ret, m1: h.m1 }));
   });
   if (a.cash) {
