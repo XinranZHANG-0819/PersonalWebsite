@@ -473,8 +473,10 @@ function drawPerf() {
       start = '';
     }
   }
+  const expected = Math.round((day(C.asOf) - lower) / 864e5) + 1;
+  const coverage = `已估值 ${ranges.length} / ${expected} 天。`;
   note.appendChild(el('span', 'perf-cadence',
-    `共 ${ranges.length} 个估值日。首个可核对估值日 ${C.first} 为收益基准。休市沿用最近净值，代理估值按账本约定折算。`));
+    `${coverage} 收益基准日 ${C.first}。休市沿用最近净值。`));
   if (gaps.length) {
     const detail = el('details');
     detail.append(el('summary', null, '查看缺少估值的日期'), el('p', null, gaps.join('、')));

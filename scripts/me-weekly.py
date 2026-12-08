@@ -12,7 +12,7 @@
 
 新交易在私人页记账。这个脚本每天按最近可用净值重估并保存当日快照。
 """
-import argparse, datetime as dt, json, os, re, ssl, sys, urllib.request
+import argparse, datetime as dt, json, os, re, ssl, sys, unicodedata, urllib.request
 from copy import deepcopy
 from base64 import urlsafe_b64decode
 from functools import cache
@@ -315,6 +315,18 @@ def number(value):
     return float(match[1])
 
 
+def trade_amount(value):
+    # Some source rows list a unit order amount and an explicit order count.
+    parts = re.split(r'\s*[×xX]\s*', str(value).strip(), maxsplit=1)
+    amount = abs(number(parts[0]))
+    if len(parts) == 2:
+        count = int(parts[1])
+        if count < 1:
+            raise HistoryIssue('amount')
+        amount *= count
+    return amount
+
+
 def trading_date(value):
     match = re.fullmatch(r'(\d{4})[-./年](\d{1,2})[-./月](\d{1,2})日?', str(value).strip())
     if not match:
@@ -336,6 +348,54 @@ def fund_directory():
     _, raw = http('https://fund.eastmoney.com/js/fundcode_search.js')
     entries = json.loads(raw.decode('utf-8-sig').split('=', 1)[1].strip().rstrip(';'))
     return [(row[0], norm_name(row[2])) for row in entries]
+
+
+def short_fund_name(name):
+    name = norm_name(unicodedata.normalize('NFKC', name or ''))
+    return re.sub(r'目标日期|etf(?=联接)|混合型基金中基金|混合|fof|持有期|[一两二三四五六七八九十]+笔$', '', name)
+
+
+def find_fund(code, name, account):
+    short = short_fund_name(name)
+    matches = [(k, label) for k, label in fund_directory() if
+               min(len(short), len(short_fund_name(label))) >= 5 and short in short_fund_name(label)]
+    if re.search(r'[acy]$', short):
+        matches = [(k, label) for k, label in matches if label.endswith(short[-1])]
+    elif account == 'pension':
+        matches = [(k, label) for k, label in matches if label.endswith('y')]
+    codes = {k for k, _ in matches}
+    return code or (codes.pop() if len(codes) == 1 else None)
+
+
+def lot_for_order(order, catalogue):
+    date, amount = order['date'], trade_amount(order['amount'])
+    matches = {}
+    for h in catalogue:
+        for lot in h.get('buys', []):
+            if lot[0] == date and abs(lot[1] - amount) < .011:
+                identity = h.get('code') or (h.get('proxy') or {}).get('type')
+                if identity:
+                    matches[identity] = (h, lot)
+    if len(matches) == 1:
+        return next(iter(matches.values()))
+    return None
+
+
+def confirmed_date(order, date):
+    note = unicodedata.normalize('NFKC', order.get('note') or '')
+    match = re.search(r'(?:按|以)\s*((?:20\d{2}[-./年])?\d{1,2}[-./月]\d{1,2}日?)\s*(?:当日)?净值', note)
+    if not match:
+        return date
+    full, partial = dated_parts(match[1])
+    if full:
+        candidate = full[0]
+    elif partial:
+        day = dt.date.fromisoformat(date)
+        month, number_day = partial[0]
+        candidate = dt.date(day.year + (month < day.month and day.month == 12), month, number_day).isoformat()
+    else:
+        return date
+    return max(date, candidate)
 
 
 def identify(order, catalogue):
@@ -387,7 +447,7 @@ def enrich(h, catalogue):
 
 def dated_parts(text):
     """Extract full dates, compact dates and month/day labels, preserving multiple dates."""
-    text = str(text or '').strip()
+    text = unicodedata.normalize('NFKC', str(text or '')).strip()
     compact = re.fullmatch(r'(20\d{2})(\d{2})(\d{2})', text)
     if compact:
         return [dt.date(*map(int, compact.groups())).isoformat()], []
@@ -420,7 +480,7 @@ def legacy_date(source, flows, catalogue, lifespan):
         reason = 'date-missing-year'
     # A yearless/month-only display label may be resolved from an actual dated
     # lot, or the linked pre-cash-accounting flow, never from the current year.
-    amount = abs(number(source.get('amount')))
+    amount = trade_amount(source.get('amount'))
     name = norm_name(source.get('name'))
     candidates = set()
     for h in catalogue:
@@ -459,30 +519,99 @@ def legacy_date(source, flows, catalogue, lifespan):
     raise HistoryIssue(reason)
 
 
-def expand_display_trade(source, catalogue, flows, lifespan):
+BUY_SIDES = ('买入', '定投', '认购', '申购')
+CASH_FLOW_SIDES = ('入金', '出金', '存入', '转入资金', '转出资金')
+
+
+def date_options(value, inception, end):
+    full, partial = dated_parts(value)
+    dates = set(full)
+    for year in range(int(inception[:4]), int(end[:4]) + 1):
+        for month, day in partial:
+            try:
+                dates.add(dt.date(year, month, day).isoformat())
+            except ValueError:
+                continue
+    return {date for date in dates if inception <= date <= end}
+
+
+def infer_legacy_purchases(source, catalogue, flows, lifespan):
+    date_label = str(source.get('date') or '')
+    options = date_options(date_label, *lifespan)
+    source_name = norm_name(source.get('name'))
+    total = trade_amount(source['amount'])
+    full, partial = dated_parts(date_label)
+    span = len(full) + len(partial) > 1 and re.search(r'至|~|～|—|到', date_label)
+    plural = len(full) + len(partial) > 1
+
+    def date_matches(date):
+        if options:
+            return date in options or (span and min(options) <= date <= max(options))
+        month_only = re.fullmatch(r'(20\d{2})[-./年](\d{1,2})月?', date_label)
+        return bool(month_only and date.startswith(f'{int(month_only[1]):04}-{int(month_only[2]):02}'))
+
+    # The early ledger records each purchase as an external flow. Match by
+    # date, total and product where the flow carries the original fund name.
+    product_flows = []
+    for flow in flows:
+        if flow['date'] >= '2026-10-31' or flow['amount'] <= 0 or not date_matches(flow['date']):
+            continue
+        description = norm_name(flow.get('note'))
+        if source_name and description and (source_name in description or description in source_name):
+            product_flows.append((flow['date'], flow['amount'], None))
+
+    candidates = [product_flows]
+    for holding in catalogue:
+        name = norm_name(holding.get('name'))
+        if source_name and name and (name == source_name or (min(len(name), len(source_name)) >= 5 and
+                                                            (name in source_name or source_name in name))):
+            candidates.append([(date, number(lot[1]), lot[2] if len(lot) > 2 else None)
+                               for lot in holding.get('buys', []) if date_matches(date := trading_date(lot[0]))])
+    solutions = {}
+    for lots in candidates:
+        choices = [[lot] for lot in lots if abs(lot[1] - total) < .011]
+        if lots and abs(sum(lot[1] for lot in lots) - total) < .011:
+            choices.append(lots)
+        elif plural and len(lots) > 1:
+            # Imported summaries may cover only one set of dated orders.
+            cents = round(total * 100)
+            sums = {0: [()]}
+            for i, lot in enumerate(lots):
+                cost = round(lot[1] * 100)
+                for amount, paths in list(sums.items()):
+                    if 0 < cost <= cents - amount and len(sums.get(amount + cost, [])) < 2:
+                        sums[amount + cost] = (sums.get(amount + cost, []) + [path + (i,) for path in paths])[:2]
+                if len(sums) > 4096:
+                    break
+            else:
+                for path in sums.get(cents, []):
+                    choices.append([lots[i] for i in path])
+        for choice in choices:
+            ordered = sorted(choice, key=lambda lot: (lot[0], lot[1]))
+            key = tuple((date, round(amount, 2)) for date, amount, _ in ordered)
+            known = solutions.get(key)
+            if known is None or (any(lot[2] is not None for lot in ordered) and all(lot[2] is None for lot in known)):
+                solutions[key] = ordered
+    if len(solutions) == 1:
+        return next(iter(solutions.values()))
+    return []
+
+
+def expand_display_trade(source, catalogue, flows, lifespan, start=None):
     try:
         return [{**source, 'date': legacy_date(source, flows, catalogue, lifespan)}]
     except HistoryIssue as issue:
         issue.record = source
-        if source.get('side') not in ('买入', '定投', '认购', '申购'):
-            raise
-        name = norm_name(source.get('name'))
-        full, partial = dated_parts(source.get('date'))
-        amount = abs(number(source['amount']))
-        # Match a multi-buy display row to dated lots on a single statement.
-        # Never combine repeated copies of a lot across archived statements.
-        solutions = set()
-        for h in catalogue:
-            if not name or norm_name(h.get('name')) != name:
-                continue
-            lots = [(trading_date(l[0]), number(l[1]), l[2] if len(l) > 2 else None) for l in h.get('buys', [])]
-            if full or partial:
-                lots = [l for l in lots if l[0] in full or tuple(map(int, l[0].split('-')[1:])) in partial]
-            if lots and abs(sum(l[1] for l in lots) - amount) < .011:
-                solutions.add(tuple(sorted(lots, key=lambda l:l[0])))
-        if len(solutions) == 1:
-            return [{**source, 'date': date, 'amount': amount, 'units': units}
-                    for date, amount, units in solutions.pop()]
+        as_of = lifespan[1]
+        days = date_options(source.get('date'), lifespan[0], as_of)
+        # Earlier display rows don't block a later interval with its own
+        # opening share counts and cash.
+        if start and days and max(days) <= start:
+            return []
+        if source.get('side') in BUY_SIDES:
+            lots = infer_legacy_purchases(source, catalogue, flows, lifespan)
+            if lots:
+                return [{**source, 'date': date, 'amount': amount, 'units': units} for date, amount, units in lots]
         raise
 
 
@@ -523,11 +652,19 @@ def replay_book(snap, key, catalogue, markets, start=None, prior=None):
     account = snap['accounts'][key]
     end = snap['asOf']
     closing = [enrich(h, catalogue) for h in snap['holdings'] if h['account'] == key]
-    flows = [f for f in snap['flows'] if f.get('account') == key and f['date'] <= end and (not start or start < f['date'])]
+    account_flows = [f for f in snap['flows'] if f.get('account') == key and f['date'] <= end]
+    flows = [f for f in account_flows if not start or start < f['date']]
     orders = []
     inception = min((f['date'] for f in snap['flows'] if f.get('account') == key), default=end)
-    sources = [order for row in reversed(account.get('trades', []))
-               for order in expand_display_trade(row, catalogue, flows, (inception, end))]
+    unresolved = []
+    sources = []
+    for row in reversed(account.get('trades', [])):
+        if str(row.get('side') or '').strip() in CASH_FLOW_SIDES:
+            continue
+        try:
+            sources.extend(expand_display_trade(row, catalogue, account_flows, (inception, end), start))
+        except HistoryIssue as issue:
+            unresolved.append(issue)
     for source in sources:
         date = source['date']
         if date > end or (start and date <= start):
@@ -544,9 +681,10 @@ def replay_book(snap, key, catalogue, markets, start=None, prior=None):
         try:
             product = identify(source, catalogue) if kind not in ('cash', 'fee') else None
         except HistoryIssue as issue:
+            unresolved.append(issue)
             issue.record = source
-            raise
-        orders.append(dict(date=date, kind=kind, h=product, amount=abs(number(source['amount'])),
+            continue
+        orders.append(dict(date=date, kind=kind, h=product, amount=trade_amount(source['amount']),
                            units=source.get('units'), nav=source.get('nav')))
     # Lots are a second representation of buys. Match each one at most once.
     trade_count = len(orders)
@@ -592,12 +730,75 @@ def replay_book(snap, key, catalogue, markets, start=None, prior=None):
         if h['account'] == key:
             k = instrument(h)
             units[k] = units.get(k, 0) + shares(h, start)
+    expected = {}
+    for h in closing:
+        k = instrument(h)
+        expected[k] = expected.get(k, 0) + shares(h, end)
     by_day = {}
-    for o in orders:
-        by_day.setdefault(o['date'], []).append(o)
+    purchases, sales = {}, {}
+    for order in orders:
+        kind = order['kind']
+        if kind in ('buy', 'sell', 'reinvest'):
+            k = instrument(order['h'])
+            order['key'] = k
+            groups = sales if kind == 'sell' else purchases
+            groups.setdefault(k, []).append(order)
+            if kind in ('buy', 'reinvest') and order['units'] is None and not order['nav'] and k not in ('btc×usdcny', 'ndx×usdcny'):
+                mark = first_on_or_after(nav(k), order['date'])
+                if not mark or mark[0] > end:
+                    raise HistoryIssue('execution-nav-date')
+                order['date'], order['nav'] = mark
+        by_day.setdefault(order['date'], []).append(order)
+    for k, items in purchases.items():
+        if k not in expected or k in sales:
+            continue
+        calculated = [o for o in items if o['units'] is None]
+        fixed = sum(number(o['units']) for o in items if o['units'] is not None)
+        remaining = expected[k] - fixed - units.get(k, 0)
+        if not calculated or remaining <= 0:
+            continue
+        if len(calculated) == 1:
+            theoretical = calculated[0]['amount'] / (calculated[0]['nav'] or unit_price(k, calculated[0]['date'], markets))
+            if k in ('btc×usdcny', 'ndx×usdcny') or abs(theoretical / remaining - 1) <= .015:
+                calculated[0]['units'] = remaining
+        else:
+            weights = [o['amount'] / (1 + (o['h'].get('fee') or 0)) / (o['nav'] or unit_price(k, o['date'], markets))
+                       for o in calculated]
+            total = sum(weights)
+            if abs(remaining / total - 1) <= .005:
+                for order, weight in zip(calculated, weights):
+                    order['units'] = remaining * weight / total
+    for k, items in sales.items():
+        if k not in expected and len(items) == 1 and items[0]['units'] is None:
+            items[0]['close_position'] = all(o['date'] < items[0]['date'] for o in purchases.get(k, []))
     by_flow = {}
     for f in flows:
         by_flow[f['date']] = by_flow.get(f['date'], 0) + f['amount']
+    # Legacy broker fees and savings interest are recorded in a separate
+    # cash reconciliation line. Anchor the adjustment to the earliest
+    # applicable documented fee or interest transaction.
+    net_orders = sum(o['amount'] * (1 if o['kind'] in ('sell', 'cash') else -1)
+                     for o in orders if o['kind'] != 'reinvest')
+    adjustment = r2(account.get('cash', 0) - cash - sum(by_flow.values()) - net_orders)
+    plug = next((x for x in account.get('extra', []) if x.get('plug')), None)
+    if not unresolved and not start and plug and adjustment and abs(adjustment - plug['pnl']) < .011:
+        if adjustment < 0:
+            fee_dates = [f['date'] for f in flows if '手续费' in (f.get('note') or '')]
+            fee_date = fee_dates[0] if len(fee_dates) == 1 else end
+            by_flow[fee_date] = by_flow.get(fee_date, 0) + adjustment
+        else:
+            balances = cash
+            for date in sorted(set(by_flow) | set(by_day)):
+                balances += by_flow.get(date, 0)
+                for order in by_day.get(date, []):
+                    kind = order['kind']
+                    balances += order['amount'] * (1 if kind in ('sell', 'cash') else 0 if kind == 'reinvest' else -1)
+                    if balances < -.02 and '利息' in order.get('note', '') and -balances <= adjustment + .011:
+                        interest = r2(-balances)
+                        by_flow[date] = by_flow.get(date, 0) + interest
+                        adjustment = r2(adjustment - interest)
+                        balances += interest
+            by_flow[end] = by_flow.get(end, 0) + adjustment
     rows = {}
     for ordinal in range(dt.date.fromisoformat(first).toordinal(), dt.date.fromisoformat(end).toordinal() + 1):
         date = dt.date.fromordinal(ordinal).isoformat()
@@ -607,9 +808,9 @@ def replay_book(snap, key, catalogue, markets, start=None, prior=None):
             if kind in ('cash', 'fee'):
                 cash += amount if kind == 'cash' else -amount
                 continue
-            k = instrument(o['h'])
+            k = o['key']
             sign = -1 if kind == 'sell' else 1
-            qty = o['units']
+            qty = units.get(k, 0) if o.get('close_position') else o['units']
             if qty is None:
                 price = o['nav']
                 if not price and k not in ('btc×usdcny', 'ndx×usdcny'):
@@ -627,20 +828,20 @@ def replay_book(snap, key, catalogue, markets, start=None, prior=None):
             if kind != 'reinvest':
                 cash -= sign * amount
         if cash < -0.02:
-            raise HistoryIssue('cash-movement')
+            raise (unresolved[0] if unresolved else HistoryIssue('cash-movement'))
         value = sum(r2(max(0, u) * unit_price(k, date, markets)) for k, u in units.items() if u > 1e-8)
         rows[date] = [date, r2(value), r2(max(0, cash))]
-    expected = {}
-    for h in closing:
-        k = instrument(h)
-        expected[k] = expected.get(k, 0) + shares(h, end)
     for k in set(units) | set(expected):
         # Allow at most a few cents of rounding per reconstructed order.
         delta = abs(units.get(k, 0) - expected.get(k, 0))
         if delta > 1e-8 and delta * unit_price(k, end, markets) > max(.02, .02 * len(orders)):
-            raise HistoryIssue('share-reconciliation')
+            raise (unresolved[0] if unresolved else HistoryIssue('share-reconciliation'))
     if abs(cash - account.get('cash', 0)) > .02:
-        raise HistoryIssue('cash-reconciliation')
+        raise (unresolved[0] if unresolved else HistoryIssue('cash-reconciliation'))
+    # A skipped buy/sell could round-trip to the same balance. Resolve it
+    # from source data before using the rows, even if closing totals match.
+    if unresolved:
+        raise unresolved[0]
     return rows
 
 def rebuild_history(data, archive, markets):
