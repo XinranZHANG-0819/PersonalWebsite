@@ -746,9 +746,12 @@ def replay_book(snap, key, catalogue, markets, start=None, prior=None):
             k = instrument(h)
             units[k] = units.get(k, 0) + shares(h, start)
     expected = {}
+    expected_cost = {}
     for h in closing:
         k = instrument(h)
         expected[k] = expected.get(k, 0) + shares(h, end)
+        if h.get('cost') is not None:
+            expected_cost[k] = expected_cost.get(k, 0) + h['cost']
     by_day = {}
     purchases, sales = {}, {}
     for order in orders:
@@ -772,15 +775,16 @@ def replay_book(snap, key, catalogue, markets, start=None, prior=None):
         remaining = expected[k] - fixed - units.get(k, 0)
         if not calculated or remaining <= 0:
             continue
+        cost_matches = not units.get(k) and k in expected_cost and abs(sum(o['amount'] for o in items) - expected_cost[k]) < .011
         if len(calculated) == 1:
             theoretical = calculated[0]['amount'] / (calculated[0]['nav'] or unit_price(k, calculated[0]['date'], markets))
-            if k in ('btc×usdcny', 'ndx×usdcny') or abs(theoretical / remaining - 1) <= .015:
+            if cost_matches or k in ('btc×usdcny', 'ndx×usdcny') or abs(theoretical / remaining - 1) <= .015:
                 calculated[0]['units'] = remaining
         else:
             weights = [o['amount'] / (1 + (o['h'].get('fee') or 0)) / (o['nav'] or unit_price(k, o['date'], markets))
                        for o in calculated]
             total = sum(weights)
-            if abs(remaining / total - 1) <= .005:
+            if abs(remaining / total - 1) <= (.025 if cost_matches else .005):
                 for order, weight in zip(calculated, weights):
                     order['units'] = remaining * weight / total
     for k, items in sales.items():
@@ -796,6 +800,7 @@ def replay_book(snap, key, catalogue, markets, start=None, prior=None):
                      for o in orders if o['kind'] != 'reinvest')
     adjustment = r2(account.get('cash', 0) - cash - sum(by_flow.values()) - net_orders)
     plug = next((x for x in account.get('extra', []) if x.get('plug')), None)
+    documented_interest = [o for o in orders if o['kind'] == 'buy' and '利息' in o.get('note', '')]
     if not unresolved and not start and plug and adjustment and abs(adjustment - plug['pnl']) < .011:
         if adjustment < 0:
             fee_dates = [f['date'] for f in flows if '手续费' in (f.get('note') or '')]
@@ -814,6 +819,15 @@ def replay_book(snap, key, catalogue, markets, start=None, prior=None):
                         adjustment = r2(adjustment - interest)
                         balances += interest
             by_flow[end] = by_flow.get(end, 0) + adjustment
+    elif not unresolved and not start and documented_interest and adjustment > 0:
+        # With the contribution and the amount of the interest-funded trade
+        # on the same day, their difference is the interest actually spent.
+        for order in documented_interest:
+            submitted = order.get('submitted', order['date'])
+            difference = r2(order['amount'] - by_flow.get(submitted, 0))
+            if by_flow.get(submitted, 0) > 0 and 0 < difference <= adjustment:
+                by_flow[submitted] += difference
+                adjustment = r2(adjustment - difference)
     rows = {}
     for ordinal in range(dt.date.fromisoformat(first).toordinal(), dt.date.fromisoformat(end).toordinal() + 1):
         date = dt.date.fromordinal(ordinal).isoformat()
@@ -1050,6 +1064,11 @@ def update(a):
         if sum(start <= d <= data['asOf'] for d in dates) != days:
             complete = False
     print('FULL_HISTORY_OK' if complete else 'FULL_HISTORY_INCOMPLETE ' + ','.join(sorted(problems)))
+    if not complete:
+        for key in totals:
+            issues = data.get('historyDiagnostics', {}).get(key, [])
+            if issues:
+                print('Coverage checks for ' + key + ': ' + ','.join(sorted({entry[0] for entry in issues})))
     if a.out:
         with open(a.out, 'w', encoding='utf-8') as f:
             json.dump(data, f, ensure_ascii=False, indent=1)
