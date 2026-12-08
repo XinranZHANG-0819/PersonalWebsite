@@ -352,8 +352,8 @@ function renderHero(C: any, data: any) {
 
 type AccountMark = [string, number, number]; // date, securities value, cash
 
-function accountPerformance(data: any, scope: string) {
-  const keys = ['invest', 'pension'].filter(k => data.accounts[k] && (scope === 'all' || scope === k));
+function accountPerformance(data: any) {
+  const keys = ['invest', 'pension'].filter(k => data.accounts[k]);
   const books = keys.map(k => {
     const book = new Map<string, AccountMark>();
     for (const point of data.accountDaily?.[k] || []) book.set(point[0], point);
@@ -444,7 +444,7 @@ function drawPerf() {
     title.textContent = '持仓市值';
     key(ro, 'me', '持仓市值', yuan(val[last]));
     lineChart(box, ranges, [{ name: '市值', v: cut(val), main: true }], { label: '持仓市值', area: true, zero: true, left: 44, dailyDates: C.dailyDates, shortDates: opts.shortDates, fmt: (v: number) => yuan(v), tick: wan });
-    note.textContent = '持仓市值为所选账户各产品当日估值之和。待投资金在明细中单列，计算账户收益时计入。';
+    note.textContent = '持仓市值为两账户各产品当日估值之和。待投资金在明细中单列，计算账户收益时计入。';
   } else {
     title.textContent = '距前期最高点的回撤';
     const visible = cut(dd) as number[];
@@ -495,9 +495,7 @@ function drawPerf() {
   }
 }
 function renderPerf(data: any) {
-  const selector = $('perf-account') as HTMLSelectElement;
-  const C = accountPerformance(data, selector.value);
-  selector.onchange = () => renderPerf(data);
+  const C = accountPerformance(data);
   const xs = C.series.map((s: any) => s.date);
   const ret = C.series.map((s: any) => s.cum), val = C.series.map((s: any) => s.v), bm = C.bmSeries;
   PERF = { xs, ret, val, bm, dd: drawdown(ret), bmDd: drawdown(bm), C };
@@ -655,14 +653,14 @@ function spotlight() {
   });
 }
 
+let snapshotVersion: number | null = null;
+
 function render(data: any, meta: any) {
   const C = compute(data);
   const now = new Date(Date.now() + 8 * 3600000).toISOString();
   const A = strategyAdvice(PUB, now.slice(0, 10), now.slice(11, 16) >= '15:00');
   $('gate').hidden = true; $('app').hidden = false;
-  ledgerData = data;
-  ledgerVersion = meta.id;
-  updateLedgerForm();
+  snapshotVersion = meta.id;
   renderHero(C, data);
   renderPerf(data);
   renderAdvice(A, C);
@@ -708,7 +706,7 @@ async function upload(file: File, msg: HTMLElement) {
   msg.className = 'msg'; msg.textContent = '上传中…';
   let text = '';
   try { text = await file.text(); JSON.parse(text); } catch { msg.className = 'msg err'; msg.textContent = '这不是合法的 JSON 文件'; return; }
-  const r = await fetch('/api/me/data', { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json', ...(ledgerVersion ? { 'if-match': `"${ledgerVersion}"` } : {}) }, body: text });
+  const r = await fetch('/api/me/data', { method: 'PUT', credentials: 'same-origin', headers: { 'content-type': 'application/json', ...(snapshotVersion ? { 'if-match': `"${snapshotVersion}"` } : {}) }, body: text });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { msg.className = 'msg err'; msg.textContent = j.error || `上传失败（${r.status}）`; if (r.status === 401) gate('login'); return; }
   msg.className = 'msg ok'; msg.textContent = `已导入 ${j.asOf} 的数据`;
@@ -717,108 +715,6 @@ async function upload(file: File, msg: HTMLElement) {
 $('file-first').addEventListener('change', (e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) upload(f, $('first-msg')); });
 $('file-update').addEventListener('change', (e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) upload(f, $('tb-msg')); (e.target as HTMLInputElement).value = ''; });
 $('logout').addEventListener('click', async () => { await fetch('/api/me/login', { method: 'DELETE', credentials: 'same-origin' }).catch(() => {}); location.reload(); });
-
-const ledgerForm = $('ledger-form') as HTMLFormElement;
-const ledgerFields = ledgerForm.elements;
-let ledgerData: any = null;
-let ledgerVersion: number | null = null;
-let entryId: string | null = null;
-
-function ledgerField(name: string) {
-  return ledgerFields.namedItem(name) as HTMLInputElement | HTMLSelectElement;
-}
-
-function updateLedgerForm() {
-  if (!ledgerData) return;
-  const kind = ledgerField('kind').value;
-  const account = ledgerField('account') as HTMLSelectElement;
-  Array.from(account.options).forEach((option) => { option.disabled = !ledgerData.accounts[option.value]; });
-  if (!ledgerData.accounts[account.value]) account.value = Array.from(account.options).find((o) => !o.disabled)?.value || '';
-  const product = ledgerField('product') as HTMLSelectElement;
-  const selected = product.value;
-  const holdings = ledgerData.holdings.filter((h: any) =>
-    h.account === account.value && /^\d{6}$/.test(h.code) && Number.isFinite(h.units) && !h.pending && !h.proxy &&
-    (kind !== 'sell' || h.units > 0) &&
-    ledgerData.holdings.filter((other: any) => other.account === h.account && other.code === h.code).length === 1);
-  product.replaceChildren(new Option(kind === 'sell' && !holdings.length ? '没有可卖出的基金' : '请选择基金', ''),
-    ...holdings.map((h: any) => new Option(`${h.name} · ${h.code}`, h.code)));
-  if (kind === 'buy') product.add(new Option('新增基金持仓', 'new'));
-  if (Array.from(product.options).some((o) => o.value === selected)) product.value = selected;
-  const category = ledgerField('classId') as HTMLSelectElement;
-  const prevCategory = category.value;
-  const classes = ledgerData.accounts[account.value]?.classes || [];
-  category.replaceChildren(new Option('请选择分类', ''),
-    ...classes.filter((c: any) => !c.hidden).map((c: any) => new Option(c.name, c.id)));
-  if (Array.from(category.options).some((o) => o.value === prevCategory)) category.value = prevCategory;
-  const show = (label: HTMLElement, visible: boolean) => {
-    label.hidden = !visible;
-    const field = label.querySelector<HTMLInputElement | HTMLSelectElement>('input, select')!;
-    field.disabled = !visible;
-    field.required = visible;
-  };
-  show($('ledger-product'), kind !== 'deposit');
-  show($('ledger-units'), kind !== 'deposit');
-  show($('ledger-nav'), kind === 'buy');
-  document.querySelectorAll<HTMLElement>('[data-ledger-new]').forEach((label) => show(label, kind === 'buy' && product.value === 'new'));
-  $('ledger-amount-label').textContent = kind === 'sell' ? '实际到账金额（元）' : kind === 'buy' ? '实际扣款金额（元）' : '入金金额（元）';
-  const date = ledgerField('date') as HTMLInputElement;
-  date.min = ledgerData.asOf;
-  date.max = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
-  if (!date.value || date.value < date.min) date.value = date.max;
-}
-
-ledgerForm.addEventListener('input', () => { entryId = null; });
-ledgerForm.addEventListener('change', updateLedgerForm);
-ledgerForm.addEventListener('submit', async (e) => {
-  e.preventDefault();
-  if (!ledgerVersion) return;
-  const button = ledgerForm.querySelector<HTMLButtonElement>('button')!;
-  const message = $('ledger-msg');
-  const form = new FormData(ledgerForm);
-  const product = form.get('product');
-  entryId ||= crypto.randomUUID();
-  const entry = {
-    entryId,
-    kind: form.get('kind'), account: form.get('account'), date: form.get('date'),
-    amount: Number(form.get('amount')), units: Number(form.get('units')), nav: Number(form.get('nav')),
-    code: product === 'new' ? form.get('code') : product, name: form.get('productName'), classId: form.get('classId'),
-  };
-  const fields = Array.from(ledgerForm.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input:not(:disabled), select:not(:disabled)'));
-  button.disabled = true;
-  fields.forEach((field) => { field.disabled = true; });
-  message.className = 'msg';
-  message.textContent = '保存中…';
-  try {
-    const response = await fetch('/api/me/data', {
-      method: 'POST', credentials: 'same-origin',
-      headers: { 'content-type': 'application/json', 'if-match': `"${ledgerVersion}"` },
-      body: JSON.stringify(entry),
-    });
-    const result = await response.json();
-    if (!response.ok) {
-      message.className = 'msg err';
-      message.textContent = (response.status === 409 && result.error === 'snapshot changed')
-        ? '账本刚有更新，请核对后再提交。' : result.error || '保存失败';
-      if (response.status === 409) await load();
-      if (response.status === 401) gate('login');
-      return;
-    }
-    entryId = null;
-    ledgerField('amount').value = '';
-    ledgerField('units').value = '';
-    ledgerField('nav').value = '';
-    message.className = 'msg ok';
-    message.textContent = '已记账';
-    await load();
-  } catch {
-    message.className = 'msg err';
-    message.textContent = '暂未收到保存结果，可直接重试。';
-  } finally {
-    button.disabled = false;
-    fields.forEach((field) => { field.disabled = false; });
-    updateLedgerForm();
-  }
-});
 
 load();
 

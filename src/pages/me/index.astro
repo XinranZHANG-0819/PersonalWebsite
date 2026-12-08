@@ -52,7 +52,7 @@ const pub = {
   <div id="app" hidden>
     <div class="stack">
       <section class="card" id="perf" aria-labelledby="h-perf">
-        <div class="head"><div><div class="eb">Performance</div><h2 id="h-perf">日度收益走势</h2></div><label>统计账户 <select id="perf-account"><option value="invest">个人理财账户</option><option value="pension">个人养老金</option><option value="all">两账户合计</option></select></label></div>
+        <div class="head"><div><div class="eb">Performance</div><h2 id="h-perf">日度收益走势</h2></div><span class="muted">两账户合计</span></div>
         <div class="perf-grid">
           <div class="panel perf-main" id="perf-main" data-view="ret">
             <div class="panel-h"><b id="perf-view-title">累计收益率</b>
@@ -84,29 +84,6 @@ const pub = {
         </div>
         <details class="more"><summary>逐日持仓与收益明细</summary>
           <div class="more-in dwrap"><table class="dtab" id="curve-table"><thead><tr><th>日期</th><th>持仓市值（元）</th><th>账户现金（元）</th><th>累计收益率</th><th>回撤</th><th>沪深300 累计</th></tr></thead><tbody></tbody></table></div>
-        </details>
-      </section>
-
-      <section class="card" id="ledger" aria-labelledby="h-ledger">
-        <details>
-          <summary><h2 id="h-ledger">新增记账</h2><span class="muted">入金 · 买入 · 卖出</span></summary>
-          <form id="ledger-form">
-            <label>类型<select name="kind"><option value="deposit">入金</option><option value="buy">买入</option><option value="sell">卖出</option></select></label>
-            <label>账户<select name="account"><option value="invest">个人理财账户</option><option value="pension">个人养老金账户</option></select></label>
-            <label>日期<input type="date" name="date" required /></label>
-            <label><span id="ledger-amount-label">入金金额（元）</span><input type="number" name="amount" min="0.01" step="0.01" inputmode="decimal" required /></label>
-            <label id="ledger-product" hidden>基金<select name="product"></select></label>
-            <label data-ledger-new hidden>基金代码<input name="code" inputmode="numeric" pattern="[0-9]{6}" /></label>
-            <label data-ledger-new hidden>基金名称<input name="productName" maxlength="80" /></label>
-            <label data-ledger-new hidden>资产分类<select name="classId"></select></label>
-            <label id="ledger-units" hidden>确认份额<input type="number" name="units" step="any" min="0.00000001" inputmode="decimal" /></label>
-            <label id="ledger-nav" hidden>成交单位净值<input type="number" name="nav" min="0.00000001" step="any" inputmode="decimal" /></label>
-            <div class="ledger-actions">
-              <button class="btn" type="submit">保存记账</button>
-              <span id="ledger-msg" class="msg" role="status"></span>
-            </div>
-            <p class="note">记入已到账资金或已确认成交。入金计本金，账户内买卖只调整持仓和现金。</p>
-          </form>
         </details>
       </section>
 
