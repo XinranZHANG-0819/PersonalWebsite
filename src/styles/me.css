@@ -325,3 +325,17 @@ details.more summary:hover { color: var(--ink); }
   .perf-main .ctl { width: 100%; }
   .perf-main .readout > div { flex: 1; min-width: 91px; padding-inline: 9px; }
 }
+
+/* 合计账户 */
+#acct-combined h2.kicker { margin: 0; }
+.gt.allocation-table { --cols: minmax(145px, 1fr) minmax(135px, 1.25fr) minmax(105px, .72fr) minmax(112px, .74fr); }
+.allocation-table .asset-components summary { cursor: pointer; }
+.allocation-table .allocation-coverage { display: block; margin-top: 2px; color: var(--ink-3); font-family: var(--sans); font-size: 11px; }
+.allocation-table .asset-components ul { padding: 0; margin: 8px 0; list-style: none; }
+.allocation-table .asset-components li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-block: 4px; font-size: 12px; }
+.allocation-table .row.total .c-bar { text-align: right; font-family: var(--mono); }
+#acct-combined .dwrap + div, #acct-combined .dwrap + .dwrap { margin-top: 18px; }
+@media (max-width: 1050px) {
+  .gt.allocation-table .row { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "name name" "bar bar" "amt ret"; }
+  .gt.allocation-table .row.total { grid-template-areas: "name bar" "amt ret"; }
+}

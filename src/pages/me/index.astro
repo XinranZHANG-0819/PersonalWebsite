@@ -5,6 +5,7 @@ import Base from '../../layouts/Base.astro';
 import '../../styles/me.css';
 import markets from '../../data/markets.json';
 import indicators from '../../data/indicators.json';
+import accountBenchmarks from '../../data/account-benchmarks.json';
 import portfolio from '../../data/portfolio.json';
 
 type P = [string, number][];
@@ -13,6 +14,10 @@ const pts = (o: any, k: string): P => (o?.[k]?.points || []) as P;
 const btcSig = (portfolio as any).signals?.find((s: any) => s.id === 'btc')?.chart?.bands || {};
 const pub = {
   csi300: pts(S, 'sh000300').filter((x) => x[0] >= '2022-12-01'),
+  benchmarks: {
+    ...accountBenchmarks, csi300: pts(S, 'sh000300').slice(-150), spx: pts(S, 'spx').slice(-150),
+    usdcny: pts(S, 'usdcny').slice(-150), btc: pts(S, 'btc').slice(-150), cbond: pts(I, 'cbond').slice(-150),
+  },
   ndx: pts(S, 'ndx'), pb5y: pts(I, 'pb3005y'), ecy: pts(I, 'excapeDaily'),
   halvings: btcSig.halvings || [], before: btcSig.before ?? 12, after: btcSig.after ?? 18,
 };
@@ -87,8 +92,7 @@ const pub = {
         </details>
       </section>
 
-      <section class="card" id="acct-invest" aria-label="个人理财账户"></section>
-      <section class="card" id="acct-pension" aria-label="个人养老金"></section>
+      <section class="card" id="acct-combined" aria-labelledby="h-acct-combined"></section>
 
       <section class="card" id="advice" aria-labelledby="h-adv">
         <div class="head"><div><div class="eb">Advice</div><h2 id="h-adv">操作建议</h2></div><span class="muted" id="adv-src">U5 · 2026-11-30 定稿</span></div>

@@ -284,6 +284,12 @@ def main():
     out.write_text(json.dumps(store, ensure_ascii=False) + "\n", encoding="utf-8")
 
     try:
+        from fetch_account_benchmarks import refresh as refresh_account_benchmarks
+        refresh_account_benchmarks()
+    except Exception as e:
+        print(f"FAIL refresh_account_benchmarks: {e}", file=sys.stderr)
+
+    try:
         refresh_portfolio()
     except Exception as e:
         print(f"FAIL refresh_portfolio: {e}", file=sys.stderr)
