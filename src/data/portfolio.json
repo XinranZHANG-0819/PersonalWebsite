@@ -15,7 +15,7 @@
         "type": "range",
         "min": 0,
         "max": 100,
-        "value": 35.555556,
+        "value": 35.634921,
         "marks": [
           30,
           70
@@ -48,7 +48,7 @@
           ]
         }
       },
-      "readingAsOf": "2026-12-07"
+      "readingAsOf": "2026-12-08"
     },
     {
       "id": "us-stock",
@@ -151,7 +151,7 @@
       "asset": "黄金",
       "weight": 15,
       "metric": "24 个月动量",
-      "reading": "+43.3%",
+      "reading": "+42.8%",
       "gauge": null,
       "chart": {
         "main": "gold",
