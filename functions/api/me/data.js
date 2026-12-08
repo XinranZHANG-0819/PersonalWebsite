@@ -41,13 +41,27 @@ export async function onRequestPut({ request, env }) {
   if (text.length > MAX_BYTES) return fail('数据太大', 413);
   let d;
   try { d = JSON.parse(text); } catch { return fail('不是合法的 JSON'); }
-  const bad = validateData(d);
-  if (bad) return fail(bad);
+  const cashCorrection = d?.kind === 'cash-deposit-correction' ? d : null;
+  if (cashCorrection) {
+    if (!bySession) return privJson({ error: '请登录后导入现金补录。' }, 401);
+    if (!request.headers.has('if-match')) return privJson({ error: 'snapshot version required' }, 428);
+  } else {
+    const bad = validateData(d);
+    if (bad) return fail(bad);
+  }
   const db = await meDb(env);
   const previous = await db.prepare('SELECT id, data FROM me_snapshots ORDER BY id DESC LIMIT 1').first();
   const version = request.headers.get('if-match');
   if (version && version !== `"${previous?.id}"`) return privJson({ error: 'snapshot changed' }, 409);
   const old = previous ? JSON.parse(previous.data) : null;
+  if (cashCorrection) {
+    if (!old) return privJson({ error: '请先导入初始账本。' }, 409);
+    d = structuredClone(old);
+    const result = addHistoricalDeposit(d, cashCorrection);
+    if (result === 'duplicate') return privJson({ ok: true, id: previous.id, asOf: old.asOf, duplicate: true });
+    if (result) return fail(result);
+    return saveSnapshot(db, previous, old, d);
+  }
   if (!bySession && old && d.asOf < old.asOf) return privJson({ error: 'older snapshot' }, 409);
   const ids = new Set(ledgerIds(d));
   const previousIds = ledgerIds(old);
@@ -55,6 +69,30 @@ export async function onRequestPut({ request, env }) {
     return privJson({ error: '请从最新账本开始更新并保留已有手动记录。' }, 409);
   }
   return saveSnapshot(db, previous, old, d);
+}
+
+function addHistoricalDeposit(data, correction) {
+  const { account, date, amount, entryId } = correction;
+  const holdingAccount = ['invest', 'pension'].includes(account) ? data.accounts[account] : null;
+  if (!holdingAccount || typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      !Number.isFinite(amount) || amount <= 0 || amount > 1e9 || Number(amount.toFixed(2)) !== amount ||
+      typeof entryId !== 'string' || !/^[a-f0-9-]{36}$/.test(entryId)) return '现金补录格式不对';
+  if (data.flows.some(flow => flow.account === account && flow.date === date && flow.amount === amount) ||
+      ledgerIds(data).includes(entryId)) return 'duplicate';
+  const history = data.accountDaily?.[account];
+  if (!history?.some(row => row[0] === date) || date > data.asOf) return '补录日期须有日度估值';
+  const adjustCash = value => Math.round((value + amount) * 100) / 100;
+  holdingAccount.cash = adjustCash(holdingAccount.cash || 0);
+  data.flows.push({ account, date, amount, entryId, backfilled: true });
+  (holdingAccount.deposits ||= []).push({ date, amount });
+  (holdingAccount.trades ||= []).push({
+    entryId, date, name: '待投资金', side: '入金',
+    amount: amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+  });
+  holdingAccount.trades.sort((a, b) => b.date.localeCompare(a.date));
+  data.accountDaily[account] = history.map(row => row[0] >= date ? [row[0], row[1], adjustCash(row[2])] : row);
+  data.monthly = data.monthly.map(row => row[0] >= date.slice(0, 7) ? [row[0], adjustCash(row[1])] : row);
+  return null;
 }
 
 export async function onRequestPost({ request, env }) {
