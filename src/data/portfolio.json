@@ -55,12 +55,12 @@
       "asset": "美股",
       "weight": 20,
       "metric": "超额 CAPE 收益率（TIPS 版）",
-      "reading": "-0.30%",
+      "reading": "-0.26%",
       "gauge": {
         "type": "zero",
         "min": -3,
         "max": 3,
-        "value": -0.3012,
+        "value": -0.2644,
         "unit": "%"
       },
       "chart": {
@@ -76,7 +76,7 @@
           ]
         }
       },
-      "readingAsOf": "2026-12-04",
+      "readingAsOf": "2026-12-07",
       "anchorAsOf": "2026-11-20"
     },
     {
@@ -151,7 +151,7 @@
       "asset": "黄金",
       "weight": 15,
       "metric": "24 个月动量",
-      "reading": "+42.6%",
+      "reading": "+41.2%",
       "gauge": null,
       "chart": {
         "main": "gold",
@@ -167,7 +167,7 @@
           ]
         }
       },
-      "readingAsOf": "2026-12-08"
+      "readingAsOf": "2026-12-09"
     },
     {
       "id": "usdcny",
