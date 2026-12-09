@@ -1,25 +1,15 @@
 ---
 // 私人资产页。页面本身不含任何个人数据：登录后由 /api/me/data 取数据，在浏览器里计算和绘制。
-// 这里只放公开的行情与指标（和「理财罗盘」同源），供收益对比和操作建议使用。
+// 沪深300公开行情与「理财罗盘」同源，供收益对比使用。
 import Base from '../../layouts/Base.astro';
 import '../../styles/me.css';
 import markets from '../../data/markets.json';
-import indicators from '../../data/indicators.json';
-import accountBenchmarks from '../../data/account-benchmarks.json';
-import portfolio from '../../data/portfolio.json';
 
 type P = [string, number][];
-const S = (markets as any).series, I = (indicators as any).series;
+const S = (markets as any).series;
 const pts = (o: any, k: string): P => (o?.[k]?.points || []) as P;
-const btcSig = (portfolio as any).signals?.find((s: any) => s.id === 'btc')?.chart?.bands || {};
 const pub = {
   csi300: pts(S, 'sh000300').filter((x) => x[0] >= '2022-12-01'),
-  benchmarks: {
-    ...accountBenchmarks, csi300: pts(S, 'sh000300').slice(-150), spx: pts(S, 'spx').slice(-150),
-    usdcny: pts(S, 'usdcny').slice(-150), btc: pts(S, 'btc').slice(-150), cbond: pts(I, 'cbond').slice(-150),
-  },
-  ndx: pts(S, 'ndx'), pb5y: pts(I, 'pb3005y'), ecy: pts(I, 'excapeDaily'),
-  halvings: btcSig.halvings || [], before: btcSig.before ?? 12, after: btcSig.after ?? 18,
 };
 ---
 <Base title="我的资产" description="仅自己可见。" size="wide" noindex>
@@ -92,13 +82,8 @@ const pub = {
         </details>
       </section>
 
-      <section class="card" id="acct-combined" aria-labelledby="h-acct-combined"></section>
-
-      <section class="card" id="advice" aria-labelledby="h-adv">
-        <div class="head"><div><div class="eb">Advice</div><h2 id="h-adv">操作建议</h2></div><span class="muted" id="adv-src">U5 · 2026-11-30 定稿</span></div>
-        <div class="adv-grid" id="adv"></div>
-        <div class="note">每年 12 月再平衡。新钱优先补低配的大类，A 股、美股和比特币按各自最近的检查信号确定仓位。养老金依据账户选品安排单独复核。仅供参考。</div>
-      </section>
+      <section class="card" id="acct-invest" aria-label="个人理财账户"></section>
+      <section class="card" id="acct-pension" aria-label="个人养老金"></section>
     </div>
 
     <div class="toolbar">
