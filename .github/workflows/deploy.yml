@@ -52,19 +52,20 @@ jobs:
         run: |
           : "${CLOUDFLARE_API_TOKEN:?Configure the CLOUDFLARE_API_TOKEN repository secret}"
           npx --yes wrangler@4.170.0 pages deploy dist --project-name=xinran-wiki --branch=main --commit-dirty=true
-      - name: 核对线上行情时间与罗盘行情日期
+      - name: 核对线上行情抓取时间和数据日期
         run: |
-          market_stamp=$(node -p "require('./src/data/markets.json').updatedAt.slice(0, 16).replace('T', ' ') + ' UTC'")
-          reading_date=$(node -p "new Date(Date.parse(require('./src/data/markets.json').updatedAt) + 8 * 3600000).toISOString().slice(0, 10)")
+          market_stamp=$(node -p "new Date(Date.parse(require('./src/data/markets.json').updatedAt) + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' ')")
+          csi_date=$(node -p "require('./src/data/markets.json').series.sh000300.points.at(-1)[0]")
           for attempt in {1..6}; do
             query="deployment=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${attempt}"
             if curl --fail --silent --show-error --max-time 15 "https://xinran.wiki/markets/?${query}" -o "${RUNNER_TEMP}/markets.html" &&
                curl --fail --silent --show-error --max-time 15 "https://xinran.wiki/portfolio/?${query}" -o "${RUNNER_TEMP}/portfolio.html" &&
-               grep -Fq "$market_stamp" "${RUNNER_TEMP}/markets.html" &&
-               grep -Fq "行情日期 ${reading_date}" "${RUNNER_TEMP}/portfolio.html"; then
+               grep -Fq "${market_stamp} 北京时间</time>" "${RUNNER_TEMP}/markets.html" &&
+               grep -Fq "${market_stamp} 北京时间</time>" "${RUNNER_TEMP}/portfolio.html" &&
+               grep -Eq "<time datetime=\"${csi_date}\"[^>]*>${csi_date}</time>" "${RUNNER_TEMP}/markets.html"; then
               exit 0
             fi
             sleep 10
           done
-          echo "::error::线上页面尚未显示本次构建的行情时间或罗盘行情日期。"
+          echo "::error::线上页面尚未显示本次构建的抓取时间或沪深300数据日期。"
           exit 1

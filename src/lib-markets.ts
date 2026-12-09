@@ -9,6 +9,9 @@ export interface Quote {
 
 export const categories = config.categories;
 export const updatedAt: string = (data as any).updatedAt;
+export const fetchedAtBeijing = updatedAt
+  ? new Date(Date.parse(updatedAt) + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' ')
+  : '';
 export const isDemo: boolean = !!(data as any).demo;
 
 export function fmt(v: number, decimals: number) {

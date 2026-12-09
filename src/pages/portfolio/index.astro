@@ -1,7 +1,7 @@
 ---
 import Base from '../../layouts/Base.astro';
 import P from '../../data/portfolio.json';
-import { quotes, arrow, fmt, isDemo, updatedAt } from '../../lib-markets';
+import { quotes, arrow, fmt, isDemo, updatedAt, fetchedAtBeijing } from '../../lib-markets';
 
 const states: Record<string, { glyph: string; cls: string }> = {
   buy: { glyph: '●', cls: 'buy' }, track: { glyph: '–', cls: 'wait' }, half: { glyph: '◐', cls: 'half' }, plan: { glyph: '■', cls: 'plan' }, wait: { glyph: '○', cls: 'wait' },
@@ -11,10 +11,7 @@ const states: Record<string, { glyph: string; cls: string }> = {
 const mi = (ym: string) => { const [y, m] = ym.split('-').map(Number); return (y - 2026) * 12 + (m - 1); };
 const T0 = 0, T1 = 48;
 const pct = (i: number) => ((i - T0) / (T1 - T0)) * 100;
-const marketDate = updatedAt
-  ? new Date(Date.parse(updatedAt) + 8 * 3600000).toISOString().slice(0, 10)
-  : P.report.readingsAsOf;
-const nowIdx = mi(marketDate);
+const nowIdx = mi(fetchedAtBeijing.slice(0, 10) || P.report.readingsAsOf);
 
 const all = quotes();
 let indicators: Record<string, { points: [string, number][] }> = {};
@@ -29,7 +26,7 @@ for (const x of P.signals as any[]) {
 }
 const indLast = (id: string) => { const pts = indicators[id]?.points; return pts && pts.length ? pts[pts.length - 1][1] : null; };
 const fmtN = (v: number, d: number) => v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
-const heads: Record<string, { value: string; dir: 'up' | 'down' | 'flat'; text: string; label: string }> = {};
+const heads: Record<string, { value: string; dir: 'up' | 'down' | 'flat'; text: string; date: string }> = {};
 for (const x of P.signals as any[]) {
   if (!x.chart) continue;
   const m = mk[x.chart.main];
@@ -42,7 +39,7 @@ for (const x of P.signals as any[]) {
     // 四舍五入后是 0 的，按持平显示
     dir: Number(Math.abs(diff).toFixed(isY ? 1 : 2)) === 0 ? 'flat' : diff > 0 ? 'up' : 'down',
     text: isY ? `${Math.abs(diff).toFixed(1)} bp` : `${Math.abs(diff).toFixed(2)}%`,
-    label: x.id === 'btc' ? '较前一日' : '较上一交易日',
+    date: m.points[m.points.length - 1][0],
   };
 }
 const groups = [{ title: '', note: '', cards: P.signals as any[] }];
@@ -84,7 +81,7 @@ const charts = Object.fromEntries((P.signals as any[]).filter((x) => x.chart).ma
         <button type="button" data-range="1825">5 年</button>
         <button type="button" data-range="3650">10 年</button>
       </div>
-      <span class="fine" style="margin:0">{isDemo ? '示例数据' : '行情每天自动更新'} · 行情日期 {marketDate}</span>
+      <span class="fine" style="margin:0">{isDemo ? '示例数据' : fetchedAtBeijing && <>行情抓取时间 <time datetime={updatedAt}>{fetchedAtBeijing} 北京时间</time></>}</span>
     </div>
     {groups.map((g) => (
     <div class="grp">
@@ -96,12 +93,13 @@ const charts = Object.fromEntries((P.signals as any[]).filter((x) => x.chart).ma
             <span class="asset">{s.asset}{s.chart && mk[s.chart.main] && mk[s.chart.main].name !== s.asset && <span class="sub">{mk[s.chart.main].name}</span>}</span>
             <span class="ret mono" data-ret></span>
           </header>
-          {heads[s.id] && (
+          {heads[s.id] && (<>
             <div class="hd">
               <span class="hv mono">{heads[s.id].value}</span>
               <span class={`hc mono ${heads[s.id].dir}`}>{heads[s.id].dir === 'flat' ? '' : `${arrow(heads[s.id].dir)} `}{heads[s.id].text}</span>
             </div>
-          )}
+            <p class="fine quote-date">数据日期 <time datetime={heads[s.id].date}>{heads[s.id].date}</time></p>
+          </>)}
           {s.chart && (
             <div class="chart" data-chart>
               {!mk[s.chart.main] && <p class="nodata">走势数据待下一次自动更新</p>}
@@ -183,6 +181,7 @@ const charts = Object.fromEntries((P.signals as any[]).filter((x) => x.chart).ma
   .sig header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
   .hd { margin-top: 10px; display: flex; align-items: baseline; justify-content: space-between; gap: 4px 14px; flex-wrap: wrap; }
   .hv { font-size: 28px; font-weight: 500; letter-spacing: -0.02em; line-height: 1.2; }
+  .quote-date { margin: 2px 0 0; font-size: 12px; }
   .hc { font-size: 13px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .muted { color: var(--ink-3); font-family: var(--sans); }
   .up { color: var(--up); } .down { color: var(--down); } .flat { color: var(--ink-3); }
