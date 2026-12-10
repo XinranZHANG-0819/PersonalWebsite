@@ -16,7 +16,7 @@ const nowIdx = mi(fetchedAtBeijing.slice(0, 10) || P.report.readingsAsOf);
 const all = quotes();
 type Ma20 = { date: string; close: number; ma20: number; deviationPct: number; position: 'above' | 'below' | 'at' };
 type Indicator = { points: [string, number][] };
-type WindPb = Indicator & {
+type DailyPb = Indicator & {
   source: string;
   cached: boolean;
   latest: { date: string; pb: number; pct5y: number };
@@ -26,9 +26,9 @@ const indicatorData = (await import('../../data/indicators.json')).default as un
   cnStockMa20?: Record<string, Ma20>;
 };
 const indicators = indicatorData.series;
-const pb = indicators.pb3005y as WindPb | undefined;
-const windPb = pb?.source === 'wind-danjuan' ? pb : undefined;
-const topAlert = !!windPb && windPb.latest.pct5y > 70;
+const pb = indicators.pb3005y as DailyPb | undefined;
+const dailyPb = pb?.source === 'jiucaishuo-daily' ? pb : undefined;
+const topAlert = !!dailyPb && dailyPb.latest.pct5y > 70;
 const ma20 = [
   { name: '沪深300', value: indicatorData.cnStockMa20?.sh000300 },
   { name: '创业板指', value: indicatorData.cnStockMa20?.sz399006 },
@@ -79,7 +79,7 @@ const momentum = (pts: [string, number][]) => {
 };
 const indicatorPoints = (spec: any) => {
   if (!spec) return null;
-  if (spec.id === 'pb3005y') return windPb?.points ?? null;
+  if (spec.id === 'pb3005y') return dailyPb?.points ?? null;
   if (spec.source === 'markets') return live(spec.id)?.points ?? null;
   if (spec.derived === 'mom24') { const q = live(spec.from); return q ? momentum(q.points) : null; }
   return indicators[spec.id]?.points ?? null;
@@ -113,8 +113,8 @@ const charts = Object.fromEntries((P.signals as any[]).filter((x) => x.chart).ma
     <div class="signals">
       {g.cards.map((sig) => {
         const s: any = sig;
-        const readingDate = s.id === 'cn-stock' ? windPb?.latest.date : s.readingAsOf;
-        const reading = s.id === 'cn-stock' ? (windPb ? windPb.latest.pct5y.toFixed(1) + '%' : '暂缺数据') : s.reading;
+        const readingDate = s.id === 'cn-stock' ? dailyPb?.latest.date : s.readingAsOf;
+        const reading = s.id === 'cn-stock' ? (dailyPb ? dailyPb.latest.pct5y.toFixed(2) + '%' : '暂缺数据') : s.reading;
         return (
         <article class="sig card" data-id={sig.id}>
           <header>
@@ -143,7 +143,7 @@ const charts = Object.fromEntries((P.signals as any[]).filter((x) => x.chart).ma
 
           {s.id === 'cn-stock' && (
             <div class="cn-monitor">
-              {windPb && <p>PB <strong class="mono">{windPb.latest.pb.toFixed(4)}</strong> · <time datetime={windPb.latest.date}>{windPb.latest.date}</time>{windPb.cached && ' · 缓存'}</p>}
+              {dailyPb && <p>PB <strong class="mono">{dailyPb.latest.pb.toFixed(4)}</strong> · <time datetime={dailyPb.latest.date}>{dailyPb.latest.date}</time>{dailyPb.cached && ' · 缓存'}</p>}
               <ul aria-label="收盘价与 MA20">
                 {ma20.map(({ name, value }) => <li>
                   <span>{name}</span>
@@ -153,7 +153,7 @@ const charts = Object.fromEntries((P.signals as any[]).filter((x) => x.chart).ma
                       （{value.deviationPct >= 0 ? '+' : ''}{value.deviationPct.toFixed(2)}%）
                     </span>
                     <time datetime={value.date}>{value.date}</time>
-                    {windPb && fridayExit(value, windPb.latest.date) && <span class="top-alert">周五已确认，下一交易日收盘清仓</span>}
+                    {dailyPb && fridayExit(value, dailyPb.latest.date) && <span class="top-alert">周五已确认，下一交易日收盘清仓</span>}
                   </> : <span>暂无 MA20 数据</span>}
                 </li>)}
               </ul>

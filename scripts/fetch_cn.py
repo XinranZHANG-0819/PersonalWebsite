@@ -1,13 +1,12 @@
 """抓取 A 股与国内债的补充数据，写入 src/data/indicators.json（Yahoo 里没有这些）。
 
-- pb3005y：沪深300 市净率的 5 年滚动分位（260 周，Wind / 蛋卷）
+- pb3005y：沪深300 市净率的 5 年滚动分位（1260 个交易日，韭圈儿）
 - cn10y：中国国债 10 年期收益率（AkShare / 东方财富）
 - cbond：中债新综合指数（财富指数，AkShare / 中央结算公司）
 - excapeDaily：超额 CAPE 收益率，TIPS 版 ECY = 1/CAPE − 10 年 TIPS 收益率（FRED DFII10）
 
 每个序列单独抓取，失败时保留它上一次的数据，不影响其他序列。
 """
-from collections import deque
 from datetime import date, datetime, timedelta, timezone
 import json, math, sys, pathlib
 import urllib.request
@@ -41,85 +40,77 @@ def to_points(s: pd.Series, nd: int):
     return [[d.strftime("%Y-%m-%d"), round(float(v), nd)] for d, v in s.items()]
 
 
-WIND_PB_URL = "https://danjuanfunds.com/djapi/index_eva/pb_history/SH000300?day=all"
-WIND_PB_SOURCE = "wind-danjuan"
-PB_ARCHIVE = root / "src/data/csi300-pb-archive.jsonl"
+PB_DAILY_URL = "https://ai2.jiucaishuo.com/api/index-valuation/history?code=000300.SH&metric=pb&years2=10"
+PB_DAILY_SOURCE = "jiucaishuo-daily"
+PB_ARCHIVE = root / "src/data/csi300-pb-daily-archive.jsonl"
 BEIJING = timezone(timedelta(hours=8))
-PB_WEEKS = 260
+PB_SESSIONS = 1260
 
 
-def _wind_observations(payload):
-    if payload["result_code"] != 0:
-        raise ValueError(f"Danjuan result code {payload['result_code']}")
+def _daily_pb_observations(payload):
+    if payload["code"] != "000300.SH" or payload["metric"] != "pb":
+        raise ValueError("unexpected index or metric in PB response")
     observed = {}
-    for row in payload["data"]["index_eva_pb_growths"]:
-        obs_date = datetime.fromtimestamp(row["ts"] / 1000, BEIJING).date().isoformat()
-        pb = float(row["pb"])
-        if not math.isfinite(pb) or pb <= 0 or (obs_date in observed and observed[obs_date] != pb):
-            raise ValueError(f"invalid PB observation on {obs_date}")
-        observed[obs_date] = pb
-    return sorted(observed.items())
+    for row in payload["series"]:
+        day = date.fromisoformat(row["date"]).isoformat()
+        value = float(row["value"])
+        if day in observed or not math.isfinite(value) or value <= 0:
+            raise ValueError(f"invalid PB observation on {day}")
+        observed[day] = value
+    if not observed or observed[max(observed)] != float(payload["latest"]):
+        raise ValueError("latest PB disagrees with the daily history")
+    return observed
 
 
-def _pb_percentile(observations):
-    """Use one provider observation per ISO week; the live point can update the current week."""
-    weekly = {}
-    for obs_date, pb in observations:
-        week = date.fromisoformat(obs_date).isocalendar()[:2]
-        weekly.setdefault(week, (obs_date, pb))
-    samples = list(weekly.values())
-    if len(samples) < PB_WEEKS:
-        raise ValueError(f"PB history too short: {len(samples)} weeks")
-    ranked = []
-    for i in range(PB_WEEKS - 1, len(samples)):
-        obs_date, pb = samples[i]
-        window = samples[i - PB_WEEKS + 1:i + 1]
-        ranked.append([obs_date, pb, round(100 * sum(value <= pb for _, value in window) / PB_WEEKS, 6)])
-    latest_date, latest_pb = observations[-1]
-    window = samples[-PB_WEEKS:-1] + [(latest_date, latest_pb)]
-    latest_pct = round(100 * sum(value <= latest_pb for _, value in window) / PB_WEEKS, 6)
-    points = [[day, pct] for day, _, pct in ranked]
-    if latest_date != ranked[-1][0]:
-        points.append([latest_date, latest_pct])
-    return {"points": points, "weekly": ranked,
-            "latest": {"date": latest_date, "pb": latest_pb, "pct5y": latest_pct}}
+def _pb_percentile(observed, trading_days):
+    """Rank each reported PB in a complete 1,260-session window, without filling gaps."""
+    if not observed or trading_days is None:
+        raise ValueError("PB observations or trading calendar unavailable")
+    first_day, last_day = min(observed), max(observed)
+    sessions = trading_days[(trading_days >= first_day) & (trading_days <= last_day)]
+    series = pd.Series(observed, dtype=float).reindex(sessions)
+    if len(series) < PB_SESSIONS or series.index[-1] != last_day or series.iloc[-PB_SESSIONS:].isna().any():
+        raise ValueError("latest PB window does not cover 1,260 consecutive trading sessions")
+    ranks = series.rolling(PB_SESSIONS).apply(
+        lambda window: (window <= window[-1]).mean() * 100, raw=True
+    ).dropna()
+    points = [[day, round(float(pct), 6)] for day, pct in ranks.items()]
+    return {"points": points, "latest": {"date": last_day, "pb": observed[last_day], "pct5y": points[-1][1]}}
 
 
-def _last_pb_snapshot():
-    if not PB_ARCHIVE.exists():
-        return None
-    with PB_ARCHIVE.open(encoding="utf-8") as archive:
-        last_line = deque(archive, maxlen=1)
-    return json.loads(last_line[0]) if last_line else None
+def _read_pb_archive():
+    observed = {}
+    if PB_ARCHIVE.exists():
+        with PB_ARCHIVE.open(encoding="utf-8") as archive:
+            for line in archive:
+                observed.update(json.loads(line)["observations"])
+    return observed
 
 
-def pb300():
-    previous = _last_pb_snapshot()
+def pb300(trading_days):
     now = datetime.now(BEIJING)
-    try:
-        request = urllib.request.Request(WIND_PB_URL, headers={
-            "Referer": "https://danjuanfunds.com/",
-            "User-Agent": "Mozilla/5.0",
-        })
-        with urllib.request.urlopen(request, timeout=15) as response:
-            observations = _wind_observations(json.load(response))
-        result = _pb_percentile(observations)
-        last_date = result["latest"]["date"]
-        if last_date > now.date().isoformat() or (
-                previous and last_date < previous["observations"][-1][0]):
-            raise ValueError(f"unexpected PB observation date {last_date}")
-    except (OSError, ValueError, TypeError, KeyError) as error:
-        if previous is None:
-            raise
-        print(f"WARN Wind PB: {error}; using archived observations", file=sys.stderr)
-        result = _pb_percentile(previous["observations"])
-        return {**result, "source": WIND_PB_SOURCE, "cached": True, "fetchedAt": previous["fetched_at"]}
-
+    request = urllib.request.Request(PB_DAILY_URL, headers={
+        "Referer": "https://www.jiucaishuo.com/",
+        "User-Agent": "Mozilla/5.0",
+    })
+    with urllib.request.urlopen(request, timeout=15) as response:
+        fresh = _daily_pb_observations(json.load(response))
+    previous = _read_pb_archive()
+    cutoff = now.date() if now.hour >= 15 else now.date() - timedelta(days=1)
+    if max(fresh) > cutoff.isoformat() or (previous and max(fresh) < max(previous)):
+        raise ValueError("PB observation date is future, unconfirmed, or older than the archive")
+    observed = previous | fresh
+    result = _pb_percentile(observed, trading_days)
+    # Append each fetch and any new or revised observations, retaining every prior record.
+    changes = [[day, value] for day, value in sorted(fresh.items()) if previous.get(day) != value]
     snapshot = {"fetch_date": now.date().isoformat(), "fetched_at": now.isoformat(),
-                "observations": observations}
+                "obs_date": result["latest"]["date"], "pb": result["latest"]["pb"],
+                "observations": changes}
     with PB_ARCHIVE.open("a", encoding="utf-8") as archive:
         archive.write(json.dumps(snapshot, separators=(",", ":")) + "\n")
-    return {**result, "source": WIND_PB_SOURCE, "cached": False, "fetchedAt": snapshot["fetched_at"]}
+    last = [[day, observed[day], pct] for day, pct in result["points"][-5:]]
+    print("ok   daily PB (date, PB, 5y percentile):", last)
+    return {**result, "source": PB_DAILY_SOURCE, "cached": False, "fetchedAt": snapshot["fetched_at"]}
 
 
 def _ma20(closes, now):
@@ -249,10 +240,14 @@ def patch_markets():
     changed = 0
     now = datetime.now(BEIJING)
     statuses = store.setdefault("cnStockMa20", {})
+    trading_days = None
     for sid, sym in (("sh000300", "sh000300"), ("sz399006", "sz399006"), ("sh000001", "sh000001")):
         try:
             df = ak.index_zh_daily_sina(symbol=sym)
             ser = pd.Series(df["close"].astype(float).values, index=pd.to_datetime(df["date"])).sort_index().dropna()
+            ser = ser[~ser.index.duplicated(keep="last")]
+            if sid == "sh000300":
+                trading_days = ser.index.strftime("%Y-%m-%d")
             if ser.index[-1] < pd.Timestamp.now() - pd.Timedelta(days=10):
                 raise RuntimeError(f"stale: last {ser.index[-1].date()}")
             old = {d: float(v) for d, v in m["series"][sid]["points"]}
@@ -267,7 +262,6 @@ def patch_markets():
             changed += 1
             print(f"ok   {sid} via sina ({len(pts)} points, last {pts[-1]})")
             if sid in ("sh000300", "sz399006"):
-                ser = ser[~ser.index.duplicated(keep="last")]
                 status = _ma20(ser, now)
                 if status["date"] >= statuses.get(sid, {}).get("date", ""):
                     statuses[sid] = status
@@ -276,6 +270,7 @@ def patch_markets():
             print(f"FAIL {sid} via sina: {e}", file=sys.stderr)
     if changed:
         mpath.write_text(json.dumps(m, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+    return trading_days
 
 
 def _series_last(points):
@@ -321,7 +316,7 @@ def refresh_portfolio():
         cn.pop("readingAsOf", None)
         cn["reading"] = "暂缺数据"
         cn["gauge"]["value"] = 0
-    for point, signal, precision in ((pb, sig["cn-stock"], 1), (ec, sig["us-stock"], 2)):
+    for point, signal, precision in ((pb, sig["cn-stock"], 2), (ec, sig["us-stock"], 2)):
         if point is not None:
             date, value = point
             signal["readingAsOf"] = date
@@ -341,21 +336,21 @@ def refresh_portfolio():
 
 
 def main():
+    trading_days = None
     try:
-        patch_markets()
+        trading_days = patch_markets()
     except Exception as e:
         print(f"FAIL patch_markets: {e}", file=sys.stderr)
 
-    if store["series"].get("pb3005y", {}).get("source") != WIND_PB_SOURCE:
+    previous = store["series"].get("pb3005y", {})
+    if previous.get("source") != PB_DAILY_SOURCE:
         store["series"].pop("pb3005y", None)
     try:
-        result = pb300()
-        store["series"]["pb3005y"] = result
-        print("ok   Wind PB weekly (date, PB, 5y percentile):", result["weekly"][-5:])
-        print("ok   Wind PB last:", result["latest"])
+        store["series"]["pb3005y"] = pb300(trading_days)
     except Exception as e:
-        store["series"].pop("pb3005y", None)
-        print(f"FAIL Wind PB: {e}", file=sys.stderr)
+        if previous.get("source") == PB_DAILY_SOURCE:
+            previous["cached"] = True
+        print(f"FAIL daily PB: {e}", file=sys.stderr)
 
     for key, fn in (("cn10y", cn10y), ("cbond", cbond), ("excapeDaily", excape)):
         try:

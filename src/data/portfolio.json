@@ -9,13 +9,13 @@
       "id": "cn-stock",
       "asset": "A 股",
       "weight": 30,
-      "metric": "沪深300 PB · 5 年周度分位（Wind/蛋卷）",
-      "reading": "33.5%",
+      "metric": "沪深300 PB · 5 年日度分位（韭圈儿）",
+      "reading": "35.32%",
       "gauge": {
         "type": "range",
         "min": 0,
         "max": 100,
-        "value": 33.461538,
+        "value": 35.31746,
         "marks": [
           30,
           70
@@ -26,8 +26,8 @@
         "main": "sh000300",
         "indicator": {
           "id": "pb3005y",
-          "label": "沪深300 PB · 5 年周度分位（Wind/蛋卷）",
-          "decimals": 0,
+          "label": "沪深300 PB · 5 年日度分位（韭圈儿）",
+          "decimals": 2,
           "suffix": "%",
           "domain": [
             0,
