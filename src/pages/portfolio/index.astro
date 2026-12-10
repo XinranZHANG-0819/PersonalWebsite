@@ -14,8 +14,31 @@ const pct = (i: number) => ((i - T0) / (T1 - T0)) * 100;
 const nowIdx = mi(fetchedAtBeijing.slice(0, 10) || P.report.readingsAsOf);
 
 const all = quotes();
-let indicators: Record<string, { points: [string, number][] }> = {};
-try { indicators = (await import('../../data/indicators.json')).default.series as any; } catch {}
+type Ma20 = { date: string; close: number; ma20: number; deviationPct: number; position: 'above' | 'below' | 'at' };
+type Indicator = { points: [string, number][] };
+type WindPb = Indicator & {
+  source: string;
+  cached: boolean;
+  latest: { date: string; pb: number; pct5y: number };
+};
+const indicatorData = (await import('../../data/indicators.json')).default as unknown as {
+  series: Record<string, Indicator>;
+  cnStockMa20?: Record<string, Ma20>;
+};
+const indicators = indicatorData.series;
+const pb = indicators.pb3005y as WindPb | undefined;
+const windPb = pb?.source === 'wind-danjuan' ? pb : undefined;
+const topAlert = !!windPb && windPb.latest.pct5y > 70;
+const ma20 = [
+  { name: '沪深300', value: indicatorData.cnStockMa20?.sh000300 },
+  { name: '创业板指', value: indicatorData.cnStockMa20?.sz399006 },
+];
+const fridayExit = (status: Ma20, pbDate: string) => {
+  const closeDay = new Date(status.date + 'T00:00:00Z');
+  const pbAgeDays = (closeDay.getTime() - Date.parse(pbDate)) / 86_400_000;
+  return topAlert && status.position === 'below' && closeDay.getUTCDay() === 5 &&
+    pbAgeDays >= 0 && pbAgeDays <= 4;
+};
 const live = (id?: string) => (id ? all.find((q) => q.id === id) : undefined);
 const mk: Record<string, any> = {};
 for (const x of P.signals as any[]) {
@@ -56,6 +79,7 @@ const momentum = (pts: [string, number][]) => {
 };
 const indicatorPoints = (spec: any) => {
   if (!spec) return null;
+  if (spec.id === 'pb3005y') return windPb?.points ?? null;
   if (spec.source === 'markets') return live(spec.id)?.points ?? null;
   if (spec.derived === 'mom24') { const q = live(spec.from); return q ? momentum(q.points) : null; }
   return indicators[spec.id]?.points ?? null;
@@ -87,7 +111,11 @@ const charts = Object.fromEntries((P.signals as any[]).filter((x) => x.chart).ma
     <div class="grp">
       {g.title && <div class="head sm"><h2>{g.title}</h2><span>{g.note}</span></div>}
     <div class="signals">
-      {g.cards.map((sig) => { const s: any = sig; return (
+      {g.cards.map((sig) => {
+        const s: any = sig;
+        const readingDate = s.id === 'cn-stock' ? windPb?.latest.date : s.readingAsOf;
+        const reading = s.id === 'cn-stock' ? (windPb ? windPb.latest.pct5y.toFixed(1) + '%' : '暂缺数据') : s.reading;
+        return (
         <article class="sig card" data-id={sig.id}>
           <header>
             <span class="asset">{s.asset}{s.chart && mk[s.chart.main] && mk[s.chart.main].name !== s.asset && <span class="sub">{mk[s.chart.main].name}</span>}</span>
@@ -107,13 +135,32 @@ const charts = Object.fromEntries((P.signals as any[]).filter((x) => x.chart).ma
           )}
           {!s.chart && <p class="nodata">暂无免费数据源，待接入</p>}
           <div class="bottom" hidden={!(s.metric || s.stateText || s.reading || s.readIndicator || s.showLive || s.gauge)}>
-          {s.metric && <div class="metric">{s.metric}{s.readingAsOf && <span class="sub mono"> · {s.readingAsOf}</span>}{s.anchorAsOf && <span class="sub mono"> · CAPE 锚点 {s.anchorAsOf}</span>}</div>}
+          {s.metric && <div class="metric">{s.metric}{readingDate && <span class="sub mono"> · {readingDate}</span>}{s.anchorAsOf && <span class="sub mono"> · CAPE 锚点 {s.anchorAsOf}</span>}</div>}
           <div class="rd">
-            <div class="reading mono">{s.live ? (s.showLive && live(s.live) ? `${fmt(live(s.live)!.last, live(s.live)!.decimals)}${live(s.live)!.suffix}` : '') : s.readIndicator ? (indLast(s.readIndicator) != null ? `${indLast(s.readIndicator)!.toFixed(2)}%` : '') : s.reading}</div>
+            <div class="reading mono">{s.live ? (s.showLive && live(s.live) ? `${fmt(live(s.live)!.last, live(s.live)!.decimals)}${live(s.live)!.suffix}` : '') : s.readIndicator ? (indLast(s.readIndicator) != null ? `${indLast(s.readIndicator)!.toFixed(2)}%` : '') : reading}</div>
             {s.stateText && <span class={`pill ${states[s.state].cls}`}><i aria-hidden="true">{states[s.state].glyph}</i>{s.stateText}</span>}
           </div>
 
-          {s.gauge?.type === 'range' && s.readingAsOf && (
+          {s.id === 'cn-stock' && (
+            <div class="cn-monitor">
+              {windPb && <p>PB <strong class="mono">{windPb.latest.pb.toFixed(4)}</strong> · <time datetime={windPb.latest.date}>{windPb.latest.date}</time>{windPb.cached && ' · 缓存'}</p>}
+              <ul aria-label="收盘价与 MA20">
+                {ma20.map(({ name, value }) => <li>
+                  <span>{name}</span>
+                  {value ? <>
+                    <span class="mono" title={`收盘 ${value.close.toFixed(3)} · MA20 ${value.ma20.toFixed(3)}`}>
+                      {value.position === 'above' ? '站上' : value.position === 'below' ? '跌破' : '等于'} MA20
+                      （{value.deviationPct >= 0 ? '+' : ''}{value.deviationPct.toFixed(2)}%）
+                    </span>
+                    <time datetime={value.date}>{value.date}</time>
+                    {windPb && fridayExit(value, windPb.latest.date) && <span class="top-alert">周五已确认，下一交易日收盘清仓</span>}
+                  </> : <span>暂无 MA20 数据</span>}
+                </li>)}
+              </ul>
+              {topAlert && <p class="top-alert"><strong>顶部警戒中，盯周五破 MA20 清仓</strong></p>}
+            </div>
+          )}
+          {s.gauge?.type === 'range' && readingDate && (
             <div class="gauge" role="img" aria-label={`${s.metric} ${s.gauge.value}${s.gauge.unit}，阈值 ${s.gauge.marks.join('、')}`}>
               <div class="track">
                 <span class="zone z1" style={`width:${s.gauge.marks[0]}%`}></span>
@@ -209,6 +256,12 @@ const charts = Object.fromEntries((P.signals as any[]).filter((x) => x.chart).ma
   .ranges button.on { color: var(--ink); border-color: var(--line); background: color-mix(in srgb, var(--ink) 5%, transparent); }
   .chart { position: relative; margin: 12px 0 14px; min-height: 210px; }
   .bottom { margin-top: auto; }
+  .cn-monitor { display: grid; gap: 6px; margin-top: 8px; font-size: 12px; color: var(--ink-2); }
+  .cn-monitor p, .cn-monitor ul { margin: 0; }
+  .cn-monitor ul { padding: 0; list-style: none; }
+  .cn-monitor li { display: flex; flex-wrap: wrap; gap: 2px 8px; }
+  .cn-monitor time { color: var(--ink-3); }
+  .cn-monitor .top-alert { color: var(--ink); background: color-mix(in srgb, var(--accent) 16%, transparent); padding: 2px 6px; border-radius: 4px; }
   .nodata { margin: 12px 0 6px; font-size: 13px; color: var(--ink-3); }
   .gauge { margin-top: 10px; }
   .track { position: relative; height: 8px; border-radius: 4px; background: var(--line); overflow: visible; }

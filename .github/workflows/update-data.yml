@@ -9,6 +9,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: xinran-wiki-market-data
+  cancel-in-progress: false
 jobs:
   update:
     runs-on: ubuntu-latest
