@@ -7,7 +7,7 @@ from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parent.parent
 BEIJING = timezone(timedelta(hours=8))
-FUNDS = ['000198','001821','004417','018610','001819','012324','501300','010068','022374','159972','002969','159518','518880']
+FUNDS = ['510300','000198','001821','004417','018610','001819','012324','501300','010068','022374','159972','002969','159518','518880']
 
 def fetch(url):
     req = Request(url, headers={'User-Agent': 'Mozilla/5.0 (personal account benchmark updater)'})
@@ -60,10 +60,17 @@ def attribute(data, audit):
         audit['prices'] = dict(pool.map(read,FUNDS))
     print('Public attribution series:', sum(bool(p) for p in audit['prices'].values()),
           'cash:', bool(audit['prices']['000198']))
+    # ETF daily total returns include reinvested distributions. Never splice price-only levels.
+    benchmark = [x for x in audit['prices'].pop('510300', []) if x[0]>='2022-12-01']
+    old = (data.get('attribution') or {}).get('benchmark') or []
+    if old and (not benchmark or old[-1][0]>benchmark[-1][0] or benchmark[0][0]>old[0][0]):
+        benchmark = old
     audit['data'] = {k:data[k] for k in ('accounts','holdings','asOf','accountDaily','flows')}
     result = subprocess.run(['node','scripts/attribution.mjs'],cwd=ROOT,check=True,input=json.dumps(audit).encode(),
                             capture_output=True,timeout=60)
     attribution = json.loads(result.stdout)
+    attribution['benchmark'] = benchmark
+    print('Dividend benchmark:', len(benchmark), benchmark[-1][0] if benchmark else 'missing')
     print('Allocation, return and ledger checks:', attribution['status'])
     verified = any(x.get('years') and x.get('ret') is not None for x in attribution['closed'])
     print('Closed return history verified:', verified)

@@ -13,8 +13,8 @@ const fundAllocations = {
 };
 
 export const labels = {
-  'cn-stock':'AH股', 'cn-bond':'国内债', 'us-stock':'美股', gold:'黄金',
-  btc:'比特币', 'us-bond':'美债', cash:'现金'
+  'cn-stock':'中股', 'us-stock':'美股', 'cn-bond':'中债', 'us-bond':'美债',
+  gold:'黄金', btc:'比特币', cash:'现金'
 };
 export const strategyTargets = {'cn-stock':30,'cn-bond':30,'us-stock':20,gold:15,btc:5,'us-bond':0,cash:0};
 
@@ -74,7 +74,7 @@ export function combine(data) {
         if (key==='pension') g.pension+=amount;
         g.holdings.push({...h,amount,pnl:gain,source,ratio,
           ret:h.liquid?0:direct?h.ret:stats?.ret,
-          m1:stats?.m1??(direct&&!h.liquid?h.m1:null),years:stats?.years});
+          m1:stats?.m1??(direct&&!h.liquid?h.m1:null),annual:stats?.annual,years:stats?.years});
       }
     }
     for (const x of account.extra||[]) {
@@ -89,14 +89,14 @@ export function combine(data) {
     }
   }
   trades.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
-  const classes=Object.values(groups).filter(g=>g.holdings.length||g.target);
+  const classes=Object.values(groups);
   for (const g of classes) {
     g.act=total?100*g.amt/total:0;
     const stats=audit?.groups?.[g.id];
     if (g.incomplete) g.pnl=null;
     const basis=g.holdings.reduce((s,h)=>s+(h.liquid?h.amount:(h.cost??(h.amount-h.pnl)/h.ratio)*h.ratio),0);
     g.ret=g.pnl!=null&&basis>0?100*g.pnl/basis:null;
-    g.years=stats?.years;
+    g.years=stats?.years; g.annual=stats?.annual;
     g.m1=stats?.m1;
     g.holdings.sort((a,b)=>b.amount-a.amount);
   }

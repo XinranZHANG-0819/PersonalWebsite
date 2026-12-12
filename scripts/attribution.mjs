@@ -118,12 +118,15 @@ function calculate({data,prices,days,trades,fallback:lotFallback},market,indicat
   };
   const stats=rows=>{
     const periods={};
+    let growth=1, daysHeld=0;
     for (const [d,[base,gain]] of [...rows].sort(([a],[b])=>a.localeCompare(b))) {
       if(base<=0) continue;
+      growth*=1+gain/base; daysHeld++;
       for(const key of d>cutoff?[d.slice(0,4),'m1']:[d.slice(0,4)])
         periods[key]=(periods[key]??1)*(1+gain/base);
     }
-    const out={years:{}};
+    const annual=100*(growth**(365/daysHeld)-1);
+    const out={years:{},annual:daysHeld>=365&&Number.isFinite(annual)?cents(annual):null};
     for(const [y,x] of Object.entries(periods)) {
       if(y==='m1') out.m1=cents(100*(x-1));
       else out.years[y]=cents(100*(x-1));
@@ -172,7 +175,7 @@ function calculate({data,prices,days,trades,fallback:lotFallback},market,indicat
       }
       if(!rows.size || cost<=0 || last>.01 || Math.abs(earned-(proceeds-cost))>.011) continue;
       closed.push({name:first.name,source,from:first.date,to:sale.date,
-        gain:cents(proceeds-cost),ret:cents(100*(proceeds-cost)/cost),years:stats(rows).years});
+        gain:cents(proceeds-cost),ret:cents(100*(proceeds-cost)/cost),...stats(rows)});
     }
   }
   let complete=true;
