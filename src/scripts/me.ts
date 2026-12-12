@@ -584,12 +584,6 @@ function renderAccount(data: any, C: any, byFund=false) {
   const recent=PERF.C.series.filter((p:any)=>day(p.date)>cutoff);
   const m1=recent.length?100*(recent.reduce((v:number,p:any)=>v*(1+p.r),1)-1):null;
   row({ t: 'total', n: '合计', amt: a.total, pnl: a.pnl, ret:C.cumulative,m1,annual:C.myX, years:Object.fromEntries(PERF.C.years.map((y:any)=>[y.y,y.me])) });
-  if(byFund && data.attribution?.date===data.asOf) {
-    for(const x of data.attribution.closed||[]) {
-      row({t:'sub closed',n:holdingLabel(x),s:'已清仓 · '+x.from+' – '+x.to,
-        amt:0,pnl:x.gain,ret:x.ret,m1:x.m1,annual:x.annual,years:x.years});
-    }
-  }
   a.classes.filter((c: any) => !c.hidden).forEach((c: any) => {
 
     const main = row({ t:'cls', n:c.name, s:c.note, cash:c.id==='cash', act:c.act, tgt:c.target, amt:c.amt, pnl:c.holdings.length?c.pnl:null, ret:c.ret, m1:c.m1, annual:c.annual, years:c.years });
@@ -612,6 +606,12 @@ function renderAccount(data: any, C: any, byFund=false) {
     });
   });
 
+  if(byFund && data.attribution?.date===data.asOf) {
+    for(const x of data.attribution.closed||[]) {
+      row({t:'sub closed',n:holdingLabel(x),s:'已清仓 · '+x.from+' – '+x.to,
+        amt:0,pnl:x.gain,ret:x.ret,m1:x.m1,annual:x.annual,years:x.years});
+    }
+  }
   const scroll=el('div','allocation-scroll'); scroll.append(gt);box.append(scroll);
   const info=el('details','basis');
   if(!byFund){
