@@ -109,29 +109,35 @@ function calculate({data,prices,days,trades,fallback:lotFallback},market,indicat
     }
     return r+(1-used)*(read(fallback[id])??0);
   }
-  const products={},groups={},ledgers=new Map(),byClass=new Map();
-  const add=(map,key,d,base,gain)=>{
+  const funds={},products={},groups={},ledgers=new Map(),byClass=new Map();
+  const add=(map,key,d,base,gain,buy=0)=>{
     if(base<=0&&gain===0) return;
     if(!map.has(key)) map.set(key,new Map());
-    const rows=map.get(key), pair=rows.get(d)??[0,0];
-    pair[0]+=base;pair[1]+=gain;rows.set(d,pair);
+    const rows=map.get(key), pair=rows.get(d)??[0,0,0];
+    pair[0]+=base;pair[1]+=gain;pair[2]+=buy;rows.set(d,pair);
   };
+  // Window P&L uses opening value plus purchases. Sales reduce position value
+  // and are included in realized P&L, never treated as a purchase.
   const stats=rows=>{
     const periods={};
-    let growth=1, daysHeld=0, previousDay=null;
-    for (const [d,[base,gain]] of [...rows].sort(([a],[b])=>a.localeCompare(b))) {
-      if(base<=0) continue;
-      growth*=1+gain/base;
-      if(previousDay===prev(d)) daysHeld++;
-      previousDay=d;
-      for(const key of d>cutoff?[d.slice(0,4),'m1']:[d.slice(0,4)])
-        periods[key]=(periods[key]??1)*(1+gain/base);
+    let days=0,previous=null;
+    for(const [d,[opening,gain,buy=0]] of [...rows].sort(([a],[b])=>a.localeCompare(b))) {
+      if(opening<=0&&buy<=0&&!gain) continue;
+      if(previous===prev(d)) days++;
+      previous=d;
+      for(const k of ['total',d.slice(0,4),...(d>cutoff?['m1']:[])]) {
+        const p=periods[k]??={capital:opening,gain:0};
+        p.capital+=buy;p.gain+=gain;
+      }
     }
-    const annual=100*(growth**(365/daysHeld)-1);
-    const out={years:{},annual:daysHeld>=365&&Number.isFinite(annual)?cents(annual):null};
-    for(const [y,x] of Object.entries(periods)) {
-      if(y==='m1') out.m1=cents(100*(x-1));
-      else out.years[y]=cents(100*(x-1));
+    const out={years:{},annual:null};
+    for(const [k,p] of Object.entries(periods)){
+      if(p.capital<=0) continue;
+      const r=p.gain/p.capital;
+      if(k==='total'){
+        if(days>=365&&r>=-1) out.annual=cents(100*((1+r)**(365/days)-1));
+      }else if(k==='m1') out.m1=cents(100*r);
+      else out.years[k]=cents(100*r);
     }
     return out;
   };
@@ -170,8 +176,7 @@ function calculate({data,prices,days,trades,fallback:lotFallback},market,indicat
         const [value]=positions[code]??[0];
         const {buy,sell,income}=dailyFlows.get(d)??{buy:0,sell:0,income:0};
         const gain=value-last-buy+sell+income;
-        const base=last||buy;
-        if(base>0) rows.set(d,[base,gain]);
+        if(last||buy||gain) rows.set(d,[last,gain,buy]);
         earned+=gain;
         last=value;
       }
@@ -197,12 +202,17 @@ function calculate({data,prices,days,trades,fallback:lotFallback},market,indicat
     for(const h of data.holdings.filter(h=>h.account===account)) {
       const product=keyFor(h), code=product.split('|')[1];
       const slices=weights(h).sort((a,b)=>b[1]-a[1]);
-      const gains={}, totals={}, components={};
+      const gains={}, totals={}, components={}, whole=new Map();
+      const events=trades.filter(t=>t.code===code&&t.source===(account==='invest'?'理财':'养老金'));
       let last=0;
       for(const [d,positions] of book) {
         const [v,flow]=positions[code]??[0,0];
         if(!last&&!v&&!flow) continue;
-        const gain=v-last-flow, base=last||Math.max(flow,0);
+        const today=events.filter(t=>t.date===d);
+        const buy=today.filter(t=>t.side==='买入').reduce((s,t)=>s+t.amount,0)||Math.max(flow,0);
+        const income=today.reduce((s,t)=>s+(t.side==='分红/利息'?t.amount:t.side==='手续费'?-t.amount:0),0);
+        const gain=v-last-flow+income, base=last;
+        whole.set(d,[last,gain,buy]);
         let remainder=gain;
         // Reconcile daily movement to the actual NAV. No parent return is copied to cash.
         for(const [id,w] of slices.slice(1)) {
@@ -213,8 +223,8 @@ function calculate({data,prices,days,trades,fallback:lotFallback},market,indicat
         for(const [id,w] of slices) {
           const change=gains[id];
           totals[id]=(totals[id]||0)+change;
-          add(ledgers,product+'|'+id,d,base*w,change);
-          add(byClass,id,d,base*w,change);
+          add(ledgers,product+'|'+id,d,base*w,change,buy*w);
+          add(byClass,id,d,base*w,change,buy*w);
         }
         last=v;
       }
@@ -226,6 +236,7 @@ function calculate({data,prices,days,trades,fallback:lotFallback},market,indicat
         const cost=(h.cost??h.amount-h.pnl)*w;
         components[id]={...stats(ledgers.get(product+'|'+id)||[]),gain,ret:cost>0?cents(100*gain/cost):null};
       }
+      funds[product]=stats(whole);
       products[product]=components;
     }
   }
@@ -233,7 +244,7 @@ function calculate({data,prices,days,trades,fallback:lotFallback},market,indicat
   const all=!lotFallback&&ordered.every(k=>days[k]);
   if(all) for(const f of data.flows.filter(f=>ordered.includes(f.account)))
     trades.push({source:f.account==='invest'?'理财':'养老金',date:f.date,name:'账户现金',note:f.note,side:f.amount<0?'出金':'入金',amount:Math.abs(f.amount)});
-  const out={schema:3,date,closed:closed.sort((a,b)=>b.to.localeCompare(a.to)),products,groups,trades:all?trades.sort((a,b)=>b.date.localeCompare(a.date)):[],status:'OK'};
+  const out={schema:4,funds,date,closed:closed.sort((a,b)=>b.to.localeCompare(a.to)),products,groups,trades:all?trades.sort((a,b)=>b.date.localeCompare(a.date)):[],status:'OK'};
   const a=combine({...data,attribution:out});
   const total=ordered.reduce((s,k)=>{const [d,v,c]=data.accountDaily[k].at(-1);if(d!==date) throw Error('date');return s+v+c},0);
   if(Math.abs(total-a.total)>.011 || Math.abs(a.pnl-a.classes.reduce((v,g)=>v+(g.pnl||0),0)-a.extra.reduce((v,x)=>v+(x.pnl||0),0))>.011&&complete) throw Error('reconciliation');

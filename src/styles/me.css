@@ -356,3 +356,5 @@ details.more summary:hover { color: var(--ink); }
   .gt .row.sub,.gt .row.total {grid-template-areas:"name name name name name name" "amt amt amt pnl pnl pnl" "ret ret m1 m1 annual annual";}
   .gt .row .annual-cell {grid-column:span 2;}
 }
+
+#logout { display:block; margin:18px 0 0 auto; }

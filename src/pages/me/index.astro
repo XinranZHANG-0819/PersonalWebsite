@@ -11,12 +11,7 @@ import '../../styles/me.css';
           <span class="eb">两账户总值</span>
           <span class="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>仅自己可见</span>
           <span class="mono" id="h-asof"></span>
-          <details id="me-actions" hidden><summary>账户</summary>
-            <label for="file-update">导入数据</label>
-            <input id="file-update" type="file" accept="application/json,.json" class="sr-only" />
-            <button type="button" id="logout">退出</button>
-            <span id="tb-msg"></span>
-          </details>
+
         </div>
         <div id="hero-body"><p class="hero-lock">登录后查看。</p></div>
       </div>
@@ -68,21 +63,22 @@ import '../../styles/me.css';
 
           </div>
           <div class="panel">
-            <div class="panel-h"><b>年度</b><div class="keys"><span><i class="kb me"></i>我的</span><span><i class="kb bm"></i>沪深300ETF（含分红）</span></div></div>
+            <div class="panel-h"><b>年度</b><div class="keys"><span><i class="kb me"></i>我的</span><span><i class="kb bm"></i>沪深300</span></div></div>
             <div class="readout" id="yr-readout"></div>
             <div class="chart" id="ch-yr"></div>
 
           </div>
         </div>
         <details class="more"><summary>逐日持仓与收益明细</summary>
-          <div class="more-in dwrap"><table class="dtab" id="curve-table"><thead><tr><th>日期</th><th>账户总值（元）</th><th>其中现金（元）</th><th>累计收益率</th><th>回撤</th><th>沪深300ETF（含分红） 累计</th></tr></thead><tbody></tbody></table></div>
+          <div class="more-in dwrap"><table class="dtab" id="curve-table"><thead><tr><th>日期</th><th>账户总值（元）</th><th>其中现金（元）</th><th>累计收益率</th><th>回撤</th><th>沪深300 累计</th></tr></thead><tbody></tbody></table></div>
         </details>
       </section>
 
-      <section class="card" id="acct-invest" aria-label="合并持仓"></section>
+      <section class="card" id="acct-invest" aria-label="大类资产"></section>
+      <section class="card" id="funds" aria-label="持仓基金"></section>
       <section class="card" id="weekly" aria-label="本周投资建议"></section>
     </div>
-
+    <button type="button" id="logout" class="btn ghost">退出登录</button>
   </div>
 
 </Base>

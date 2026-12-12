@@ -47,7 +47,7 @@ export function combine(data) {
   const groups = Object.fromEntries(Object.entries(labels).map(([id,name])=>
     [id,{id,name,target:strategyTargets[id],holdings:[],amt:0,pnl:0,pension:0}]));
   const trades=[], extra=[];
-  const audit=data.attribution?.date===data.asOf && data.attribution?.schema===3 ? data.attribution : null;
+  const audit=data.attribution?.date===data.asOf && data.attribution?.schema===4 ? data.attribution : null;
   let total=0, pnl=0;
   for (const key of ['invest','pension']) {
     const account=data.accounts[key];
@@ -78,7 +78,12 @@ export function combine(data) {
       }
     }
     for (const x of account.extra||[]) {
-      extra.push({...x,name:source+' · '+x.name});
+      if(/手续费/.test(x.name)) {
+        // Cash balance is already net. Attribute the expense only once.
+        groups.cash.pnl+=x.pnl||0;
+        const line=groups.cash.holdings.find(h=>h.liquid&&h.source===source);
+        if(line) {line.pnl=(line.pnl||0)+(x.pnl||0); line.ret=line.amount>line.pnl?100*line.pnl/(line.amount-line.pnl):null;}
+      } else extra.push({...x,account:key,name:source+' · '+x.name});
       pnl+=x.pnl||0;
     }
     for (const x of account.trades||[]) {
@@ -101,7 +106,7 @@ export function combine(data) {
     g.holdings.sort((a,b)=>b.amount-a.amount);
   }
   if (Math.abs(classes.reduce((s,g)=>s+g.amt,0)-total)>0.005) throw Error('持仓拆分未对平');
-  return {name:'合并持仓',total,pnl,classes,trades:audit?.trades?.length?audit.trades:trades,extra};
+  return {name:'大类资产',total,pnl,classes,trades:audit?.trades?.length?audit.trades:trades,extra};
 }
 
 export function keyFor(h) {
@@ -114,7 +119,8 @@ export function annualDeposits(data) {
   const result={};
   for (const f of data.flows||[]) {
     if (!['invest','pension'].includes(f.account)||f.date>data.asOf||!(f.amount>0)) continue;
-    const y=f.date.slice(0,4);
+    // The January pension subscription used the prior year's contribution.
+    const y=f.account==='pension'&&f.date==='2026-01-02'?'2025':f.date.slice(0,4);
     result[y]=(result[y]||0)+Math.round(f.amount*100);
   }
   return Object.fromEntries(Object.entries(result).map(([y,cents])=>[y,cents/100]));

@@ -74,4 +74,8 @@ def attribute(data, audit):
     print('Allocation, return and ledger checks:', attribution['status'])
     verified = any(x.get('years') and x.get('ret') is not None for x in attribution['closed'])
     print('Closed return history verified:', verified)
+    for h in data['holdings']:
+        if h.get('class')=='btc' and h.get('buys') and min(l[0] for l in h['buys']) > (datetime.fromisoformat(data['asOf'])-timedelta(days=30)).date().isoformat():
+            stats=attribution['funds'].get(h['account']+'|btc×usdcny', {})
+            print('Short holding return vs cost check:', abs(stats.get('m1',-999)-h['ret'])<.02)
     return attribution
