@@ -334,7 +334,7 @@ function renderHero(C: any, data: any) {
   });
   wrap.appendChild(seg); wrap.appendChild(leg); box.appendChild(wrap);
   const toc = el('nav', 'toc'); toc.setAttribute('aria-label', '本页目录');
-  [['#perf', '收益走势'], ['#acct-invest', '大类资产'], ['#funds','持仓基金'], ['#weekly', '本周建议']].forEach(([h, t]) => { const a = el('a', null, t); a.href = h; toc.appendChild(a); });
+  [['#weekly', '本周建议'], ['#perf', '收益走势'], ['#acct-invest', '大类资产'], ['#funds','持仓基金']].forEach(([h, t]) => { const a = el('a', null, t); a.href = h; toc.appendChild(a); });
   box.appendChild(toc);
 }
 
