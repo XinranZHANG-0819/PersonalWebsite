@@ -305,7 +305,16 @@ details.more summary:hover { color: var(--ink); }
 .toolbar { justify-content:flex-end; }
 .basis { margin-top:8px; font-size:12px; color:var(--ink-2); line-height:1.7; }
 .basis summary { width:fit-content; cursor:pointer; }
-.basis p { margin:6px 0 0; max-width:72ch; }
+.basis { min-width:0; max-width:100%; }
+.basis p {
+  margin:6px 0 0;
+  max-width:100%;
+  white-space:nowrap;
+  overflow-x:auto;
+  overscroll-behavior-x:contain;
+  scrollbar-width:thin;
+  scrollbar-color:var(--ink-3) transparent;
+}
 .week-date { font:13px var(--mono); color:var(--ink-2); }
 .week-list { width:100%; border-collapse:collapse; text-align:left; font-size:14px; }
 .week-list thead th { padding:0 12px 10px 0; font:500 12px var(--sans); color:var(--ink-2); }

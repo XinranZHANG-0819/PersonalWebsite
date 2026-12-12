@@ -511,7 +511,8 @@ function renderWeekly(report: any) {
   box.append(grid);
 }
 
-const holdingLabel=(h:any)=>h.class==='btc'||/比特币|\bBTC\b/i.test(h.name)?'比特币':h.liquid?'可用现金':h.name;
+const holdingLabel=(h:any)=>h.class==='btc'||/比特币|\bBTC\b/i.test(h.name)?'比特币':h.liquid?'可用现金':
+  h.name?.replace(/\s*[·•]\s*[\d,，.]+\s*股\s*$/, '');
 function renderAccount(data: any, C: any, byFund=false) {
   const a = combine(data), box = $(byFund?'funds':'acct-invest');
   if(byFund){
