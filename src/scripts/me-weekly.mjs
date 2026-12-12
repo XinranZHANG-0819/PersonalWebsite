@@ -71,5 +71,5 @@ export function weekly(data, markets, indicators, portfolio, now) {
       gap<0&&target===0?'暂停新增':!annual&&!breach?'按计划持有':gap>0?'分批补足':'控制占比';
     return {id,name:labels[id],target,signal,note,actual,action,breach,pension:!!g?.pension};
   });
-  return {schema:2,issue,friday,generated:now,asOf:data.asOf,annual,items};
+  return {schema:3,issue,friday,generated:now,asOf:data.asOf,annual,items};
 }

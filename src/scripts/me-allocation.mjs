@@ -31,6 +31,14 @@ export function weights(h) {
   const parts = {'cn-stock':(w.ah||0)+(w.hk||0), 'cn-bond':w.bond||0,
     'us-stock':w.us||0, gold:w.gold||0, cash:w.cash||0};
   parts['cn-stock']+=(w.reits||0)+(w['unclassified-stock']||0);
+  // 门槛按基金原始披露值判断，归一化前并回主仓，同时影响本金和收益归因。
+  if (parts.cash > 0 && parts.cash <= 5) {
+    const main = Object.keys(parts).filter(id=>id!=='cash').sort((a,b)=>parts[b]-parts[a])[0];
+    if (parts[main]>0) {
+      parts[main]+=parts.cash;
+      parts.cash=0;
+    }
+  }
   const sum = Object.values(parts).reduce((a,b)=>a+b,0);
   return Object.entries(parts).filter(([,v])=>v>0).map(([k,v])=>[k,v/sum]);
 }
@@ -39,7 +47,7 @@ export function combine(data) {
   const groups = Object.fromEntries(Object.entries(labels).map(([id,name])=>
     [id,{id,name,target:strategyTargets[id],holdings:[],amt:0,pnl:0,pension:0}]));
   const trades=[], extra=[];
-  const audit=data.attribution?.date===data.asOf ? data.attribution : null;
+  const audit=data.attribution?.date===data.asOf && data.attribution?.schema===3 ? data.attribution : null;
   let total=0, pnl=0;
   for (const key of ['invest','pension']) {
     const account=data.accounts[key];

@@ -130,6 +130,51 @@ function calculate({data,prices,days,trades,fallback:lotFallback},market,indicat
     }
     return out;
   };
+  // 清仓产品单列，已实现损益仍留在原账户账本，不能再次加入资产或收益。
+  const closed=[];
+  function collectClosed(account,book) {
+    const source=account==='invest'?'理财':'养老金';
+    const open=new Set(data.holdings.filter(h=>h.account===account).map(h=>keyFor(h).split('|')[1]));
+    const orders=trades.filter(t=>t.source===source && t.code);
+    for(const code of new Set(orders.filter(t=>t.side==='卖出').map(t=>t.code))) {
+      if(open.has(code)) continue;
+      const events=orders.filter(t=>t.code===code).sort((a,b)=>a.date.localeCompare(b.date));
+      const first=events.find(t=>t.side==='买入');
+      const sale=events.filter(t=>t.side==='卖出').at(-1);
+      if(!first||!sale||first.date>sale.date) continue;
+      const dailyFlows=new Map();
+      let cost=0, proceeds=0;
+      for(const t of events) {
+        const purchase=t.side==='买入', redemption=t.side==='卖出';
+        if(purchase) cost+=t.amount;
+        if(redemption) proceeds+=t.amount;
+        const row=dailyFlows.get(t.date)??{buy:0,sell:0,income:0};
+        if(purchase) row.buy+=t.amount;
+        if(redemption) row.sell+=t.amount;
+        if(t.side==='分红/利息'||t.side==='手续费'){
+          const net=t.side==='手续费'?-t.amount:t.amount;
+          row.income+=net;
+          proceeds+=net;
+        }
+        dailyFlows.set(t.date,row);
+      }
+      const rows=new Map();
+      let last=0,earned=0;
+      for(const [d,positions] of book) {
+        if(d<first.date||d>sale.date) continue;
+        const [value]=positions[code]??[0];
+        const {buy,sell,income}=dailyFlows.get(d)??{buy:0,sell:0,income:0};
+        const gain=value-last-buy+sell+income;
+        const base=last||buy;
+        if(base>0) rows.set(d,[base,gain]);
+        earned+=gain;
+        last=value;
+      }
+      if(!rows.size || cost<=0 || last>.01 || Math.abs(earned-(proceeds-cost))>.011) continue;
+      closed.push({name:first.name,source,from:first.date,to:sale.date,
+        gain:cents(proceeds-cost),ret:cents(100*(proceeds-cost)/cost),years:stats(rows).years});
+    }
+  }
   let complete=true;
   const missing=new Set();
   const ordered=Object.keys(data.accounts).filter(k=>['invest','pension'].includes(k));
@@ -143,6 +188,7 @@ function calculate({data,prices,days,trades,fallback:lotFallback},market,indicat
     products[cashKey]={cash:stats(cashRows.get('cash')||[])};
     if(!days[account]) {complete=false; continue;}
     const book=Object.entries(days[account]).sort(([a],[b])=>a.localeCompare(b));
+    collectClosed(account,book);
     for(const h of data.holdings.filter(h=>h.account===account)) {
       const product=keyFor(h), code=product.split('|')[1];
       const slices=weights(h).sort((a,b)=>b[1]-a[1]);
@@ -182,7 +228,7 @@ function calculate({data,prices,days,trades,fallback:lotFallback},market,indicat
   const all=!lotFallback&&ordered.every(k=>days[k]);
   if(all) for(const f of data.flows.filter(f=>ordered.includes(f.account)))
     trades.push({source:f.account==='invest'?'理财':'养老金',date:f.date,name:'账户现金',side:f.amount<0?'出金':'入金',amount:Math.abs(f.amount)});
-  const out={date,products,groups,trades:all?trades.sort((a,b)=>b.date.localeCompare(a.date)):[],status:'OK'};
+  const out={schema:3,date,closed:closed.sort((a,b)=>b.to.localeCompare(a.to)),products,groups,trades:all?trades.sort((a,b)=>b.date.localeCompare(a.date)):[],status:'OK'};
   const a=combine({...data,attribution:out});
   const total=ordered.reduce((s,k)=>{const [d,v,c]=data.accountDaily[k].at(-1);if(d!==date) throw Error('date');return s+v+c},0);
   if(Math.abs(total-a.total)>.011 || Math.abs(a.pnl-a.classes.reduce((v,g)=>v+(g.pnl||0),0)-a.extra.reduce((v,x)=>v+(x.pnl||0),0))>.011&&complete) throw Error('reconciliation');

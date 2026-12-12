@@ -65,4 +65,6 @@ def attribute(data, audit):
                             capture_output=True,timeout=60)
     attribution = json.loads(result.stdout)
     print('Allocation, return and ledger checks:', attribution['status'])
+    verified = any(x.get('years') and x.get('ret') is not None for x in attribution['closed'])
+    print('Closed return history verified:', verified)
     return attribution

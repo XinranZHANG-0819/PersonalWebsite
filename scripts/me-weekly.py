@@ -697,7 +697,8 @@ def replay_book(snap, key, catalogue, markets, start=None, prior=None, audit=Non
             unresolved.append(issue)
             issue.record = source
             continue
-        orders.append(dict(date=date, submitted=submitted, kind=kind, h=product, amount=trade_amount(source['amount']),
+        orders.append(dict(date=date, submitted=submitted, kind=kind, h=product,
+                           linked_code=source.get('code'), label=source.get('name'), amount=trade_amount(source['amount']),
                            units=source.get('units'), nav=source.get('nav'), note=source.get('note') or ''))
     # Lots are a second representation of buys. Match each one at most once.
     trade_count = len(orders)
@@ -885,8 +886,8 @@ def replay_book(snap, key, catalogue, markets, start=None, prior=None, audit=Non
         audit['days'].setdefault(key, {}).update(details)
         for o in orders:
             h = o.get('h') or {}
-            audit['trades'].append(dict(date=o['date'], source='理财' if key=='invest' else '养老金',
-                name=h.get('name') or o.get('key') or ('利息' if o['kind']=='cash' else '手续费'),
+            audit['trades'].append(dict(date=o['date'], code=o.get('key') or o.get('linked_code'), source='理财' if key=='invest' else '养老金',
+                name=h.get('name') or o.get('label') or o.get('key') or ('利息' if o['kind']=='cash' else '手续费'),
                 side={'buy':'买入','sell':'卖出','reinvest':'红利再投','fee':'手续费','cash':'分红/利息'}[o['kind']],
                 amount=o['amount']))
     return rows
@@ -1121,7 +1122,7 @@ def review():
     now = dt.datetime.now(dt.timezone.utc)
     issue = (now.date() - dt.timedelta(days=(now.weekday() - 5) % 7)).isoformat()
     previous = data.get('weeklyReview') or {}
-    if previous.get('schema') == 2 and previous.get('issue') == issue and all(item.get('target') is not None for item in previous.get('items', [])):
+    if previous.get('schema') == 3 and previous.get('issue') == issue and all(item.get('target') is not None for item in previous.get('items', [])):
         print('本周建议已生成。')
         return
     payload = {key: data[key] for key in ('asOf', 'accounts', 'holdings')}
@@ -1130,7 +1131,7 @@ def review():
     report = json.loads(result.stdout)
     if report['issue'] != issue or len(report['items']) != 7:
         raise RuntimeError('周报日期或类别异常')
-    if previous.get('schema') == 2 and previous.get('issue') == issue and previous.get('items') == report['items']:
+    if previous.get('schema') == 3 and previous.get('issue') == issue and previous.get('items') == report['items']:
         print('本周行情暂无补充。')
         return
     data['weeklyReview'] = report
