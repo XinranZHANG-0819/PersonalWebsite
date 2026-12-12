@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import {weights,keyFor,combine,offshoreSlices} from '../src/scripts/me-allocation.mjs';
+import {weights,keyFor,combine,offshore} from '../src/scripts/me-allocation.mjs';
 
 const tracked={
  "017386": {
@@ -56,7 +56,7 @@ const tracked={
   ]
  }
 };
-for(const code of ['017386','017317']) Object.assign(tracked[code],offshoreSlices(code));
+for(const [code,rows] of Object.entries(offshore)) tracked[code]['us-bond']=rows;
 const prev=d=>new Date(Date.parse(d)-86400000).toISOString().slice(0,10);
 const cents=n=>Math.round(n*100)/100;
 function daily(series) {
@@ -81,7 +81,7 @@ function calculate({data,prices,days,trades,fallback:lotFallback},market,indicat
     });
     pricesById[k]=daily(seq);
   }
-  const fallback={'us-bond':'501300','intl-bond':'501300','cn-bond':'bond','us-stock':'spx',gold:'gold',cash:'000198'};
+  const fallback={'us-bond':'501300','cn-bond':'bond','us-stock':'spx',gold:'gold',cash:'000198'};
   function proxy(code,id,d,ratio) {
     const read=k=>{
       const s=pricesById[k];
@@ -92,7 +92,7 @@ function calculate({data,prices,days,trades,fallback:lotFallback},market,indicat
       const v=read(k);
       if(v==null) continue;
       const sleeve=tracked[code][id];
-      const weight=id==='us-bond'||id==='intl-bond'?w/sleeve.reduce((s,[,n])=>s+n,0):w/100/ratio;
+      const weight=id==='us-bond'?w/sleeve.reduce((s,[,n])=>s+n,0):w/100/ratio;
       const share=Math.min(weight,1-used);
       used+=share;
       r+=share*v;
@@ -234,7 +234,7 @@ function calculate({data,prices,days,trades,fallback:lotFallback},market,indicat
   const all=!lotFallback&&ordered.every(k=>days[k]);
   if(all) for(const f of data.flows.filter(f=>ordered.includes(f.account)))
     trades.push({source:f.account==='invest'?'理财':'养老金',date:f.date,name:'账户现金',note:f.note,side:f.amount<0?'出金':'入金',amount:Math.abs(f.amount)});
-  const out={schema:5,funds,date,closed:closed.sort((a,b)=>b.to.localeCompare(a.to)),products,groups,trades:all?trades.sort((a,b)=>b.date.localeCompare(a.date)):[],status:'OK'};
+  const out={schema:6,funds,date,closed:closed.sort((a,b)=>b.to.localeCompare(a.to)),products,groups,trades:all?trades.sort((a,b)=>b.date.localeCompare(a.date)):[],status:'OK'};
   const a=combine({...data,attribution:out});
   const total=ordered.reduce((s,k)=>{const [d,v,c]=data.accountDaily[k].at(-1);if(d!==date) throw Error('date');return s+v+c},0);
   if(Math.abs(total-a.total)>.011 || Math.abs(a.pnl-a.classes.reduce((v,g)=>v+(g.pnl||0),0)-a.extra.reduce((v,x)=>v+(x.pnl||0),0))>.011&&complete) throw Error('reconciliation');

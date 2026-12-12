@@ -316,7 +316,7 @@ function renderHero(C: any, data: any) {
   if (C.cumulative!=null) item('累计收益率',signed(C.cumulative,2,'%'),dir(C.cumulative));
   if (C.myX!=null) item('年化收益率',signed(C.myX,2,'%'),dir(C.myX));
   box.appendChild(sub);
-  const colors:Record<string,string>={'cn-stock':'#5184ff','us-stock':'#36c9f1','cn-bond':'#19b49b','us-bond':'#9cb8e9','intl-bond':'#6bc581',gold:'#dfa735',btc:'#f28055',cash:'#8291ae'};
+  const colors:Record<string,string>={'cn-stock':'#5184ff','us-stock':'#36c9f1','cn-bond':'#19b49b','us-bond':'#9cb8e9',gold:'#dfa735',btc:'#f28055',cash:'#8291ae'};
   const parts=combine(data).classes.filter((g:any)=>g.amt>0)
     .sort((a:any,b:any)=>b.amt-a.amt)
     .map((g:any)=>({k:g.id,name:g.name,v:g.amt,c:colors[g.id]}));
@@ -496,7 +496,7 @@ function renderWeekly(report: any) {
       'us-stock':i.signal.split(' · ')[0],
       gold:'每季 3.75%',
       btc:i.signal.split(' · ')[0],
-      'us-bond':i.signal.split(' · ').at(-1),
+      'us-bond':'美国国债 '+i.signal.split(' · ').at(-1),
       cash:'待命资金'
     } as Record<string,string>)[id];
     const line=el('tr');
@@ -615,14 +615,14 @@ function renderAccount(data: any, C: any, byFund=false) {
   const scroll=el('div','allocation-scroll'); scroll.append(gt);box.append(scroll);
   const info=el('details','basis');
   if(!byFund){
-    info.append(el('summary',null,'计算口径'),el('p',null,'组合累计收益按日剔除出入金后连乘，年化按同一曲线折算。沪深300以华泰柏瑞 ETF（510300）含分红再投资收益为基准。大类按已披露持仓估算，基金现金超过 5% 单列。兴全和中欧按 2026 年中报估算，美债只计底层明细可确认的美国国债，其余境外债券单列。境外债券收益按子基金人民币净值估算，缺失时以同类基金代替。中股承担剩余损益。'));
+    info.append(el('summary',null,'计算口径'),el('p',null,'组合累计收益按日剔除出入金后连乘，年化按同一曲线折算。沪深300以华泰柏瑞 ETF（510300）含分红再投资收益为基准。大类按已披露持仓估算，基金现金超过 5% 单列。兴全和中欧按 2026 年中报估算，外债包括美国国债及其他境外债券。外债收益按子基金人民币净值估算，缺失时以同类基金代替。中股承担剩余损益。'));
     box.append(info);
     return;
   }
   info.append(el('summary',null,'计算口径'),el('p',null,'近 1 月及各年按持有期间盈亏除以期初市值与期间买入额之和，计入卖出回款。满一年显示年化。比特币及 QQQon 按行情和汇率估值。'));
   box.append(info);
 
-  if(data.attribution?.status!=='OK'||data.attribution?.date!==data.asOf||data.attribution?.schema!==5) box.append(el('p','note','部分数据尚未完成对账，请以账户明细为准。'));
+  if(data.attribution?.status!=='OK'||data.attribution?.date!==data.asOf||data.attribution?.schema!==6) box.append(el('p','note','部分数据尚未完成对账，请以账户明细为准。'));
   const trades=displayedTrades(a.trades);
   if(trades.length) {
     const det=el('details','more'), body=el('div','more-in dwrap');
