@@ -3,6 +3,7 @@ name: 每日更新私人资产估值
 on:
   schedule:
     - cron: '45 22 * * *' # 北京时间每天 06:45
+    - cron: '0 0 * * 6' # 北京时间每周六 08:00
   workflow_run:
     workflows: ['部署 xinran.wiki']
     branches: [claude/nifty-einstein-12pt6v]
@@ -33,4 +34,8 @@ jobs:
         with:
           python-version: '3.12'
       - name: 每日重估并写入私人页面
+        if: github.event.schedule != '0 0 * * 6'
         run: python scripts/me-weekly.py --quiet
+      - name: 每周建议与缺失补发
+        if: ${{ !cancelled() }}
+        run: python scripts/me-weekly.py --quiet --review

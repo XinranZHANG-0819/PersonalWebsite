@@ -1043,15 +1043,49 @@ def replay_opening_lots(rows, end, holdings, cash, account, flows, markets):
         rows.setdefault(d, row)
 
 
+def review():
+    """Generate a private weekly snapshot independently of NAV availability."""
+    import subprocess
+    _, raw = http(SITE + '/api/me/data', headers=auth())
+    pack = json.loads(raw)
+    data = pack['data']
+    now = dt.datetime.now(dt.timezone.utc)
+    issue = (now.date() - dt.timedelta(days=(now.weekday() - 5) % 7)).isoformat()
+    previous = data.get('weeklyReview') or {}
+    if previous.get('issue') == issue and all(item.get('target') is not None for item in previous.get('items', [])):
+        print('本周建议已生成。')
+        return
+    payload = {key: data[key] for key in ('asOf', 'accounts', 'holdings')}
+    result = subprocess.run(['node', 'scripts/weekly-review.mjs'], cwd=ROOT, check=True,
+                            input=json.dumps(payload).encode(), capture_output=True, timeout=30)
+    report = json.loads(result.stdout)
+    if report['issue'] != issue or len(report['items']) != 7:
+        raise RuntimeError('周报日期或类别异常')
+    if previous.get('issue') == issue and previous.get('items') == report['items']:
+        print('本周行情暂无补充。')
+        return
+    data['weeklyReview'] = report
+    headers = {**auth(), 'content-type': 'application/json', 'if-match': f'"{pack["id"]}"'}
+    status, _ = http(SITE + '/api/me/data', 'PUT', json.dumps(data, ensure_ascii=False).encode(), headers)
+    _, saved = http(SITE + '/api/me/data', headers=auth())
+    if status != 201 or json.loads(saved)['data'].get('weeklyReview') != report:
+        raise RuntimeError('周报读回校验失败')
+    print('私人周报已生成并读回核验。')
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--dry-run', action='store_true')
     ap.add_argument('--in', dest='inp')
     ap.add_argument('--out')
     ap.add_argument('--quiet', action='store_true', help='只输出任务状态，不输出持仓、产品、金额或异常详情')
+    ap.add_argument('--review', action='store_true')
     a = ap.parse_args()
     try:
-        update(a)
+        if a.review:
+            review()
+        else:
+            update(a)
     except Exception as error:
         if isinstance(error, RuntimeError) and str(error).startswith(('短期身份与预设范围不符：', 'GitHub 身份签发失败（HTTP ')):
             sys.exit(str(error))

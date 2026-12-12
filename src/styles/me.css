@@ -272,3 +272,31 @@ details.more summary:hover { color: var(--ink); }
   .perf-main .ctl { width: 100%; }
   .perf-main .readout > div { flex: 1; min-width: 91px; padding-inline: 9px; }
 }
+
+/* 合并持仓与周报 */
+.gt .row[hidden] { display:none; }
+.holding-toggle { background:none; color:inherit; padding:6px 0; border:0; cursor:pointer; font:600 15px var(--sans); }
+.holding-toggle::after { content:''; display:inline-block; width:6px; height:6px; margin:0 0 3px 10px; border:solid var(--ink-3); border-width:0 1.5px 1.5px 0; transform:rotate(45deg); }
+.holding-toggle[aria-expanded=true]::after { transform:rotate(225deg); margin-bottom:0; }
+.holding-toggle:hover, .holding-toggle:focus-visible { color:var(--accent); }
+.gt .row.sub .c-name { padding-block:7px; overflow-wrap:anywhere; }
+.week-summary { font-size:13px; line-height:1.7; color:var(--ink-2); margin-bottom:14px; }
+.week-item { display:grid; grid-template-columns:minmax(270px,1fr) 2fr auto; gap:20px; align-items:center; padding:15px 0; border-top:1px solid var(--line); }
+.week-meta { display:grid; grid-template-columns:108px 1fr; align-items:center; }
+.week-meta b { font-size:15px; font-weight:600; }
+.week-weight { font:13px var(--mono); color:var(--ink-2); white-space:nowrap; }
+.week-info { font-size:13px; line-height:1.65; }
+.week-info small { color:var(--ink-3); font-size:12px; }
+.week-state { justify-self:end; color:var(--ink-2); font-size:12px; }
+.week-state.review { color:var(--c2); font-weight:600; }
+@media(max-width:820px) {
+  .week-item { grid-template-columns:1fr auto; gap:7px 10px; }
+  .week-meta { grid-template-columns:auto 1fr; gap:12px; }
+  .week-info { grid-column:1/-1; grid-row:2; }
+  .week-state { max-width:90px; text-align:right; }
+}
+@media(max-width:480px) {
+  .week-meta { display:flex; flex-wrap:wrap; gap:4px 12px; }
+  .gt .row { grid-template-columns:1.25fr 1fr 1fr 1fr; column-gap:5px; }
+  .gt .r { overflow-wrap:anywhere; font-size:clamp(11px,3vw,13px); }
+}
