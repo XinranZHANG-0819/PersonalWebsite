@@ -10,12 +10,12 @@
       "asset": "A 股",
       "weight": 30,
       "metric": "沪深300 PB · 5 年日度分位（韭圈儿）",
-      "reading": "32.86%",
+      "reading": "32.46%",
       "gauge": {
         "type": "range",
         "min": 0,
         "max": 100,
-        "value": 32.857143,
+        "value": 32.460317,
         "marks": [
           30,
           70
@@ -55,12 +55,12 @@
       "asset": "美股",
       "weight": 20,
       "metric": "超额 CAPE 收益率（TIPS 版）",
-      "reading": "-0.20%",
+      "reading": "-0.11%",
       "gauge": {
         "type": "zero",
         "min": -3,
         "max": 3,
-        "value": -0.1972,
+        "value": -0.1088,
         "unit": "%"
       },
       "chart": {
@@ -76,7 +76,7 @@
           ]
         }
       },
-      "readingAsOf": "2026-12-09",
+      "readingAsOf": "2026-12-10",
       "anchorAsOf": "2026-11-20"
     },
     {
@@ -151,7 +151,7 @@
       "asset": "黄金",
       "weight": 15,
       "metric": "24 个月动量",
-      "reading": "+36.1%",
+      "reading": "+36.2%",
       "gauge": null,
       "chart": {
         "main": "gold",
