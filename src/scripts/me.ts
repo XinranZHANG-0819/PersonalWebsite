@@ -1,4 +1,4 @@
-import { combine } from './me-allocation.mjs';
+import { combine, annualBudget, annualDeposits, displayedTrades } from './me-allocation.mjs';
 
 // 私人资产页：登录、导入数据、计算收益、绘图。
 // 所有文字都用 textContent 写入；个人数据只来自 /api/me/data（需要登录），不在页面源码里。
@@ -546,8 +546,8 @@ function renderWeekly(report: any) {
 
 function renderAccount(data: any, C: any) {
   const a = combine(data), box = $('acct-invest');
-  const pension = C.accts.pension;
-  Object.assign(a,{rate:C.myX,rateLabel:'年化',annual:pension?.annual,year:pension?.year,dep:pension?.dep});
+  const deposits=annualDeposits(data), year=data.asOf.slice(0,4);
+  Object.assign(a,{rate:C.myX,rateLabel:'年化'});
   box.textContent = '';
   if (!a) { box.hidden = true; return; }
   const withTarget = a.classes.some((c: any) => c.target != null);
@@ -557,7 +557,8 @@ function renderAccount(data: any, C: any) {
   const facts = el('div', 'facts');
   fact(facts, '收益', syuan(a.pnl), dir(a.pnl));
   if (a.rate != null) fact(facts, a.rateLabel, signed(a.rate, 1, '%'), dir(a.rate));
-  if (a.annual) fact(facts, `${a.year} 养老金存入`, `${fmt(a.dep, 0)} / ${fmt(a.annual, 0)}${a.dep >= a.annual ? ' ✓' : ''}`);
+  const amountText=(n:number)=>money(n,Number.isInteger(n)?0:2);
+  fact(facts,year+' 投入 / 预算（元）',amountText(deposits[year]||0)+' / '+amountText(annualBudget));
   head.appendChild(facts); box.appendChild(head);
 
   // 分组持仓表
@@ -646,7 +647,7 @@ function renderAccount(data: any, C: any) {
     table.append(thead,tbody);wrap.append(table);section.append(wrap);box.append(section);
   }
   if(data.attribution?.status!=='OK'||data.attribution?.date!==data.asOf||data.attribution?.schema!==3) box.append(el('p','note','部分数据尚未完成对账，请以账户明细为准。'));
-  const trades=a.trades;
+  const trades=displayedTrades(a.trades);
   if(trades.length) {
     const det=el('details','more'), body=el('div','more-in dwrap');
     const orders=trades.filter((t:any)=>['买入','卖出'].includes(t.side));
@@ -655,6 +656,8 @@ function renderAccount(data: any, C: any) {
     det.append(el('summary',null,'历史交易 · '+orders.length+' 笔成交'));
     const summary=el('div','trade-summary');
     for(const side of ['买入','卖出']) if(Number.isFinite(sum(side))) summary.append(el('span',null,side+' '+yuan(sum(side),2)));
+    const annual=el('div','funding-years');
+    for(const y of years) annual.append(el('span',null,y+' 投入 ¥'+amountText(deposits[y]||0)));
     const table=el('table','trades'), hd=el('thead'), hr=el('tr'), tb=el('tbody');
     ['日期','账户','标的','类型','金额（元）'].forEach(t=>hr.append(el('th',null,t)));
     hd.append(hr);
@@ -664,7 +667,7 @@ function renderAccount(data: any, C: any) {
       [x.date,x.source,name,x.side,Number.isFinite(amount(x.amount))?money(amount(x.amount)):x.amount].forEach(v=>tr.append(el('td',null,v)));
       tb.append(tr);
     }
-    table.append(hd,tb); body.append(table); det.append(summary,body); box.append(det);
+    table.append(hd,tb); body.append(table); det.append(annual,summary,body); box.append(det);
   }
 }
 

@@ -886,7 +886,7 @@ def replay_book(snap, key, catalogue, markets, start=None, prior=None, audit=Non
         audit['days'].setdefault(key, {}).update(details)
         for o in orders:
             h = o.get('h') or {}
-            audit['trades'].append(dict(date=o['date'], code=o.get('key') or o.get('linked_code'), source='理财' if key=='invest' else '养老金',
+            audit['trades'].append(dict(date=o['date'], submitted=o.get('submitted') or o['date'], code=o.get('key') or o.get('linked_code'), source='理财' if key=='invest' else '养老金',
                 name=h.get('name') or o.get('label') or o.get('key') or ('利息' if o['kind']=='cash' else '手续费'),
                 side={'buy':'买入','sell':'卖出','reinvest':'红利再投','fee':'手续费','cash':'分红/利息'}[o['kind']],
                 amount=o['amount']))

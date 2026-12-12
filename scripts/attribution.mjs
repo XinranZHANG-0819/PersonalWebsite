@@ -227,7 +227,7 @@ function calculate({data,prices,days,trades,fallback:lotFallback},market,indicat
   for(const [id,rows] of byClass) groups[id]=stats(rows);
   const all=!lotFallback&&ordered.every(k=>days[k]);
   if(all) for(const f of data.flows.filter(f=>ordered.includes(f.account)))
-    trades.push({source:f.account==='invest'?'理财':'养老金',date:f.date,name:'账户现金',side:f.amount<0?'出金':'入金',amount:Math.abs(f.amount)});
+    trades.push({source:f.account==='invest'?'理财':'养老金',date:f.date,name:'账户现金',note:f.note,side:f.amount<0?'出金':'入金',amount:Math.abs(f.amount)});
   const out={schema:3,date,closed:closed.sort((a,b)=>b.to.localeCompare(a.to)),products,groups,trades:all?trades.sort((a,b)=>b.date.localeCompare(a.date)):[],status:'OK'};
   const a=combine({...data,attribution:out});
   const total=ordered.reduce((s,k)=>{const [d,v,c]=data.accountDaily[k].at(-1);if(d!==date) throw Error('date');return s+v+c},0);

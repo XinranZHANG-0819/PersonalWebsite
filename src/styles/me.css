@@ -338,3 +338,5 @@ details.more summary:hover { color: var(--ink); }
   .closed-table .period { white-space:normal; min-width:100px; }
 }
 @media(max-width:520px) { h1.nw { font-size:clamp(34px,10vw,52px); } }
+
+.funding-years { display:flex; gap:6px 20px; flex-wrap:wrap; font-size:13px; font-variant-numeric:tabular-nums; margin-top:14px; }

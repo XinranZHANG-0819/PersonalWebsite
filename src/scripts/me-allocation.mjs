@@ -107,3 +107,41 @@ export function combine(data) {
 export function keyFor(h) {
   return h.account+'|'+(h.liquid?'cash':h.class==='btc'?'btc×usdcny':h.proxy?.type||h.code);
 }
+
+export const annualBudget=24000;
+// Count external contributions only. Selling, reinvesting and buying with existing cash do not add capital.
+export function annualDeposits(data) {
+  const result={};
+  for (const f of data.flows||[]) {
+    if (!['invest','pension'].includes(f.account)||f.date>data.asOf||!(f.amount>0)) continue;
+    const y=f.date.slice(0,4);
+    result[y]=(result[y]||0)+Math.round(f.amount*100);
+  }
+  return Object.fromEntries(Object.entries(result).map(([y,cents])=>[y,cents/100]));
+}
+
+// Match by account and order date before settlement date. Never change source cash flows.
+export function displayedTrades(rows) {
+  const cents=v=>{
+    const [n,k='1']=String(v).replace(/[,，元¥￥\s]/g,'').split(/[xX×]/);
+    return Math.round(Math.abs(Number(n)*Number(k))*100)||0;
+  };
+  const buys=rows.filter(x=>['买入','手续费'].includes(x.side)).map(x=>({...x,left:cents(x.amount)}));
+  const hidden=new Set();
+  for(const x of rows.filter(t=>t.side==='入金')) {
+    const value=cents(x.amount);
+    if(!value||/未投现金|待投现金|现金补录/.test(x.note||'')) continue;
+    const linked=buys.filter(b=>b.source===x.source&&b.left>0&&(b.submitted===x.date||b.date===x.date));
+    if(!linked.some(b=>b.side==='买入')) continue;
+    const sum=linked.reduce((s,b)=>s+b.left,0);
+    if(value>sum+1 && !/手续费|首次买入|申购|直接买入/.test(x.note||'')) continue;
+    let left=value;
+    for(const b of linked) {
+      const used=Math.min(left,b.left);
+      b.left-=used;
+      left-=used;
+    }
+    hidden.add(x);
+  }
+  return rows.filter(x=>!hidden.has(x));
+}
