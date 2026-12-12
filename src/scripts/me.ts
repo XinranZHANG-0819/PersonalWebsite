@@ -539,9 +539,9 @@ function renderWeekly(report: any) {
     const signal=({
       'cn-stock':i.signal.replace('周五 ','').replace('五年分位','分位')+(i.target===0?' · ≤30% 建半仓':i.target!=null?' · T+2':''),
       'cn-bond':i.signal.replace('10 年期','国债 10Y'),
-      'us-stock':i.signal.replace('纳指低于 10 月线','纳指低于 10 月线'),
+      'us-stock':i.signal,
       gold:'每季 3.75% · 共四季',
-      btc:i.signal.replace('减半窗口外','窗口外').replace(/ 至 .*/,' 起'),
+      btc:i.target===0?i.signal.replace(/ 至 .*/,' 起'):i.signal,
       'us-bond':i.signal.replace('10 年期','美债 10Y')+' · ≥5.15% 复评',
       cash:'美股待命资金'
     } as Record<string,string>)[i.id]||i.signal;

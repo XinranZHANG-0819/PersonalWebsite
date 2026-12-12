@@ -79,7 +79,7 @@ function daily(series) {
   }
   return {result,start:series[0]?.[0],end:series.at(-1)?.[0]};
 }
-function calculate({data,prices,days,trades},market,indicators) {
+function calculate({data,prices,days,trades,fallback:lotFallback},market,indicators) {
   const date=data.asOf, cutoff=new Date(Date.parse(date)-30*86400000).toISOString().slice(0,10);
   const pricesById=Object.fromEntries(Object.entries(prices).map(([k,p])=>[k,daily(p)]));
   pricesById.bond=daily(indicators.series.cbond.points);
@@ -131,6 +131,7 @@ function calculate({data,prices,days,trades},market,indicators) {
     return out;
   };
   let complete=true;
+  const missing=new Set();
   const ordered=Object.keys(data.accounts).filter(k=>['invest','pension'].includes(k));
   for (const account of ordered) {
     const cashKey=account+'|cash';
@@ -166,7 +167,7 @@ function calculate({data,prices,days,trades},market,indicators) {
         }
         last=v;
       }
-      if(Math.abs(last-h.amount)>.05||!Object.keys(totals).length) {complete=false;continue;}
+      if(Math.abs(last-h.amount)>.05||!Object.keys(totals).length) {complete=false;missing.add(last?'mark':'lots');continue;}
       let remaining=h.pnl??0;
       for(const [id,w] of [...slices].reverse()) {
         const gain=id===slices[0][0]?cents(remaining):cents(totals[id]);
@@ -178,14 +179,14 @@ function calculate({data,prices,days,trades},market,indicators) {
     }
   }
   for(const [id,rows] of byClass) groups[id]=stats(rows);
-  const all=ordered.every(k=>days[k]);
+  const all=!lotFallback&&ordered.every(k=>days[k]);
   if(all) for(const f of data.flows.filter(f=>ordered.includes(f.account)))
     trades.push({source:f.account==='invest'?'理财':'养老金',date:f.date,name:'账户现金',side:f.amount<0?'出金':'入金',amount:Math.abs(f.amount)});
-  const out={date,products,groups:complete?groups:{},trades:all?trades.sort((a,b)=>b.date.localeCompare(a.date)):[],status:'OK'};
+  const out={date,products,groups,trades:all?trades.sort((a,b)=>b.date.localeCompare(a.date)):[],status:'OK'};
   const a=combine({...data,attribution:out});
   const total=ordered.reduce((s,k)=>{const [d,v,c]=data.accountDaily[k].at(-1);if(d!==date) throw Error('date');return s+v+c},0);
   if(Math.abs(total-a.total)>.011 || Math.abs(a.pnl-a.classes.reduce((v,g)=>v+(g.pnl||0),0)-a.extra.reduce((v,x)=>v+(x.pnl||0),0))>.011&&complete) throw Error('reconciliation');
-  if(!complete) out.status='partial';
+  if(!complete) out.status='partial '+[...missing].join(',');
   if(Math.abs(total-data.flows.reduce((s,f)=>s+f.amount,0)-a.pnl)>.02) out.status+=' flow mismatch';
   return out;
 }

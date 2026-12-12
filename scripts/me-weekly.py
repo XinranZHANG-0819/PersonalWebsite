@@ -646,7 +646,7 @@ def unit_price(key, date, markets):
             raise HistoryIssue('price')
         series = markets['series']
         price = on(series['btc' if key == 'btc×usdcny' else 'ndx']['points'], date)
-        fx = on(series['usdcny']['points'], date)
+        fx = on(series['usdcny']['points'], price[0]) if price else None
         if price and fx:
             return price[1] * fx[1]
     else:
@@ -878,7 +878,11 @@ def replay_book(snap, key, catalogue, markets, start=None, prior=None, audit=Non
     if unresolved:
         raise unresolved[0]
     if audit is not None:
-        audit['days'][key] = details
+        # Use the settled statement mark at the endpoint, including its FX date.
+        for k in expected:
+            if k in details[end]:
+                details[end][k][0] = r2(sum(h['amount'] for h in closing if instrument(h)==k))
+        audit['days'].setdefault(key, {}).update(details)
         for o in orders:
             h = o.get('h') or {}
             audit['trades'].append(dict(date=o['date'], source='理财' if key=='invest' else '养老金',
@@ -927,6 +931,41 @@ def apply_backfilled_btc_purchases(snapshot, entries, markets):
     holding.setdefault('buys', []).extend([trade['date'], trade['cost'], trade['units']] for trade in added)
 
 
+def lot_history(data, key, catalogue, markets):
+    """Only reconstruct outstanding lots whose documented cost reconciles."""
+    out = {}
+    for h in data['holdings']:
+        if h['account'] != key:
+            continue
+        code = instrument(h)
+        lots = h.get('buys') or []
+        if not lots or abs(sum(l[1] for l in lots)-h['cost']) > .011:
+            continue
+        pieces = []
+        for lot in lots:
+            d = trading_date(lot[0])
+            if '×' not in code and len(lot)<3:
+                mark = first_on_or_after(nav(code), d)
+                if not mark:
+                    break
+                d = mark[0]
+            qty = lot[2] if len(lot)>2 else lot[1]/(1+h.get('fee',0))/unit_price(code,d,markets)
+            pieces.append((d,lot[1],qty))
+        if len(pieces)!=len(lots):
+            continue
+        estimated = sum(x[2] for x in pieces)
+        actual = h.get('units') or h['amount']/unit_price(code,h.get('navDate') or data['asOf'],markets)
+        if estimated<=0 or abs(actual/estimated-1)>.025:
+            continue
+        d = min(x[0] for x in pieces)
+        while d<=data['asOf']:
+            units = sum(x[2] for x in pieces if x[0]<=d)*actual/estimated
+            price = h['amount'] if d==data['asOf'] else r2(units*unit_price(code,d,markets))
+            out.setdefault(d,{})[code] = [price,sum(x[1] for x in pieces if x[0]==d)]
+            d = shift(d,-1)
+    return out
+
+
 def invalid_order(row):
     return row.get('muted') or row.get('cancelled') or re.search(
         '撤单|撤销|已撤|作废|取消|未成交|失败|cancel|reject',
@@ -961,6 +1000,7 @@ def rebuild_history(data, archive, markets, audit):
                 rows.update(replay_book(data, key, catalogue, markets, audit=audit))
             except HistoryIssue as issue:
                 remember(key, issue)
+        segmented = {'days': {}, 'trades': []} if key not in audit['days'] else None
         last = None
         for date, snap in sorted(snapshots.items()):
             if key not in snap['accounts']:
@@ -1002,11 +1042,20 @@ def rebuild_history(data, archive, markets, audit):
                 replay_opening_lots(rows, date, holdings, cash, account, flows, markets)
             prior = snapshots[last[0]] if last else None
             try:
-                rows.update(replay_book(snap, key, catalogue, markets, last[0] if last else None, prior))
+                rows.update(replay_book(snap, key, catalogue, markets, last[0] if last else None, prior, segmented))
             except HistoryIssue as issue:
                 remember(key, issue)
             rows[date] = [date, r2(sum(h['amount'] for h in holdings)), cash]
             last = date, holdings, cash
+        if segmented is not None:
+            days = segmented['days'].get(key,{})
+            if days and set(days) == set(rows):
+                audit['days'][key] = days
+                audit['trades'].extend(segmented['trades'])
+            else:
+                print('Product history fallback:', ','.join(sorted(problems)))
+                audit['fallback'] = True
+                audit['days'][key] = lot_history(data, key, catalogue, markets)
         history[key] = [rows[d] for d in sorted(rows) if d <= data['asOf']]
     data['historyDiagnostics'] = diagnostics
     return problems
