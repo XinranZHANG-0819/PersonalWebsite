@@ -118,10 +118,12 @@ function calculate({data,prices,days,trades,fallback:lotFallback},market,indicat
   };
   const stats=rows=>{
     const periods={};
-    let growth=1, daysHeld=0;
+    let growth=1, daysHeld=0, previousDay=null;
     for (const [d,[base,gain]] of [...rows].sort(([a],[b])=>a.localeCompare(b))) {
       if(base<=0) continue;
-      growth*=1+gain/base; daysHeld++;
+      growth*=1+gain/base;
+      if(previousDay===prev(d)) daysHeld++;
+      previousDay=d;
       for(const key of d>cutoff?[d.slice(0,4),'m1']:[d.slice(0,4)])
         periods[key]=(periods[key]??1)*(1+gain/base);
     }
