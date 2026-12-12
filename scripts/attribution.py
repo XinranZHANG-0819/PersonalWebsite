@@ -7,7 +7,7 @@ from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parent.parent
 BEIJING = timezone(timedelta(hours=8))
-FUNDS = ['510300','000198','001821','004417','018610','001819','012324','501300','010068','022374','159972','002969','159518','518880']
+FUNDS = ['510300','000198','001821','004417','018610','001819','012324','501300','010068','022374','159972','002969','159518','518880','007360','019630','002400','022512','968124','968117','968114','968155']
 
 def fetch(url):
     req = Request(url, headers={'User-Agent': 'Mozilla/5.0 (personal account benchmark updater)'})
@@ -60,6 +60,12 @@ def attribute(data, audit):
         audit['prices'] = dict(pool.map(read,FUNDS))
     print('Public attribution series:', sum(bool(p) for p in audit['prices'].values()),
           'cash:', bool(audit['prices']['000198']))
+    # Only public NAV series, no personal amounts or transaction dates.
+    for code in ('501300','010068','022374'):
+        points = audit['prices'][code]
+        prev = [v for d,v in points if d < '2026-01-01']
+        if prev and points[-1][0].startswith('2026'):
+            print('Public YTD', code, points[-1][0], round((points[-1][1]/prev[-1]-1)*100, 2))
     # ETF daily total returns include reinvested distributions. Never splice price-only levels.
     benchmark = [x for x in audit['prices'].pop('510300', []) if x[0]>='2022-12-01']
     old = (data.get('attribution') or {}).get('benchmark') or []

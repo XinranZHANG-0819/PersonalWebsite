@@ -283,7 +283,7 @@ details.more summary:hover { color: var(--ink); }
 
 .allocation-scroll { overflow-x:auto; scrollbar-width:thin; padding-bottom:6px; }
 .trade-summary { display:flex; flex-wrap:wrap; gap:8px 24px; margin:16px 0; color:var(--ink-2); font:13px var(--mono); }
-.trades td:nth-child(2),.trades td:nth-child(4) { white-space:nowrap; }
+.trades td:nth-child(3) { white-space:nowrap; }
 @media(min-width:1101px) {
   .gt { --cols:minmax(164px,1.8fr) minmax(128px,1.3fr) 96px 84px 72px 72px 72px repeat(var(--years),74px); min-width:calc(760px + var(--years)*86px); }
   .gt .row { column-gap:12px; }
@@ -306,18 +306,13 @@ details.more summary:hover { color: var(--ink); }
 .basis { margin-top:8px; font-size:12px; color:var(--ink-2); line-height:1.7; }
 .basis summary { width:fit-content; cursor:pointer; }
 .basis p { margin:6px 0 0; max-width:72ch; }
-.closed-products { margin-top:22px; border-top:1px solid var(--card-line); padding-top:18px; }
-.closed-products h3 { font-size:16px; margin:0 0 14px; }
 .week-date { font:13px var(--mono); color:var(--ink-2); }
-.week-list,.closed-table { width:100%; border-collapse:collapse; text-align:left; font-size:14px; }
-:is(.week-list,.closed-table) thead th { padding:0 12px 10px 0; font:500 12px var(--sans); color:var(--ink-2); }
-:is(.week-list,.closed-table) tbody :is(th,td) { padding:14px 12px 14px 0; border-top:1px solid var(--line); line-height:1.5; }
-:is(.week-list,.closed-table) tbody th { font-weight:600; }
-:is(.week-list,.closed-table) tr > :last-child { padding-right:0; text-align:right; }
-.closed-table { white-space:nowrap; }
-.closed-table td,.week-weight { text-align:right; font:13px var(--mono); font-variant-numeric:tabular-nums; }
-.closed-table thead th { text-align:right; }
-.closed-table thead th:nth-child(-n+2), .closed-table .period { text-align:left; }
+.week-list { width:100%; border-collapse:collapse; text-align:left; font-size:14px; }
+.week-list thead th { padding:0 12px 10px 0; font:500 12px var(--sans); color:var(--ink-2); }
+.week-list tbody :is(th,td) { padding:14px 12px 14px 0; border-top:1px solid var(--line); line-height:1.5; }
+.week-list tbody th { font-weight:600; }
+.week-list tr > :last-child { padding-right:0; text-align:right; }
+.week-weight { text-align:right; font:13px var(--mono); font-variant-numeric:tabular-nums; }
 .week-list { table-layout:fixed; }
 .week-list thead th:first-child { width:15%; }
 .week-list thead th:nth-child(3) { width:16%; }
@@ -334,8 +329,6 @@ details.more summary:hover { color: var(--ink); }
   .week-list thead th:nth-child(2) { display:none; }
   .week-info { grid-row:2; grid-column:1/-1; font-size:12px; }
   .week-weight { font-size:12px; }
-  .closed-table tbody th { white-space:normal; min-width:128px; font-size:13px; }
-  .closed-table .period { white-space:normal; min-width:100px; }
 }
 @media(max-width:520px) { h1.nw { font-size:clamp(34px,10vw,52px); } }
 
@@ -358,3 +351,16 @@ details.more summary:hover { color: var(--ink); }
 }
 
 #logout { display:block; margin:18px 0 0 auto; }
+
+.gt .row.total { border-top:0; border-bottom:1px solid var(--card-line); }
+.gt .row[id] { scroll-margin-top:84px; }
+.gt .row.sub.closed {font-weight:400; border-bottom:0; border-top:1px solid var(--line);}
+.gt .row.closed .c-name { padding-left:0; color:var(--ink); }
+.gt .row.closed .c-name::before { display:none; }
+.gt .row.closed small { color:var(--ink-2); white-space:normal; }
+.leg3 { gap:9px 22px; }
+@media(max-width:520px) {
+  .leg3 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+  .leg3 a { gap:5px; flex-wrap:wrap; }
+  .leg3 b { order:3; width:100%; padding-left:13px; }
+}

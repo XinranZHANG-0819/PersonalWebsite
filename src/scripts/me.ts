@@ -308,7 +308,7 @@ function fact(box: HTMLElement, label: string, val: string, cls = '') {
 function renderHero(C: any, data: any) {
   $('h-asof').textContent = '截至 ' + data.asOf;
   const box = $('hero-body'); box.textContent = '';
-  const h1 = el('h1', 'nw'); h1.setAttribute('aria-label', `两账户总值 ${fmt(C.totalAssets, 2)} 元`);
+  const h1 = el('h1', 'nw'); h1.setAttribute('aria-label', `总资产 ${fmt(C.totalAssets, 2)} 元`);
   h1.appendChild(el('span', 'cur', '¥')); const n = el('span'); h1.appendChild(n); box.appendChild(h1); countUp(n, C.totalAssets, 2);
   const sub = el('div', 'nw-sub');
   const item = (label: string, val: string, cls: string) => { const s = el('span', null, label); s.appendChild(el('b', cls, val)); sub.appendChild(s); };
@@ -316,18 +316,19 @@ function renderHero(C: any, data: any) {
   if (C.cumulative!=null) item('累计收益率',signed(C.cumulative,2,'%'),dir(C.cumulative));
   if (C.myX!=null) item('年化收益率',signed(C.myX,2,'%'),dir(C.myX));
   box.appendChild(sub);
-  const parts = [
-    { k: 'pension', name: '养老金', v: C.accts.pension?.total || 0, c: 'var(--c1)', cls: 's1' },
-    { k: 'invest', name: '理财账户', v: C.accts.invest?.total || 0, c: 'var(--c2)', cls: 's2' },
-  ].filter((p) => p.v > 0);
+  const colors:Record<string,string>={'cn-stock':'#5184ff','us-stock':'#36c9f1','cn-bond':'#19b49b','us-bond':'#9cb8e9','intl-bond':'#6bc581',gold:'#dfa735',btc:'#f28055',cash:'#8291ae'};
+  const parts=combine(data).classes.filter((g:any)=>g.amt>0)
+    .sort((a:any,b:any)=>b.amt-a.amt)
+    .map((g:any)=>({k:g.id,name:g.name,v:g.amt,c:colors[g.id]}));
+
   const tot = parts.reduce((s, p) => s + p.v, 0);
   const wrap = el('div', 'alloc3'), seg = el('div', 'seg'), leg = el('div', 'leg3');
   seg.setAttribute('role', 'img');
   seg.setAttribute('aria-label', '总资产构成：' + parts.map((p) => `${p.name} ${fmt(p.v, 0)} 元，占 ${(p.v / tot * 100).toFixed(1)}%`).join('；'));
   parts.forEach((p) => {
     const share = (p.v / tot) * 100;
-    const b = el('div', p.cls); b.style.flex = `${share} 1 0`; b.tabIndex = 0; b.title = `${p.name} ${yuan(p.v,2)}（${share.toFixed(1)}%）`; seg.appendChild(b);
-    const a = el(p.k === 'cash' ? 'span' : 'a'); if (p.k !== 'cash') a.href = '#acct-invest';
+    const b = el('div', 'slice'); b.style.background=p.c; b.style.flex = `${share} 1 0`; b.tabIndex = 0; b.title = `${p.name} ${yuan(p.v,2)}（${share.toFixed(1)}%）`; seg.appendChild(b);
+    const a=el('a'); a.href='#asset-'+p.k;
     const i = el('i'); i.style.background = p.c; a.appendChild(i); a.appendChild(document.createTextNode(p.name + ' '));
     a.appendChild(el('b', null, yuan(p.v,2))); a.appendChild(el('span', null, share.toFixed(1) + '%')); leg.appendChild(a);
   });
@@ -423,7 +424,7 @@ function drawPerf() {
   if (perfState.mode === 'ret') {
     title.textContent = '累计收益率';
     key(ro, 'me', '我的', signed(ret[last], 1, '%'));
-    if (Number.isFinite(bm[last])) key(ro, 'bm', '沪深300', signed(bm[last], 1, '%'));
+    if (Number.isFinite(bm[last])) key(ro, 'bm', '沪深300（含分红）', signed(bm[last], 1, '%'));
     lineChart(box, ranges, series(ret, bm), { ...opts, label: '累计收益（时间加权）' });
   } else if (perfState.mode === 'val') {
     title.textContent = '账户总值';
@@ -435,7 +436,7 @@ function drawPerf() {
     const min = Math.min(...visible);
     key(ro, 'me', '当前回撤', signed(dd[last], 1, '%'));
     key(ro, 'trough', '区间最深回撤', signed(min, 1, '%'));
-    if (Number.isFinite(bmDd[last])) key(ro, 'bm', '沪深300回撤', signed(bmDd[last], 1, '%'));
+    if (Number.isFinite(bmDd[last])) key(ro, 'bm', '沪深300（含分红）回撤', signed(bmDd[last], 1, '%'));
     lineChart(box, ranges, series(dd, bmDd), { ...opts, area: true, drawdown: true, label: '距前期最高点的回撤' });
   }
 }
@@ -510,6 +511,7 @@ function renderWeekly(report: any) {
   box.append(grid);
 }
 
+const holdingLabel=(h:any)=>h.class==='btc'||/比特币|\bBTC\b/i.test(h.name)?'比特币':h.liquid?'可用现金':h.name;
 function renderAccount(data: any, C: any, byFund=false) {
   const a = combine(data), box = $(byFund?'funds':'acct-invest');
   if(byFund){
@@ -518,7 +520,7 @@ function renderAccount(data: any, C: any, byFund=false) {
     const holdings=data.holdings.filter((h:any)=>['pension','invest'].includes(h.account)&&h.amount>0);
     a.classes=holdings.map((h:any)=>{
       const stats=audit?.funds?.[keyFor(h)];
-      return {id:keyFor(h),name:h.name,note:h.account==='pension'?'养老金':'理财',holdings:[h],
+      return {id:keyFor(h),name:holdingLabel(h),holdings:[h],
         amt:h.amount,act:a.total?100*h.amount/a.total:0,pnl:h.pnl,ret:h.cost>0?100*h.pnl/h.cost:h.ret,
         years:stats?.years,m1:stats?.m1,annual:stats?.annual};
     }).sort((x:any,y:any)=>y.amt-x.amt);
@@ -552,7 +554,7 @@ function renderAccount(data: any, C: any, byFund=false) {
   const row = (o: any) => {
     const r = el('div', 'row ' + o.t); r.setAttribute('role', 'row');
     const nm = el('div', 'c-name');
-    if (o.t === 'sub') { const wrap=el('div'); wrap.append(el('div',null,o.n),el('small',null,o.s)); nm.append(wrap); } else { nm.appendChild(el('b', null, o.n)); if (o.s) nm.appendChild(el('small', null, o.s)); }
+    if (o.t === 'sub') { const wrap=el('div'); wrap.append(el('div',null,o.n)); if(o.s) wrap.append(el('small',null,o.s)); nm.append(wrap); } else { nm.appendChild(el('b', null, o.n)); if (o.s) nm.appendChild(el('small', null, o.s)); }
     r.appendChild(nm);
     const bc = el('div', 'c-bar' + (o.act == null ? ' nil' : ''));
     if (o.act != null) {
@@ -567,7 +569,7 @@ function renderAccount(data: any, C: any, byFund=false) {
     ([['amt', '金额', o.amt, (v: number) => money(v), false], ['pnl', '收益', o.pnl, (v: number) => signed(v), true], ['ret', '收益率', o.ret, (v: number) => signed(v, 2, '%'), true], ['m1', '近 1 月', o.m1, (v: number) => signed(v, 2, '%'), true], ['annual','年化',o.annual,(v:number)=>signed(v,2,'%'),true]] as any[]).forEach((c) => {
       const cell = el('div', `r c-${c[0]}` + (c[2] == null ? ' nil' : '') + (c[4] && c[2] != null ? ' ' + dir(c[2]) : ''));
       cell.setAttribute('data-l', c[1]); cell.setAttribute('role', 'cell');
-      if (c[2] != null) cell.appendChild(document.createTextNode(c[3](c[2]))); else if(c[0]==='annual' && o.t!=='fee') { cell.classList.remove('nil'); cell.textContent='—'; }
+      if (c[2] != null) cell.appendChild(document.createTextNode(c[3](c[2]))); else if(o.t!=='fee') { cell.classList.remove('nil'); cell.textContent='—'; }
       r.appendChild(cell);
     });
     years.forEach((y:string)=>{
@@ -578,21 +580,28 @@ function renderAccount(data: any, C: any, byFund=false) {
     gt.appendChild(r);
     return r;
   };
+  const cutoff=day(data.asOf)-30*864e5;
+  const recent=PERF.C.series.filter((p:any)=>day(p.date)>cutoff);
+  const m1=recent.length?100*(recent.reduce((v:number,p:any)=>v*(1+p.r),1)-1):null;
+  row({ t: 'total', n: '合计', amt: a.total, pnl: a.pnl, ret:C.cumulative,m1,annual:C.myX, years:Object.fromEntries(PERF.C.years.map((y:any)=>[y.y,y.me])) });
+  if(byFund && data.attribution?.date===data.asOf) {
+    for(const x of data.attribution.closed||[]) {
+      row({t:'sub closed',n:holdingLabel(x),s:'已清仓 · '+x.from+' – '+x.to,
+        amt:0,pnl:x.gain,ret:x.ret,m1:x.m1,annual:x.annual,years:x.years});
+    }
+  }
   a.classes.filter((c: any) => !c.hidden).forEach((c: any) => {
-    const hasBtcUnits = c.id === 'btc' && c.holdings.length > 0 &&
-      c.holdings.every((h: any) => Number.isFinite(h.units));
-    const note = hasBtcUnits
-      ? `BTC · ${c.holdings.reduce((total: number, h: any) => total + h.units, 0).toLocaleString('en-US', { maximumFractionDigits: 8 })} 枚`
-      : c.note;
-    const main = row({ t:'cls', n:c.name, s:note, cash:c.id==='cash', act:c.act, tgt:c.target, amt:c.amt, pnl:c.holdings.length?c.pnl:null, ret:c.ret, m1:c.m1, annual:c.annual, years:c.years });
+
+    const main = row({ t:'cls', n:c.name, s:c.note, cash:c.id==='cash', act:c.act, tgt:c.target, amt:c.amt, pnl:c.holdings.length?c.pnl:null, ret:c.ret, m1:c.m1, annual:c.annual, years:c.years });
+    if(!byFund) main.id='asset-'+c.id;
     if (byFund||!c.holdings.length) return;
     const button=el('button','holding-toggle',c.name);
     button.type='button';
     button.setAttribute('aria-expanded','false');
     main.querySelector('.c-name b').replaceWith(button);
     const children = c.holdings.map((h:any)=>{
-      const detail=h.source+(h.ratio<1?' · '+(h.ratio*100).toFixed(2)+'%':'');
-      const child=row({t:'sub',n:h.name,s:detail,amt:h.amount,pnl:h.pnl,ret:h.ret,m1:h.m1,annual:h.annual,years:h.years});
+      const detail=h.ratio<1?'基金内占比 '+(h.ratio*100).toFixed(2)+'%':'';
+      const child=row({t:'sub',n:holdingLabel(h),s:detail,amt:h.amount,pnl:h.pnl,ret:h.ret,m1:h.m1,annual:h.annual,years:h.years});
       child.hidden=true;
       return child;
     });
@@ -602,36 +611,18 @@ function renderAccount(data: any, C: any, byFund=false) {
       children.forEach((child:HTMLElement)=>child.hidden=!open);
     });
   });
-  row({ t: 'total', n: '合计', amt: a.total, pnl: a.pnl, ret:C.cumulative,annual:C.myX, years:Object.fromEntries(PERF.C.years.map((y:any)=>[y.y,y.me])) });
+
   const scroll=el('div','allocation-scroll'); scroll.append(gt);box.append(scroll);
   const info=el('details','basis');
   if(!byFund){
-    info.append(el('summary',null,'计算口径'),el('p',null,'组合累计收益按日剔除出入金后连乘，年化按同一曲线折算。沪深300以华泰柏瑞 ETF（510300）含分红再投资收益为基准。大类按已披露持仓估算，基金现金超过 5% 单列。'));
+    info.append(el('summary',null,'计算口径'),el('p',null,'组合累计收益按日剔除出入金后连乘，年化按同一曲线折算。沪深300以华泰柏瑞 ETF（510300）含分红再投资收益为基准。大类按已披露持仓估算，基金现金超过 5% 单列。兴全和中欧按 2026 年中报估算，美债只计底层明细可确认的美国国债，其余境外债券单列。境外债券收益按子基金人民币净值估算，缺失时以同类基金代替。中股承担剩余损益。'));
     box.append(info);
     return;
   }
   info.append(el('summary',null,'计算口径'),el('p',null,'近 1 月及各年按持有期间盈亏除以期初市值与期间买入额之和，计入卖出回款。满一年显示年化。比特币及 QQQon 按行情和汇率估值。'));
   box.append(info);
-  const closed=data.attribution?.closed||[];
-  if(closed.length) {
-    const section=el('section','closed-products'), wrap=el('div','dwrap');
-    section.append(el('h3',null,'已清仓'));
-    const cols=[...new Set<string>(closed.flatMap((x:any)=>Object.keys(x.years)))].sort().reverse();
-    const table=el('table','closed-table'),thead=el('thead'),hdr=el('tr'),tbody=el('tbody');
-    for(const label of ['产品','持有期','收益（元）','总收益率','年化',...cols]) hdr.append(el('th',null,label));
-    thead.append(hdr);
-    for(const x of closed) {
-      const tr=el('tr');
-      const product=el('th',null,x.name);
-      product.scope='row';product.title=x.source;
-      tr.append(product,el('td','period',x.from+' – '+x.to),el('td',dir(x.gain),signed(x.gain)));
-      for(const r of [x.ret,x.annual,...cols.map(y=>x.years[y])])
-        tr.append(el('td',r==null?'':dir(r),r==null?'—':signed(r,2,'%')));
-      tbody.append(tr);
-    }
-    table.append(thead,tbody);wrap.append(table);section.append(wrap);box.append(section);
-  }
-  if(data.attribution?.status!=='OK'||data.attribution?.date!==data.asOf||data.attribution?.schema!==4) box.append(el('p','note','部分数据尚未完成对账，请以账户明细为准。'));
+
+  if(data.attribution?.status!=='OK'||data.attribution?.date!==data.asOf||data.attribution?.schema!==5) box.append(el('p','note','部分数据尚未完成对账，请以账户明细为准。'));
   const trades=displayedTrades(a.trades);
   if(trades.length) {
     const det=el('details','more'), body=el('div','more-in dwrap');
@@ -644,12 +635,12 @@ function renderAccount(data: any, C: any, byFund=false) {
     const annual=el('div','funding-years');
     for(const y of years) annual.append(el('span',null,y+' 投入 ¥'+amountText(deposits[y]||0)));
     const table=el('table','trades'), hd=el('thead'), hr=el('tr'), tb=el('tbody');
-    ['日期','账户','标的','类型','金额（元）'].forEach(t=>hr.append(el('th',null,t)));
+    ['日期','标的','类型','金额（元）'].forEach(t=>hr.append(el('th',null,t)));
     hd.append(hr);
     for(const x of trades) {
       const tr=el('tr');
-      const name=String(x.name||'账户现金').replace(/\s*·.*$/,'').replace(/（(?:两笔|第.+单)）/,'').replace(/^黄金9999.*$/,'华夏黄金 ETF');
-      [x.date,x.source,name,x.side,Number.isFinite(amount(x.amount))?money(amount(x.amount)):x.amount].forEach(v=>tr.append(el('td',null,v)));
+      const name=String(holdingLabel(x)||'账户现金').replace(/\s*·.*$/,'').replace(/（(?:两笔|第.+单)）/,'').replace(/^黄金9999.*$/,'华夏黄金 ETF');
+      [x.date,name,x.side,Number.isFinite(amount(x.amount))?money(amount(x.amount)):x.amount].forEach(v=>tr.append(el('td',null,v)));
       tb.append(tr);
     }
     table.append(hd,tb); body.append(table); det.append(annual,summary,body); box.append(det);
@@ -682,7 +673,13 @@ function render(data: any, meta: any) {
   renderPerf(data);
   renderAccount(data, C);
   renderAccount(data,C,true);
-  renderWeekly(data.weeklyReview);
+  if(data.weeklyReview?.items) {
+    const classes=combine(data).classes;
+    renderWeekly({...data.weeklyReview,items:data.weeklyReview.items.map((item:any)=>{
+      const actual=classes.find((g:any)=>g.id===item.id)?.act??item.actual;
+      return {...item,actual,breach:item.target!=null&&(Math.abs(item.target-actual)>5||(item.id==='btc'&&actual>8))};
+    })});
+  } else renderWeekly(null);
   spotlight();
   // 页面数据会被粒子层读取位置，渲染完通知一次尺寸变化
   window.dispatchEvent(new Event('resize'));

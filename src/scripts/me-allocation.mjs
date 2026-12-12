@@ -1,3 +1,18 @@
+// 2026-06-30 FOF reports. Within offshore bond sleeves, separate only
+// identifiable US Treasuries in the disclosed top five (501300 and 019630).
+const treasuryShare={'501300':(8.63+8.51+8.18+4.38+3.81)/100,'019630':(4.45+2.51)/100};
+const offshore={
+  '017386':[['968124',1.48],['968117',1.09],['968114',.80],['968155',.42],
+    ['007360',1.31],['022374',.38],['501300',.25],['019630',.22],['002400',.01],['022512',.004]],
+  '017317':[['501300',3.5035],['022374',1.6748]]
+};
+export function offshoreSlices(code) {
+  const rows=offshore[code]||[];
+  return Object.fromEntries(['us-bond','intl-bond'].map(id=>[id,rows.map(([k,w])=>{
+    const share=treasuryShare[k]||0;
+    return [k,w*(id==='us-bond'?share:1-share)];
+  }).filter(([,w])=>w>0)]));
+}
 // 按基金净值估算的穿透权重。FOF 用可穿透全部持有基金的中报，其余用三季报。
 const fundAllocations = {
   '161119': { report: '2026-09-30', weights: {"bond":93.19,"cash":0.01} },
@@ -13,7 +28,7 @@ const fundAllocations = {
 };
 
 export const labels = {
-  'cn-stock':'中股', 'us-stock':'美股', 'cn-bond':'中债', 'us-bond':'美债',
+  'cn-stock':'中股', 'us-stock':'美股', 'cn-bond':'中债', 'us-bond':'美债', 'intl-bond':'其他境外债',
   gold:'黄金', btc:'比特币', cash:'现金'
 };
 export const strategyTargets = {'cn-stock':30,'cn-bond':30,'us-stock':20,gold:15,btc:5,'us-bond':0,cash:0};
@@ -31,6 +46,14 @@ export function weights(h) {
   const parts = {'cn-stock':(w.ah||0)+(w.hk||0), 'cn-bond':w.bond||0,
     'us-stock':w.us||0, gold:w.gold||0, cash:w.cash||0};
   parts['cn-stock']+=(w.reits||0)+(w['unclassified-stock']||0);
+  if(offshore[h.code]) {
+    // The four Hong Kong mutual recognition funds were previously unclassified.
+    parts['cn-bond']+=w.unknown||0;
+    for(const [id,rows] of Object.entries(offshoreSlices(h.code))) {
+      parts[id]=rows.reduce((sum,[,w])=>sum+w,0);
+      parts['cn-bond']-=parts[id];
+    }
+  }
   // 门槛按基金原始披露值判断，归一化前并回主仓，同时影响本金和收益归因。
   if (parts.cash > 0 && parts.cash <= 5) {
     const main = Object.keys(parts).filter(id=>id!=='cash').sort((a,b)=>parts[b]-parts[a])[0];
@@ -47,7 +70,7 @@ export function combine(data) {
   const groups = Object.fromEntries(Object.entries(labels).map(([id,name])=>
     [id,{id,name,target:strategyTargets[id],holdings:[],amt:0,pnl:0,pension:0}]));
   const trades=[], extra=[];
-  const audit=data.attribution?.date===data.asOf && data.attribution?.schema===4 ? data.attribution : null;
+  const audit=data.attribution?.date===data.asOf && data.attribution?.schema===5 ? data.attribution : null;
   let total=0, pnl=0;
   for (const key of ['invest','pension']) {
     const account=data.accounts[key];
