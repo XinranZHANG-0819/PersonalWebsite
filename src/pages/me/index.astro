@@ -17,7 +17,7 @@ const pub = {
     <div class="wrap wide">
       <div class="in">
         <div class="hero-top">
-          <span class="eb">Net worth · 我的资产</span>
+          <span class="eb">Net worth · 两账户总值</span>
           <span class="lock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>仅自己可见</span>
           <span class="mono" id="h-asof"></span>
         </div>
@@ -54,7 +54,7 @@ const pub = {
               <div class="ctl">
                 <div class="seg-ctl" role="group" aria-label="指标" id="mode">
                   <button type="button" data-mode="ret" aria-pressed="true">收益率</button>
-                  <button type="button" data-mode="val" aria-pressed="false">市值</button>
+                  <button type="button" data-mode="val" aria-pressed="false">总值</button>
                   <button type="button" data-mode="dd" aria-pressed="false">回撤</button>
                 </div>
                 <div class="seg-ctl" role="group" aria-label="时间范围" id="range">
@@ -78,7 +78,7 @@ const pub = {
           </div>
         </div>
         <details class="more"><summary>逐日持仓与收益明细</summary>
-          <div class="more-in dwrap"><table class="dtab" id="curve-table"><thead><tr><th>日期</th><th>持仓市值（元）</th><th>账户现金（元）</th><th>累计收益率</th><th>回撤</th><th>沪深300 累计</th></tr></thead><tbody></tbody></table></div>
+          <div class="more-in dwrap"><table class="dtab" id="curve-table"><thead><tr><th>日期</th><th>账户总值（元）</th><th>其中现金（元）</th><th>累计收益率</th><th>回撤</th><th>沪深300 累计</th></tr></thead><tbody></tbody></table></div>
         </details>
       </section>
 

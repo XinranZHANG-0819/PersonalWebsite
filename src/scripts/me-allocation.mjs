@@ -14,23 +14,23 @@ const fundAllocations = {
 
 export const labels = {
   'cn-stock':'AH股', 'cn-bond':'国内债', 'us-stock':'美股', gold:'黄金',
-  btc:'比特币', 'us-bond':'美债', cash:'现金与货基', other:'其他与待分类'
+  btc:'比特币', 'us-bond':'美债', cash:'现金'
 };
 export const strategyTargets = {'cn-stock':30,'cn-bond':30,'us-stock':20,gold:15,btc:5,'us-bond':0,cash:0};
 
-function weights(h) {
+export function weights(h) {
   const info = fundAllocations[h.code];
   if (!info) {
     const direct = {'518850':'gold','563020':'cn-stock','159263':'cn-stock','159781':'cn-stock','000198':'cash'};
     const id = direct[h.code] || (Object.hasOwn(labels,h.class) ? h.class :
-      /沪深|创业板|红利|A股|港股|科创/.test(h.name) ? 'cn-stock' : 'other');
+      /债券|中债|纯债/.test(h.name)?'cn-bond':/黄金/.test(h.name)?'gold':/纳指|QQQ/i.test(h.name)?'us-stock':/货币|存款/.test(h.name)?'cash':'cn-stock');
     return [[id,1]];
   }
   const w = info.weights;
   // 按披露资产相对权重分配净值，避免杠杆债基产生负股票仓位。
   const parts = {'cn-stock':(w.ah||0)+(w.hk||0), 'cn-bond':w.bond||0,
-    'us-stock':w.us||0, gold:w.gold||0, cash:w.cash||0,
-    other:(w.unknown||0)+(w.reits||0)+(w['unclassified-stock']||0)};
+    'us-stock':w.us||0, gold:w.gold||0, cash:w.cash||0};
+  parts['cn-stock']+=(w.reits||0)+(w['unclassified-stock']||0);
   const sum = Object.values(parts).reduce((a,b)=>a+b,0);
   return Object.entries(parts).filter(([,v])=>v>0).map(([k,v])=>[k,v/sum]);
 }
@@ -39,6 +39,7 @@ export function combine(data) {
   const groups = Object.fromEntries(Object.entries(labels).map(([id,name])=>
     [id,{id,name,target:strategyTargets[id],holdings:[],amt:0,pnl:0,pension:0}]));
   const trades=[], extra=[];
+  const audit=data.attribution?.date===data.asOf ? data.attribution : null;
   let total=0, pnl=0;
   for (const key of ['invest','pension']) {
     const account=data.accounts[key];
@@ -49,30 +50,52 @@ export function combine(data) {
     for (const h of positions) {
       total+=h.amount;
       pnl+=h.pnl||0;
-      for (const [id,ratio] of weights(h)) {
-        const g=groups[id], amount=h.amount*ratio, gain=(h.pnl||0)*ratio;
+      const slices=weights(h);
+      let left=Math.round(h.amount*100);
+      const product=keyFor({...h,account:key});
+      for (const [index,[id,ratio]] of slices.entries()) {
+        const g=groups[id], cents=index===slices.length-1?left:Math.round(h.amount*ratio*100);
+        left-=cents;
+        const amount=cents/100;
+        const stats=audit?.products?.[product]?.[id];
+        const direct=slices.length===1;
+        const gain=h.liquid?0:direct?h.pnl:stats?.gain;
         g.amt+=amount;
-        g.pnl+=gain;
+        if (gain==null) g.incomplete=true;
+        else g.pnl+=gain;
         if (key==='pension') g.pension+=amount;
-        g.holdings.push({...h,amount,pnl:h.liquid?null:gain,source,ratio,
-          ret:h.liquid?null:h.ret??(amount>gain?100*gain/(amount-gain):null)});
+        g.holdings.push({...h,amount,pnl:gain,source,ratio,
+          ret:h.liquid?0:direct?h.ret:stats?.ret,
+          m1:stats?.m1??(direct&&!h.liquid?h.m1:null),years:stats?.years});
       }
     }
     for (const x of account.extra||[]) {
       extra.push({...x,name:source+' · '+x.name});
       pnl+=x.pnl||0;
     }
-    for (const x of account.trades||[]) trades.push({...x,note:[source,x.note].filter(Boolean).join(' · ')});
+    for (const x of account.trades||[]) {
+      if (x.muted || x.cancelled || /撤单|撤销|已撤|作废|取消|未成交|失败|cancel|reject/i.test([x.side,x.note,x.status,x.name].join(' '))) continue;
+      const side=({申购:'买入',认购:'买入',定投:'买入',赎回:'卖出',清仓:'卖出',存入:'入金',转入资金:'入金',转出资金:'出金'})[x.side]||x.side;
+      if (!side||/^[-—]+$/.test(side)) continue;
+      trades.push({...x,source,side});
+    }
   }
   trades.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
   const classes=Object.values(groups).filter(g=>g.holdings.length||g.target);
   for (const g of classes) {
     g.act=total?100*g.amt/total:0;
-    g.ret=g.amt>g.pnl && g.holdings.some(h=>!h.liquid)?100*g.pnl/(g.amt-g.pnl):null;
-    g.m1=g.amt && g.holdings.every(h=>h.liquid||Number.isFinite(h.m1))?
-      g.holdings.reduce((s,h)=>s+h.amount*(h.m1||0),0)/g.amt:null;
+    const stats=audit?.groups?.[g.id];
+    if (g.incomplete) g.pnl=null;
+    const basis=g.holdings.reduce((s,h)=>s+(h.liquid?h.amount:(h.cost??(h.amount-h.pnl)/h.ratio)*h.ratio),0);
+    g.ret=g.pnl!=null&&basis>0?100*g.pnl/basis:null;
+    g.years=stats?.years;
+    g.m1=stats?.m1;
     g.holdings.sort((a,b)=>b.amount-a.amount);
   }
   if (Math.abs(classes.reduce((s,g)=>s+g.amt,0)-total)>0.005) throw Error('持仓拆分未对平');
-  return {name:'合并持仓',total,pnl,classes,trades,extra,yearly:data.accounts.pension?.yearly};
+  return {name:'合并持仓',total,pnl,classes,trades:audit?.trades?.length?audit.trades:trades,extra};
+}
+
+export function keyFor(h) {
+  return h.account+'|'+(h.liquid?'cash':h.class==='btc'?'btc×usdcny':h.proxy?.type||h.code);
 }

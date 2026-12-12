@@ -656,7 +656,7 @@ def unit_price(key, date, markets):
     raise HistoryIssue('price')
 
 
-def replay_book(snap, key, catalogue, markets, start=None, prior=None):
+def replay_book(snap, key, catalogue, markets, start=None, prior=None, audit=None):
     """Replay a statement interval. Transactions and cash movements are distinct.
     Reconcile the closing securities/units and cash before using the interval."""
     account = snap['accounts'][key]
@@ -669,7 +669,7 @@ def replay_book(snap, key, catalogue, markets, start=None, prior=None):
     unresolved = []
     sources = []
     for row in reversed(account.get('trades', [])):
-        if row.get('muted') or str(row.get('side') or '').strip() in CASH_FLOW_SIDES:
+        if invalid_order(row) or str(row.get('side') or '').strip() in CASH_FLOW_SIDES:
             continue
         try:
             sources.extend(expand_display_trade(row, catalogue, account_flows, (inception, end), start))
@@ -829,6 +829,7 @@ def replay_book(snap, key, catalogue, markets, start=None, prior=None):
                 by_flow[submitted] += difference
                 adjustment = r2(adjustment - difference)
     rows = {}
+    details = {}
     for ordinal in range(dt.date.fromisoformat(first).toordinal(), dt.date.fromisoformat(end).toordinal() + 1):
         date = dt.date.fromordinal(ordinal).isoformat()
         cash += by_flow.get(date, 0)
@@ -860,6 +861,11 @@ def replay_book(snap, key, catalogue, markets, start=None, prior=None):
             raise (unresolved[0] if unresolved else HistoryIssue('cash-movement'))
         value = sum(r2(max(0, u) * unit_price(k, date, markets)) for k, u in units.items() if u > 1e-8)
         rows[date] = [date, r2(value), r2(max(0, cash))]
+        if audit is not None:
+            details[date] = {k: [r2(u * unit_price(k, date, markets)), 0] for k,u in units.items() if u>1e-8}
+            for o in by_day.get(date, []):
+                if 'key' in o and o['kind'] != 'reinvest':
+                    details[date].setdefault(o['key'], [0, 0])[1] += o['amount'] * (-1 if o['kind']=='sell' else 1)
     for k in set(units) | set(expected):
         # Allow at most a few cents of rounding per reconstructed order.
         delta = abs(units.get(k, 0) - expected.get(k, 0))
@@ -871,6 +877,14 @@ def replay_book(snap, key, catalogue, markets, start=None, prior=None):
     # from source data before using the rows, even if closing totals match.
     if unresolved:
         raise unresolved[0]
+    if audit is not None:
+        audit['days'][key] = details
+        for o in orders:
+            h = o.get('h') or {}
+            audit['trades'].append(dict(date=o['date'], source='理财' if key=='invest' else '养老金',
+                name=h.get('name') or o.get('key') or ('利息' if o['kind']=='cash' else '手续费'),
+                side={'buy':'买入','sell':'卖出','reinvest':'红利再投','fee':'手续费','cash':'分红/利息'}[o['kind']],
+                amount=o['amount']))
     return rows
 
 def apply_backfilled_deposits(snapshot, entries):
@@ -913,7 +927,13 @@ def apply_backfilled_btc_purchases(snapshot, entries, markets):
     holding.setdefault('buys', []).extend([trade['date'], trade['cost'], trade['units']] for trade in added)
 
 
-def rebuild_history(data, archive, markets):
+def invalid_order(row):
+    return row.get('muted') or row.get('cancelled') or re.search(
+        '撤单|撤销|已撤|作废|取消|未成交|失败|cancel|reject',
+        ' '.join(str(row.get(k,'')) for k in ('side','status','note','name')), re.I)
+
+
+def rebuild_history(data, archive, markets, audit):
     entries = [f for f in data['flows'] if f.get('backfilled') and f.get('entryId')]
     btc_entries = [t for t in data['accounts'].get('invest', {}).get('trades', []) if t.get('backfilledBtc')]
     for snapshot in archive:
@@ -938,7 +958,7 @@ def rebuild_history(data, archive, markets):
         rows = {row[0]: row for row in history.get(key, [])}
         if key in data['accounts']:
             try:
-                rows.update(replay_book(data, key, catalogue, markets))
+                rows.update(replay_book(data, key, catalogue, markets, audit=audit))
             except HistoryIssue as issue:
                 remember(key, issue)
         last = None
@@ -950,7 +970,7 @@ def rebuild_history(data, archive, markets):
             cash = account.get('cash', 0)
             holdings = [h for h in snap['holdings'] if h['account'] == key]
             flows = [f for f in snap['flows'] if f.get('account') == key]
-            trades = account.get('trades', [])
+            trades = [t for t in account.get('trades', []) if not invalid_order(t)]
             if last:
                 start, prev, opening_cash = last
                 changes = [t['date'] for t in trades if start < t.get('date', '') <= date]
@@ -1052,7 +1072,7 @@ def review():
     now = dt.datetime.now(dt.timezone.utc)
     issue = (now.date() - dt.timedelta(days=(now.weekday() - 5) % 7)).isoformat()
     previous = data.get('weeklyReview') or {}
-    if previous.get('issue') == issue and all(item.get('target') is not None for item in previous.get('items', [])):
+    if previous.get('schema') == 2 and previous.get('issue') == issue and all(item.get('target') is not None for item in previous.get('items', [])):
         print('本周建议已生成。')
         return
     payload = {key: data[key] for key in ('asOf', 'accounts', 'holdings')}
@@ -1061,7 +1081,7 @@ def review():
     report = json.loads(result.stdout)
     if report['issue'] != issue or len(report['items']) != 7:
         raise RuntimeError('周报日期或类别异常')
-    if previous.get('issue') == issue and previous.get('items') == report['items']:
+    if previous.get('schema') == 2 and previous.get('issue') == issue and previous.get('items') == report['items']:
         print('本周行情暂无补充。')
         return
     data['weeklyReview'] = report
@@ -1118,7 +1138,10 @@ def update(a):
         markets = json.load(f)
     archive.append(deepcopy(data))
     totals, total, notes = revalue(data, markets)
-    problems = rebuild_history(data, archive, markets)
+    audit = {'days': {}, 'trades': []}
+    problems = rebuild_history(data, archive, markets, audit)
+    from attribution import attribute
+    data['attribution'] = attribute(data, audit)
     for k in totals:
         rows = data['accountDaily'][k]
         if not rows or rows[-1][0] != data['asOf'] or r2(sum(rows[-1][1:])) != totals[k]:
@@ -1136,7 +1159,7 @@ def update(a):
     for key in totals:
         dates = {r[0] for r in data['accountDaily'][key]}
         starts = [f['date'] for f in data['flows'] if f.get('account') == key]
-        starts.extend(trading_date(t['date']) for t in data['accounts'][key].get('trades', []) if re.fullmatch(r'\d{4}-\d{2}-\d{2}', t.get('date', '')))
+        starts.extend(trading_date(t['date']) for t in data['accounts'][key].get('trades', []) if not invalid_order(t) and re.fullmatch(r'\d{4}-\d{2}-\d{2}', t.get('date', '')))
         starts.extend(l[0] for h in data['holdings'] if h['account'] == key for l in h.get('buys', []))
         start = min(starts, default=data['asOf'])
         days = (dt.date.fromisoformat(data['asOf']) - dt.date.fromisoformat(start)).days + 1
@@ -1165,7 +1188,7 @@ def update(a):
     observed = json.loads(raw)
     if observed.get('id') == uploaded.get('id'):
         live = observed['data']
-        if live['asOf'] != data['asOf'] or live['holdings'] != data['holdings'] or live['accounts'] != data['accounts'] or live.get('accountDaily') != data['accountDaily']:
+        if live.get('attribution') != data.get('attribution') or live['asOf'] != data['asOf'] or live['holdings'] != data['holdings'] or live['accounts'] != data['accounts'] or live.get('accountDaily') != data['accountDaily']:
             raise RuntimeError('线上快照读回不一致')
     elif not (observed.get('id') and observed['id'] > uploaded['id']):
         raise RuntimeError('线上快照未读回')
