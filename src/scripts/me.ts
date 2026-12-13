@@ -489,8 +489,17 @@ function renderWeekly(report: any) {
   const expired=Date.now()>=Date.parse(report.issue)+7*864e5;
   const grid=el('table','week-list'),thead=el('thead'),tbody=el('tbody'),header=el('tr');
   grid.setAttribute('aria-label','本周投资建议');
-  for (const label of ['类别','买入策略','卖出策略','跟踪指标','交易建议','持仓 / 策略目标']) header.append(el('th',null,label));
+  for (const label of ['类别','投资标的','买入策略','卖出策略','跟踪指标','交易建议','持仓 / 策略目标']) header.append(el('th',null,label));
   thead.append(header); grid.append(thead,tbody);
+  const instruments: Record<string,string[]> = {
+    'cn-stock':['红利低波 ETF 563020','国证价值100 ETF 159263','双创50 ETF 159781','财通成长优选 A 001480','养老金双创50联接 Y 022910'],
+    'us-stock':['纳指100 QQQon'],
+    'cn-bond':['易方达中债新综合指数（LOF）A 161119'],
+    'us-bond':['7–10 年期美国国债 ETF IEF'],
+    gold:['华夏黄金 ETF 518850'],
+    btc:['比特币 BTC'],
+    cash:['账户现金','天弘余额宝 000198']
+  };
   const fmtShare=(v:number|null)=>v==null?'—':Number(v.toFixed(1))+'%';
   for(const id of Object.keys(labels)) {
     const i=report.items.find((r:any)=>r.id===id);
@@ -499,7 +508,7 @@ function renderWeekly(report: any) {
     const [buy,sell,signal]=({
       'cn-stock':['5 年 PB 分位 ≤30% 建 15%，<20% 加至 30%，≤10% 加至 45%','45% 仓位遇分位 ≥35% 降至 30%，>70% 清仓',live[id]??i.signal],
       'us-stock':['月末 ECY 在 0% 至 3.5% 之间且站上 10 月线，或 ≥3.5% 且排除恶性滞胀','ECY <0%，或 0% 至不足 3.5% 且跌破 10 月线时清仓',live[id]??i.signal],
-      'cn-bond':['中短债或政金债配 30%，中股归还资金后补回','中股升至 45% 时借出 15 个百分点',live[id]??i.signal],
+      'cn-bond':['配置 30%，中股归还资金后补回','中股升至 45% 时借出 15 个百分点',live[id]??i.signal],
       'us-bond':['暂无，等待美联储降息且美元进入升值周期','暂无',live[id]??i.signal],
       gold:['分 4 季买入，每季按总资产的 3.75% 预算整手买入，合计 15%','长期持有，超配逾 5 个百分点时再平衡','黄金占比 '+fmtShare(i.actual)],
       btc:['减半前 12 个月进入窗口，配置 5%','减半后 18 个月退出',i.target==null?i.signal:(i.target?'窗口内，':'窗口外，')+i.signal.replace(/^(窗口期 |窗口外 · |减半窗口内 · )/,'')],
@@ -514,7 +523,11 @@ function renderWeekly(report: any) {
       actionCell.append(el('small',null,'本周 '+yuan(action==='买入'?i.amount:0,2)));
     }
     const weight=el('td','week-weight',fmtShare(i.actual)+' / '+fmtShare(i.target));
-    line.append(asset,el('td','week-buy',buy),el('td','week-sell',sell),el('td','week-info',signal),actionCell,
+    const instrument=el('td','week-instrument');
+    const products=el('div');
+    for(const name of instruments[id]||['—']) products.append(el('div',null,name));
+    instrument.append(products);
+    line.append(asset,instrument,el('td','week-buy',buy),el('td','week-sell',sell),el('td','week-info',signal),actionCell,
       weight);
     tbody.append(line);
   }

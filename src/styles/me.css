@@ -323,10 +323,11 @@ details.more summary:hover { color: var(--ink); }
 .week-list tr > :last-child { padding-right:0; text-align:right; }
 .week-weight { text-align:right; font:13px var(--mono); font-variant-numeric:tabular-nums; }
 .week-list { table-layout:fixed; }
-.week-list thead th:first-child {width:8%}
-.week-list thead th:nth-child(2) {width:24%}
-.week-list thead th:nth-child(3) {width:21%}
-.week-list thead th:nth-child(5) {width:10%}
+.week-list thead th:first-child {width:7%}
+.week-list thead th:nth-child(2) {width:19%}
+.week-list thead th:nth-child(3) {width:18%}
+.week-list thead th:nth-child(4) {width:17%}
+.week-list thead th:nth-child(6) {width:10%}
 .week-list thead th:last-child {width:142px}
 .week-list td {font-size:13px;overflow-wrap:anywhere}
 .week-info,.week-buy,.week-sell {color:var(--ink-2)}
@@ -341,7 +342,8 @@ details.more summary:hover { color: var(--ink); }
   .week-list tbody th {grid-area:1/1}
   .week-action {grid-area:1/2}
   .week-weight {grid-area:1/3}
-  .week-buy,.week-sell,.week-info {grid-column:1/-1;display:grid;grid-template-columns:5em 1fr}
+  .week-instrument,.week-buy,.week-sell,.week-info {grid-column:1/-1;display:grid;grid-template-columns:5em 1fr}
+  .week-instrument::before {content:"投资标的";color:var(--ink-2)}
   .week-buy::before {content:"买入策略"}
   .week-sell::before {content:"卖出策略"}
   .week-info::before {content:"跟踪指标"}

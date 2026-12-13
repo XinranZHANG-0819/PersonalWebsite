@@ -121,7 +121,7 @@ export function marketPlan(markets, indicators, portfolio, now) {
   const live=tracking(markets,indicators);
   const rows=[
     ['cn-stock',cn,live["cn-stock"],cnNote],
-    ['cn-bond',bond,live["cn-bond"],'中短债或政金债 · 仅在中股超配时借出 15 个百分点'],
+    ['cn-bond',bond,live["cn-bond"],'易方达中债新综合指数（LOF）A 161119 · 仅在中股超配时借出 15 个百分点'],
     ['us-stock',us,live["us-stock"],!ok?'暂缓判断':us===null?'先确认是否恶性滞胀':us?'按月末信号建仓':'空仓资金转货基'],
     ['gold',15,'长期配置 · 不择时','分四季建仓，每季投入总资产的 3.75%'],
     ['btc',btc,window?'窗口期 '+window[0]+' 至 '+move(window[1],-1):'减半日期待核对',btc===null?'暂缓判断':btc?'复核空仓期涨幅':'空仓资金转现金或货基'],
