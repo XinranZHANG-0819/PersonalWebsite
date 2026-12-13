@@ -113,20 +113,6 @@ def pb300(trading_days):
     return {**result, "source": PB_DAILY_SOURCE, "cached": False, "fetchedAt": snapshot["fetched_at"]}
 
 
-def _ma20(closes, now):
-    """Take the latest confirmed close and include that close in its 20-session average."""
-    cutoff = now.date() if now.hour >= 15 else now.date() - timedelta(days=1)
-    closes = closes[closes.index <= pd.Timestamp(cutoff)].tail(30)
-    if len(closes) < 20:
-        raise ValueError(f"only {len(closes)} confirmed closes")
-    day, close = closes.index[-1], float(closes.iloc[-1])
-    average = float(closes.tail(20).mean())
-    deviation = (close / average - 1) * 100
-    return {"date": day.date().isoformat(), "close": close, "ma20": round(average, 5),
-            "deviationPct": round(deviation, 6),
-            "position": "above" if close > average else "below" if close < average else "at"}
-
-
 def cn10y():
     """中国国债 10 年期收益率。AkShare 1.20.41+ 把 bond_zh_us_rate 改名为
     bond_zh_us_yield_em，旧接口已失效（2026-11-12 起停更就是这个原因）。"""
@@ -238,8 +224,7 @@ def patch_markets():
     mpath = root / "src/data/markets.json"
     m = json.loads(mpath.read_text(encoding="utf-8"))
     changed = 0
-    now = datetime.now(BEIJING)
-    statuses = store.setdefault("cnStockMa20", {})
+    store.pop("cnStockMa20", None)
     trading_days = None
     for sid, sym in (("sh000300", "sh000300"), ("sz399006", "sz399006"), ("sh000001", "sh000001")):
         try:
@@ -261,11 +246,6 @@ def patch_markets():
             m["series"][sid] = {"points": pts}
             changed += 1
             print(f"ok   {sid} via sina ({len(pts)} points, last {pts[-1]})")
-            if sid in ("sh000300", "sz399006"):
-                status = _ma20(ser, now)
-                if status["date"] >= statuses.get(sid, {}).get("date", ""):
-                    statuses[sid] = status
-                print(f"ok   MA20 {sid} {statuses[sid]}")
         except Exception as e:
             print(f"FAIL {sid} via sina: {e}", file=sys.stderr)
     if changed:

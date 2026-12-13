@@ -55,6 +55,24 @@ export function exposure(group,total,asOf) {
   return {restricted:total?100*restricted/total:0,direct:total?100*direct/total:0};
 }
 
+// One quarterly budget for direct 518850 purchases. FOF gold counts only
+// toward total exposure. Use a round lot and the latest portfolio valuation.
+export function goldPlan(data,trades,total,group,issue) {
+  const quarter=d=>d.slice(0,4)+'Q'+Math.ceil(Number(d.slice(5,7))/3);
+  const fund=data.holdings.find(h=>h.account==='invest'&&(String(h.code)==='518850'||/518850/.test(h.name)));
+  const lots=(fund?.buys||[]).filter(([d])=>d<=data.asOf&&quarter(d)===quarter(issue));
+  const filled=trades.filter(t=>t.side==='买入'&&t.date<=data.asOf&&quarter(t.date)===quarter(issue)&&
+    (String(t.code)==='518850'||/518850|黄金9999|华夏黄金/.test(t.name)));
+  const paid=Math.max(lots.reduce((s,l)=>s+Number(l[1]),0),
+    filled.reduce((s,t)=>s+Number(String(t.amount).replace(/[,，¥￥元\s]/g,'')),0));
+  const remaining=Math.min(total*.0375-paid,total*.15-(group?.amt||0),data.accounts.invest?.cash||0);
+  if(remaining<=0) return {amount:0};
+  const units=fund?.units??Number(fund?.name?.match(/([\d,]+)\s*股/)?.[1].replaceAll(',',''));
+  const lotPrice=100*fund?.amount/units;
+  if(!(lotPrice>0&&Number.isFinite(lotPrice)&&Number.isFinite(remaining))) return {amount:null};
+  return {amount:Math.round(Math.floor(remaining/lotPrice)*lotPrice*100)/100};
+}
+
 export function decision(item) {
   const {id,target,actual,changed}=item;
   if(target==null||actual==null) return '待核对';
@@ -64,7 +82,7 @@ export function decision(item) {
   if(id==='cn-stock'&&!changed&&target===0) return '不操作';
   if(id==='us-bond') return '不操作';
   if(gap<0&&item.direct!=null&&item.direct<actual-0.001) return item.direct>0?'仅减可售部分':'不操作';
-  if(id==='gold'&&gap>0) return '按季买入';
+  if(id==='gold'&&gap>0) return item.amount==null?'待核价':item.amount>0?'买入':'不操作';
   if(id==='us-stock'&&gap>0) return '买入';
   if(target===0) return '清仓';
   return gap>0?'补仓':'减仓';
@@ -116,6 +134,7 @@ export function weekly(data, markets, indicators, portfolio, now) {
     const gap=actual==null||target==null?null:target-actual;
     const breach=gap!=null&&(Math.abs(gap)>5);
     const item={...exposure(g,a.total,data.asOf),id,name:labels[id],target,signal,note,actual,changed:id==='cn-stock'&&cn!==previous,breach,pension:!!g?.pension};
+    if(id==='gold') Object.assign(item,goldPlan(data,a.trades,a.total,g,issue));
     return {...item,action:decision(item)};
   });
   return {schema:5,issue,friday,generated:now,asOf:data.asOf,annual,items};

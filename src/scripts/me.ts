@@ -1,4 +1,4 @@
-import {decision,exposure} from './me-weekly.mjs';
+import {decision,exposure,goldPlan} from './me-weekly.mjs';
 import { combine, keyFor, labels, annualBudget, annualDeposits, displayedTrades } from './me-allocation.mjs';
 
 // 私人资产页：登录、导入数据、计算收益、绘图。
@@ -501,22 +501,24 @@ function renderWeekly(report: any) {
       'us-stock':['月末 ECY 在 0% 至 3.5% 之间且站上 10 月线，或 ≥3.5% 且排除恶性滞胀','ECY <0%，或 0% 至不足 3.5% 且跌破 10 月线时清仓',live[id]??i.signal],
       'cn-bond':['中短债或政金债配 30%，中股归还资金后补回','中股升至 45% 时借出 15 个百分点',live[id]??i.signal],
       'us-bond':['暂无，等待美联储降息且美元进入升值周期','暂无',live[id]??i.signal],
-      gold:['分 4 季买入，每季投入总资产的 3.75%，合计 15%','长期持有，超配逾 5 个百分点时再平衡','黄金占比 '+fmtShare(i.actual)+' · 目标 15%'],
-      btc:['减半前 12 个月进入窗口，配置 5%','减半后 18 个月退出',i.signal.replace(/^(窗口外|减半窗口内) · /,'窗口期 ')],
-      cash:['清仓及未建仓资金留现金或货基','无','无']
+      gold:['分 4 季买入，每季按总资产的 3.75% 预算整手买入，合计 15%','长期持有，超配逾 5 个百分点时再平衡','黄金占比 '+fmtShare(i.actual)],
+      btc:['减半前 12 个月进入窗口，配置 5%','减半后 18 个月退出',i.target==null?i.signal:(i.target?'窗口内，':'窗口外，')+i.signal.replace(/^(窗口期 |窗口外 · |减半窗口内 · )/,'')],
+      cash:['无','无','无']
     } as Record<string,string[]>)[id];
     const line=el('tr');
     const asset=el('th',null,(labels as Record<string,string>)[id]);
     asset.scope='row';
     const actionCell=el('td','week-action');
-    actionCell.append(el('span',!expired&&['补仓','减仓','清仓','按季买入','买入','仅减可售部分'].includes(action)?'review':'',action));
+    actionCell.append(el('span',!expired&&/^(补仓|减仓|清仓|买入|仅减可售部分)/.test(action)?'review':'',action));
+    if(id==='gold'&&!expired&&i.amount!=null&&i.target>i.actual) {
+      actionCell.append(el('small',null,'本周 '+yuan(action==='买入'?i.amount:0,2)));
+    }
     const weight=el('td','week-weight',fmtShare(i.actual)+' / '+fmtShare(i.target));
-    if(i.restricted>0) weight.append(el('small',null,'其中受限约 '+fmtShare(i.restricted)));
     line.append(asset,el('td','week-buy',buy),el('td','week-sell',sell),el('td','week-info',signal),actionCell,
       weight);
     tbody.append(line);
   }
-  box.append(grid,el('p','week-caption','指标随大盘每日更新。中股周五判断、T+2 执行，美股月末判断。每年 12 月复核，各类偏差不超过 5 个百分点均不提示调整。养老金按每笔 3 年或 5 年持有期估算受限比例，明细不足时按整笔受限处理。策略目标仅供对照，赎回以平台可售份额为准。'));
+  box.append(grid,el('p','week-caption','指标随大盘每日更新。中股周五判断、T+2 执行，美股月末判断。每年 12 月复核，各类偏差不超过 5 个百分点均不提示调整。策略目标仅供对照，赎回以平台可售份额为准。'));
 }
 
 const holdingLabel=(h:any)=>h.class==='btc'||/比特币|\bBTC\b/i.test(h.name)?'比特币':h.liquid?'可用现金':
@@ -683,10 +685,11 @@ function render(data: any, meta: any) {
   renderAccount(data, C);
   renderAccount(data,C,true);
   if(data.weeklyReview?.items) {
-    const {classes,total}=combine(data);
+    const {classes,total,trades}=combine(data);
     renderWeekly({...data.weeklyReview,items:data.weeklyReview.items.map((item:any)=>{
       const g=classes.find((c:any)=>c.id===item.id);
-      return {...item,actual:g?.act??item.actual,...exposure(g,total,data.asOf)};
+      return {...item,actual:g?.act??item.actual,...exposure(g,total,data.asOf),
+        ...(item.id==='gold'?goldPlan(data,trades,total,g,data.weeklyReview.issue):{})};
     })});
   } else renderWeekly(null);
   spotlight();
