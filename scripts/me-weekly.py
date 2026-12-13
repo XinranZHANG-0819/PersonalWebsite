@@ -1122,16 +1122,13 @@ def review():
     now = dt.datetime.now(dt.timezone.utc)
     issue = (now.date() - dt.timedelta(days=(now.weekday() - 5) % 7)).isoformat()
     previous = data.get('weeklyReview') or {}
-    if previous.get('schema') == 4 and previous.get('issue') == issue and all(item.get('target') is not None for item in previous.get('items', [])):
-        print('本周建议已生成。')
-        return
     payload = {key: data[key] for key in ('asOf', 'accounts', 'holdings')}
     result = subprocess.run(['node', 'scripts/weekly-review.mjs'], cwd=ROOT, check=True,
                             input=json.dumps(payload).encode(), capture_output=True, timeout=30)
     report = json.loads(result.stdout)
     if report['issue'] != issue or len(report['items']) != 7:
         raise RuntimeError('周报日期或类别异常')
-    if previous.get('schema') == 4 and previous.get('issue') == issue and previous.get('items') == report['items']:
+    if previous.get('schema') == 5 and previous.get('issue') == issue and previous.get('items') == report['items']:
         print('本周行情暂无补充。')
         return
     data['weeklyReview'] = report

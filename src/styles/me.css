@@ -381,3 +381,5 @@ details.more summary:hover { color: var(--ink); }
   .leg3 a { gap:5px; flex-wrap:wrap; }
   .leg3 b { order:3; width:100%; padding-left:13px; }
 }
+
+.week-weight small {display:block;font:12px var(--sans);color:var(--ink-2);margin-top:4px}

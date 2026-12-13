@@ -1,4 +1,4 @@
-import {decision} from './me-weekly.mjs';
+import {decision,exposure} from './me-weekly.mjs';
 import { combine, keyFor, labels, annualBudget, annualDeposits, displayedTrades } from './me-allocation.mjs';
 
 // 私人资产页：登录、导入数据、计算收益、绘图。
@@ -484,11 +484,12 @@ function renderWeekly(report: any) {
   const head=el('div','head');
   head.append(el('h2',null,'本周投资建议'),el('time','week-date',report?.issue||''));
   box.append(head);
-  if (report?.schema!==4||!report.items?.length) {box.append(el('p','note','等待本周数据'));return;}
+  if (![4,5].includes(report?.schema)||!report.items?.length) {box.append(el('p','note','等待本周数据'));return;}
+  const live=JSON.parse(box.dataset.signals||'{}');
   const expired=Date.now()>=Date.parse(report.issue)+7*864e5;
   const grid=el('table','week-list'),thead=el('thead'),tbody=el('tbody'),header=el('tr');
   grid.setAttribute('aria-label','本周投资建议');
-  for (const label of ['类别','买入策略','卖出策略','跟踪指标','交易建议','持仓 → 策略目标']) header.append(el('th',null,label));
+  for (const label of ['类别','买入策略','卖出策略','跟踪指标','交易建议','持仓 / 策略目标']) header.append(el('th',null,label));
   thead.append(header); grid.append(thead,tbody);
   const fmtShare=(v:number|null)=>v==null?'—':Number(v.toFixed(1))+'%';
   for(const id of Object.keys(labels)) {
@@ -496,24 +497,26 @@ function renderWeekly(report: any) {
     if(!i) continue;
     const action=expired?'已过期':decision(i);
     const [buy,sell,signal]=({
-      'cn-stock':['5 年 PB 分位 ≤30% 建 15%，<20% 加至 30%，≤10% 加至 45%','45% 仓位遇分位 ≥35% 降至 30%，>70% 清仓',i.signal.replace('周五 ','沪深300 · ')+(i.target===0&&!i.changed?' · 等待建仓':'')],
-      'us-stock':['月末 ECY 在 0% 至 3.5% 之间且站上 10 月线，或 ≥3.5% 且排除恶性滞胀。QQQon 偏离 ≤1%','ECY <0%，或 0% 至不足 3.5% 且跌破 10 月线时清仓',i.signal],
-      'cn-bond':['中短债或政金债配 30%，中股归还资金后补回','中股升至 45% 时借出 15 个百分点',i.signal+' · 底仓 '+fmtShare(i.target)],
-      'us-bond':['暂缓。美债 10 年期收益率达 5.15% 或美联储暂停加息时复评','暂无主动卖出规则','美国国债 '+i.signal+' · '+i.note.split(' · ')[0]],
+      'cn-stock':['5 年 PB 分位 ≤30% 建 15%，<20% 加至 30%，≤10% 加至 45%','45% 仓位遇分位 ≥35% 降至 30%，>70% 清仓',live[id]??i.signal],
+      'us-stock':['月末 ECY 在 0% 至 3.5% 之间且站上 10 月线，或 ≥3.5% 且排除恶性滞胀','ECY <0%，或 0% 至不足 3.5% 且跌破 10 月线时清仓',live[id]??i.signal],
+      'cn-bond':['中短债或政金债配 30%，中股归还资金后补回','中股升至 45% 时借出 15 个百分点',live[id]??i.signal],
+      'us-bond':['暂无，等待美联储降息且美元进入升值周期','暂无',live[id]??i.signal],
       gold:['分 4 季买入，每季投入总资产的 3.75%，合计 15%','长期持有，超配逾 5 个百分点时再平衡','黄金占比 '+fmtShare(i.actual)+' · 目标 15%'],
-      btc:['减半前 12 个月进入窗口，配置 5%','减半后 18 个月退出，持仓超过 8% 时再平衡',i.signal],
-      cash:['清仓及未建仓资金留现金或货基','出现买入信号时动用','含基金内部现金 · 账户现金 '+fmtShare(report.available)]
+      btc:['减半前 12 个月进入窗口，配置 5%','减半后 18 个月退出',i.signal.replace(/^(窗口外|减半窗口内) · /,'窗口期 ')],
+      cash:['清仓及未建仓资金留现金或货基','无','无']
     } as Record<string,string[]>)[id];
     const line=el('tr');
     const asset=el('th',null,(labels as Record<string,string>)[id]);
     asset.scope='row';
     const actionCell=el('td','week-action');
-    actionCell.append(el('span',!expired&&['补仓','减仓','清仓','按季买入','核价后买入'].includes(action)?'review':'',action));
+    actionCell.append(el('span',!expired&&['补仓','减仓','清仓','按季买入','买入','仅减可售部分'].includes(action)?'review':'',action));
+    const weight=el('td','week-weight',fmtShare(i.actual)+' / '+fmtShare(i.target));
+    if(i.restricted>0) weight.append(el('small',null,'其中受限约 '+fmtShare(i.restricted)));
     line.append(asset,el('td','week-buy',buy),el('td','week-sell',sell),el('td','week-info',signal),actionCell,
-      el('td','week-weight',fmtShare(i.actual)+' → '+fmtShare(i.target)));
+      weight);
     tbody.append(line);
   }
-  box.append(grid,el('p','week-caption','U5 v2.2 · 中股按周五分位判断，信号变化后 T+2 执行。每年 12 月复核，偏差不超过 5 个百分点不提示调整，BTC 超 8% 单独复核。策略目标仅供对照，基金内持仓不可单独交易。'));
+  box.append(grid,el('p','week-caption','指标随大盘每日更新。中股周五判断、T+2 执行，美股月末判断。每年 12 月复核，各类偏差不超过 5 个百分点均不提示调整。养老金按每笔 3 年或 5 年持有期估算受限比例，明细不足时按整笔受限处理。策略目标仅供对照，赎回以平台可售份额为准。'));
 }
 
 const holdingLabel=(h:any)=>h.class==='btc'||/比特币|\bBTC\b/i.test(h.name)?'比特币':h.liquid?'可用现金':
@@ -681,10 +684,9 @@ function render(data: any, meta: any) {
   renderAccount(data,C,true);
   if(data.weeklyReview?.items) {
     const {classes,total}=combine(data);
-    const free=(data.accounts.pension?.cash||0)+(data.accounts.invest?.cash||0);
-    renderWeekly({...data.weeklyReview,available:total?100*free/total:null,items:data.weeklyReview.items.map((item:any)=>{
-      const actual=classes.find((g:any)=>g.id===item.id)?.act??item.actual;
-      return {...item,actual,breach:item.target!=null&&(Math.abs(item.target-actual)>5||(item.id==='btc'&&actual>8))};
+    renderWeekly({...data.weeklyReview,items:data.weeklyReview.items.map((item:any)=>{
+      const g=classes.find((c:any)=>c.id===item.id);
+      return {...item,actual:g?.act??item.actual,...exposure(g,total,data.asOf)};
     })});
   } else renderWeekly(null);
   spotlight();
