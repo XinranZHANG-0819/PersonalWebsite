@@ -1,3 +1,4 @@
+import {decision} from './me-weekly.mjs';
 import { combine, keyFor, labels, annualBudget, annualDeposits, displayedTrades } from './me-allocation.mjs';
 
 // 私人资产页：登录、导入数据、计算收益、绘图。
@@ -393,30 +394,36 @@ let PERF: any = null, perfBound = false;
 const perfState = { mode: 'ret', range: 30 };
 function drawPerf() {
   if (!PERF) return;
-  const { xs, ret, val, bm, dd, bmDd, C } = PERF, last = xs.length - 1;
+  const { xs, val, C } = PERF;
   const box = $('ch'), ro = $('readout');
   const title = $('perf-view-title');
   $('perf-main').dataset.view = perfState.mode;
-  const cutoff = day(C.asOf) - (perfState.range - 1) * 864e5;
+  const cutoff = day(C.asOf) - perfState.range * 864e5;
   const included = xs.flatMap((date: string, i: number) =>
     C.dailyDates.has(date) && (!perfState.range || day(date) >= cutoff) ? [i] : []);
   const cut = (values: any[]) => included.map((i: number) => values[i]);
-  const ranges = cut(xs);
+  const ranges = cut(xs), last=ranges.length-1;
+  const rebase=(values:number[])=>{
+    const v=cut(values), start=100+v[0];
+    return v.map((x:number)=>start>0?100*(x-v[0])/start:NaN);
+  };
+  const ret=rebase(PERF.ret), bm=rebase(PERF.bm);
+  const dd=drawdown(ret), bmDd=drawdown(bm);
   const key = (box: HTMLElement, cls: string, label: string, value: string) => {
     const d = el('div');
     d.append(el('i', cls), document.createTextNode(label), el('b', null, value));
     box.appendChild(d);
   };
   const series = (my: number[], bench: number[]) => {
-    const lines = [{ name: '我的', v: cut(my), main: true }];
-    if (cut(bench).every(Number.isFinite)) lines.push({ name: '沪深300', v: cut(bench), main: false });
+    const lines = [{ name: '我的', v: my, main: true }];
+    if (bench.every(Number.isFinite)) lines.push({ name: '沪深300', v: bench, main: false });
     return lines;
   };
   const shortDates = ranges.length > 0 && day(ranges.at(-1)) - day(ranges[0]) <= 182 * 864e5;
   const opts = { zero: true, left: 48, dailyDates: C.dailyDates, shortDates, fmt: (v: number) => signed(v, 1, '%'), tick: pct };
   ro.textContent = '';
   if (!ranges.length) {
-    const labels: Record<string, string> = { ret: '累计收益率', val: '账户总值', dd: '距前期最高点的回撤' };
+    const labels: Record<string, string> = { ret: '累计收益率', val: '账户总值', dd: '区间回撤' };
     title.textContent = labels[perfState.mode];
     box.replaceChildren(el('p', 'note', '这个区间没有日度快照。'));
     return;
@@ -428,16 +435,16 @@ function drawPerf() {
     lineChart(box, ranges, series(ret, bm), { ...opts, label: '累计收益（时间加权）' });
   } else if (perfState.mode === 'val') {
     title.textContent = '账户总值';
-    key(ro, 'me', '账户总值', yuan(val[last],2));
+    key(ro, 'me', '账户总值', yuan(cut(val)[last],2));
     lineChart(box, ranges, [{ name: '市值', v: cut(val), main: true }], { label: '账户总值', area: true, zero: true, left: 44, dailyDates: C.dailyDates, shortDates: opts.shortDates, fmt: (v: number) => yuan(v,2), tick: wan });
   } else {
-    title.textContent = '距前期最高点的回撤';
-    const visible = cut(dd) as number[];
+    title.textContent = '区间回撤';
+    const visible = dd;
     const min = Math.min(...visible);
     key(ro, 'me', '当前回撤', signed(dd[last], 1, '%'));
     key(ro, 'trough', '区间最深回撤', signed(min, 1, '%'));
     if (Number.isFinite(bmDd[last])) key(ro, 'bm', '沪深300（含分红）回撤', signed(bmDd[last], 1, '%'));
-    lineChart(box, ranges, series(dd, bmDd), { ...opts, area: true, drawdown: true, label: '距前期最高点的回撤' });
+    lineChart(box, ranges, series(dd, bmDd), { ...opts, area: true, drawdown: true, label: '区间回撤' });
   }
 }
 function renderPerf(data: any) {
@@ -477,38 +484,36 @@ function renderWeekly(report: any) {
   const head=el('div','head');
   head.append(el('h2',null,'本周投资建议'),el('time','week-date',report?.issue||''));
   box.append(head);
-  if (!report?.items?.length) {box.append(el('p','note','等待本周数据'));return;}
+  if (report?.schema!==4||!report.items?.length) {box.append(el('p','note','等待本周数据'));return;}
   const expired=Date.now()>=Date.parse(report.issue)+7*864e5;
   const grid=el('table','week-list'),thead=el('thead'),tbody=el('tbody'),header=el('tr');
   grid.setAttribute('aria-label','本周投资建议');
-  for (const label of ['类别','指标','建议','持仓 → 目标']) header.append(el('th',null,label));
+  for (const label of ['类别','买入策略','卖出策略','跟踪指标','交易建议','持仓 → 策略目标']) header.append(el('th',null,label));
   thead.append(header); grid.append(thead,tbody);
   const fmtShare=(v:number|null)=>v==null?'—':Number(v.toFixed(1))+'%';
   for(const id of Object.keys(labels)) {
     const i=report.items.find((r:any)=>r.id===id);
     if(!i) continue;
-    const gap=i.target==null||i.actual==null?null:i.target-i.actual;
-    const action=expired?'已过期':gap==null?'待复核':i.target===0?(i.actual>0?'停买':'不配'):
-      i.id==='gold'&&gap>0?'分季建仓':i.breach||report.annual?(gap>0.05?'补足':gap<-.05?'减配':'维持'):'维持';
-    const signal=({
-      'cn-stock':i.signal.replace('周五 ','').replace('五年分位','分位'),
-      'cn-bond':i.signal.split(' · ').at(-1),
-      'us-stock':i.signal.split(' · ')[0],
-      gold:'每季 3.75%',
-      btc:i.signal.split(' · ')[0],
-      'us-bond':'美国国债 '+i.signal.split(' · ').at(-1),
-      cash:'待命资金'
-    } as Record<string,string>)[id];
+    const action=expired?'已过期':decision(i);
+    const [buy,sell,signal]=({
+      'cn-stock':['5 年 PB 分位 ≤30% 建 15%，<20% 加至 30%，≤10% 加至 45%','45% 仓位遇分位 ≥35% 降至 30%，>70% 清仓',i.signal.replace('周五 ','沪深300 · ')+(i.target===0&&!i.changed?' · 等待建仓':'')],
+      'us-stock':['月末 ECY 在 0% 至 3.5% 之间且站上 10 月线，或 ≥3.5% 且排除恶性滞胀。QQQon 偏离 ≤1%','ECY <0%，或 0% 至不足 3.5% 且跌破 10 月线时清仓',i.signal],
+      'cn-bond':['中短债或政金债配 30%，中股归还资金后补回','中股升至 45% 时借出 15 个百分点',i.signal+' · 底仓 '+fmtShare(i.target)],
+      'us-bond':['暂缓。美债 10 年期收益率达 5.15% 或美联储暂停加息时复评','暂无主动卖出规则','美国国债 '+i.signal+' · '+i.note.split(' · ')[0]],
+      gold:['分 4 季买入，每季投入总资产的 3.75%，合计 15%','长期持有，超配逾 5 个百分点时再平衡','黄金占比 '+fmtShare(i.actual)+' · 目标 15%'],
+      btc:['减半前 12 个月进入窗口，配置 5%','减半后 18 个月退出，持仓超过 8% 时再平衡',i.signal],
+      cash:['清仓及未建仓资金留现金或货基','出现买入信号时动用','含基金内部现金 · 账户现金 '+fmtShare(report.available)]
+    } as Record<string,string[]>)[id];
     const line=el('tr');
     const asset=el('th',null,(labels as Record<string,string>)[id]);
     asset.scope='row';
     const actionCell=el('td','week-action');
-    actionCell.append(el('span',i.breach&&!expired?'review':'',action));
-    line.append(asset,el('td','week-info',signal),actionCell,
+    actionCell.append(el('span',!expired&&['补仓','减仓','清仓','按季买入','核价后买入'].includes(action)?'review':'',action));
+    line.append(asset,el('td','week-buy',buy),el('td','week-sell',sell),el('td','week-info',signal),actionCell,
       el('td','week-weight',fmtShare(i.actual)+' → '+fmtShare(i.target)));
     tbody.append(line);
   }
-  box.append(grid);
+  box.append(grid,el('p','week-caption','U5 v2.2 · 中股按周五分位判断，信号变化后 T+2 执行。每年 12 月复核，偏差不超过 5 个百分点不提示调整，BTC 超 8% 单独复核。策略目标仅供对照，基金内持仓不可单独交易。'));
 }
 
 const holdingLabel=(h:any)=>h.class==='btc'||/比特币|\bBTC\b/i.test(h.name)?'比特币':h.liquid?'可用现金':
@@ -675,8 +680,9 @@ function render(data: any, meta: any) {
   renderAccount(data, C);
   renderAccount(data,C,true);
   if(data.weeklyReview?.items) {
-    const classes=combine(data).classes;
-    renderWeekly({...data.weeklyReview,items:data.weeklyReview.items.map((item:any)=>{
+    const {classes,total}=combine(data);
+    const free=(data.accounts.pension?.cash||0)+(data.accounts.invest?.cash||0);
+    renderWeekly({...data.weeklyReview,available:total?100*free/total:null,items:data.weeklyReview.items.map((item:any)=>{
       const actual=classes.find((g:any)=>g.id===item.id)?.act??item.actual;
       return {...item,actual,breach:item.target!=null&&(Math.abs(item.target-actual)>5||(item.id==='btc'&&actual>8))};
     })});
