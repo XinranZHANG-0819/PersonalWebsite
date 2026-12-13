@@ -88,7 +88,7 @@ export function decision(item) {
   return gap>0?'补仓':'减仓';
 }
 
-export function weekly(data, markets, indicators, portfolio, now) {
+export function marketPlan(markets, indicators, portfolio, now) {
   const issue=issueDate(now), friday=shift(issue,-1);
   const points=k=>(markets.series[k]||indicators.series[k])?.points?.filter(([d,v])=>d<=friday&&Number.isFinite(v))||[];
   const pb=new Map(points('pb3005y'));
@@ -128,6 +128,11 @@ export function weekly(data, markets, indicators, portfolio, now) {
     ['us-bond',0,live['us-bond'],'暂无，等待美联储降息且美元进入升值周期'],
     ['cash',cash,'无','无']
   ];
+  return {issue,friday,rows,cn,previous};
+}
+
+export function weekly(data, markets, indicators, portfolio, now) {
+  const {issue,friday,rows,cn,previous}=marketPlan(markets,indicators,portfolio,now);
   const a=combine(data), annual=month(issue).endsWith('-12');
   const items=rows.map(([id,target,signal,note])=>{
     const g=a.classes.find(c=>c.id===id), actual=a.total?(g?.act||0):null;

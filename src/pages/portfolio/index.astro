@@ -1,4 +1,6 @@
 ---
+import markets from '../../data/markets.json';
+import { marketPlan } from '../../scripts/me-weekly.mjs';
 import Base from '../../layouts/Base.astro';
 import P from '../../data/portfolio.json';
 import { quotes, arrow, fmt, isDemo, updatedAt, fetchedAtBeijing } from '../../lib-markets';
@@ -23,6 +25,19 @@ type DailyPb = Indicator & {
 const indicatorData = (await import('../../data/indicators.json')).default as unknown as {
   series: Record<string, Indicator>;
 };
+// Public targets only. No account data is needed to build the compass.
+const plan = marketPlan(markets, indicatorData, P, updatedAt);
+const targets = new Map<string, number | null>(plan.rows.map(([id, weight]) => [id, weight]));
+function advice(id: string) {
+  const weight = targets.get(id);
+  if (id === 'usdcny') return { state: 'track', label: '观察' };
+  if (weight == null) return { state: 'wait', label: '待复核' };
+  if (id === 'us-bond') return { state: 'wait', label: '暂缓配置' };
+  if (id === 'gold') return { state: 'plan', label: '分季建仓' };
+  if (id === 'cn-stock' && weight === 0 && plan.previous > 0) return { state: 'wait', label: '清仓' };
+  if (!weight) return { state: 'wait', label: id === 'us-stock' ? '不配置' : '等待' };
+  return { state: 'plan', label: '配置 ' + weight + '%' };
+}
 const indicators = indicatorData.series;
 const pb = indicators.pb3005y as DailyPb | undefined;
 const dailyPb = pb?.source === 'jiucaishuo-daily' ? pb : undefined;
@@ -36,7 +51,7 @@ for (const x of P.signals as any[]) {
 }
 const indLast = (id: string) => { const pts = indicators[id]?.points; return pts && pts.length ? pts[pts.length - 1][1] : null; };
 const fmtN = (v: number, d: number) => v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
-const heads: Record<string, { value: string; dir: 'up' | 'down' | 'flat'; text: string; date: string }> = {};
+const heads: Record<string, { value: string; dir: 'up' | 'down' | 'flat'; text: string }> = {};
 for (const x of P.signals as any[]) {
   if (!x.chart) continue;
   const m = mk[x.chart.main];
@@ -49,7 +64,6 @@ for (const x of P.signals as any[]) {
     // 四舍五入后是 0 的，按持平显示
     dir: Number(Math.abs(diff).toFixed(isY ? 1 : 2)) === 0 ? 'flat' : diff > 0 ? 'up' : 'down',
     text: isY ? `${Math.abs(diff).toFixed(1)} bp` : `${Math.abs(diff).toFixed(2)}%`,
-    date: m.points[m.points.length - 1][0],
   };
 }
 const groups = [{ title: '', note: '', cards: P.signals as any[] }];
@@ -101,7 +115,8 @@ const charts = Object.fromEntries((P.signals as any[]).filter((x) => x.chart).ma
       {g.cards.map((sig) => {
         const s: any = sig;
         const readingDate = s.id === 'cn-stock' ? dailyPb?.latest.date : s.readingAsOf;
-        const reading = s.id === 'cn-stock' ? (dailyPb ? dailyPb.latest.pct5y.toFixed(2) + '%' : '暂缺数据') : s.reading;
+        const { state, label } = advice(s.id);
+        const reading = s.id === 'btc' ? (targets.get('btc') == null ? '待复核' : targets.get('btc') ? '窗口内' : '窗口外') : s.id === 'cn-stock' ? (dailyPb ? dailyPb.latest.pct5y.toFixed(2) + '%' : '暂缺数据') : s.reading;
         return (
         <article class="sig card" data-id={sig.id}>
           <header>
@@ -113,7 +128,6 @@ const charts = Object.fromEntries((P.signals as any[]).filter((x) => x.chart).ma
               <span class="hv mono">{heads[s.id].value}</span>
               <span class={`hc mono ${heads[s.id].dir}`}>{heads[s.id].dir === 'flat' ? '' : `${arrow(heads[s.id].dir)} `}{heads[s.id].text}</span>
             </div>
-            <p class="fine quote-date">数据日期 <time datetime={heads[s.id].date}>{heads[s.id].date}</time></p>
           </>)}
           {s.chart && (
             <div class="chart" data-chart>
@@ -121,18 +135,12 @@ const charts = Object.fromEntries((P.signals as any[]).filter((x) => x.chart).ma
             </div>
           )}
           {!s.chart && <p class="nodata">暂无免费数据源，待接入</p>}
-          <div class="bottom" hidden={!(s.metric || s.stateText || s.reading || s.readIndicator || s.showLive || s.gauge)}>
-          {s.metric && <div class="metric">{s.metric}{readingDate && <span class="sub mono"> · {readingDate}</span>}</div>}
+          <div class="bottom">
+          {(s.metric || s.id === 'usdcny') && <div class="metric">{s.metric || '策略建议'}</div>}
           <div class="rd">
             <div class="reading mono">{s.live ? (s.showLive && live(s.live) ? `${fmt(live(s.live)!.last, live(s.live)!.decimals)}${live(s.live)!.suffix}` : '') : s.readIndicator ? (indLast(s.readIndicator) != null ? `${indLast(s.readIndicator)!.toFixed(2)}%` : '') : reading}</div>
-            {s.stateText && <span class={`pill ${states[s.state].cls}`}><i aria-hidden="true">{states[s.state].glyph}</i>{s.stateText}</span>}
+            <span class={`pill ${states[state].cls}`} aria-label={`策略建议：${label}`}><i aria-hidden="true">{states[state].glyph}</i>{label}</span>
           </div>
-
-          {s.id === 'cn-stock' && (
-            <div class="cn-monitor">
-              {dailyPb && <p>PB <strong class="mono">{dailyPb.latest.pb.toFixed(4)}</strong> · <time datetime={dailyPb.latest.date}>{dailyPb.latest.date}</time>{dailyPb.cached && ' · 缓存'}</p>}
-            </div>
-          )}
           {s.gauge?.type === 'range' && readingDate && (
             <div class="gauge" role="img" aria-label={`${s.metric} ${s.gauge.value}${s.gauge.unit}，阈值 ${s.gauge.marks.join('、')}`}>
               <div class="track">
@@ -164,7 +172,7 @@ const charts = Object.fromEntries((P.signals as any[]).filter((x) => x.chart).ma
             </div>
           )}
           {s.gauge?.type === 'window' && (
-            <div class="gauge" role="img" aria-label={`减半窗口 ${P.btcWindow.start} 至 ${P.btcWindow.end}，目前在窗口外`}>
+            <div class="gauge" role="img" aria-label={`减半窗口 ${P.btcWindow.start} 至 ${P.btcWindow.end}，目前${reading}`}>
               <div class="track tl">
                 <span class="zone win" style={`left:${pct(mi(P.btcWindow.start))}%;width:${pct(mi(P.btcWindow.end)) - pct(mi(P.btcWindow.start))}%`}></span>
                 <span class="halv" style={`left:${pct(mi(P.btcWindow.halving))}%`}></span>
@@ -201,7 +209,6 @@ const charts = Object.fromEntries((P.signals as any[]).filter((x) => x.chart).ma
   .sig header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
   .hd { margin-top: 10px; display: flex; align-items: baseline; justify-content: space-between; gap: 4px 14px; flex-wrap: wrap; }
   .hv { font-size: 28px; font-weight: 500; letter-spacing: -0.02em; line-height: 1.2; }
-  .quote-date { margin: 2px 0 0; font-size: 12px; }
   .hc { font-size: 13px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .muted { color: var(--ink-3); font-family: var(--sans); }
   .up { color: var(--up); } .down { color: var(--down); } .flat { color: var(--ink-3); }
@@ -229,9 +236,6 @@ const charts = Object.fromEntries((P.signals as any[]).filter((x) => x.chart).ma
   .ranges button.on { color: var(--ink); border-color: var(--line); background: color-mix(in srgb, var(--ink) 5%, transparent); }
   .chart { position: relative; margin: 12px 0 14px; min-height: 210px; }
   .bottom { margin-top: auto; }
-  .cn-monitor { display: grid; gap: 6px; margin-top: 8px; font-size: 12px; color: var(--ink-2); }
-  .cn-monitor p { margin: 0; }
-  .cn-monitor time { color: var(--ink-3); }
   .nodata { margin: 12px 0 6px; font-size: 13px; color: var(--ink-3); }
   .gauge { margin-top: 10px; }
   .track { position: relative; height: 8px; border-radius: 4px; background: var(--line); overflow: visible; }
