@@ -10,12 +10,12 @@
       "asset": "A 股",
       "weight": 30,
       "metric": "沪深300 PB · 5 年日度分位（韭圈儿）",
-      "reading": "49.84%",
+      "reading": "48.57%",
       "gauge": {
         "type": "range",
         "min": 0,
         "max": 100,
-        "value": 49.84127,
+        "value": 48.571429,
         "marks": [
           30,
           70
@@ -48,7 +48,7 @@
           ]
         }
       },
-      "readingAsOf": "2026-12-14"
+      "readingAsOf": "2026-12-15"
     },
     {
       "id": "us-stock",
@@ -151,7 +151,7 @@
       "asset": "黄金",
       "weight": 15,
       "metric": "24 个月动量",
-      "reading": "+39.2%",
+      "reading": "+38.8%",
       "gauge": null,
       "chart": {
         "main": "gold",
