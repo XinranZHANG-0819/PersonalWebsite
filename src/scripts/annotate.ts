@@ -8,10 +8,14 @@ interface Ann {
 }
 
 const root = document.querySelector<HTMLElement>('.prose');
-if (root) init(root);
+if (root && !root.hasAttribute('data-dynamic')) initAnnotations(root);
 
-function init(root: HTMLElement) {
-  const PAGE = location.pathname.endsWith('/') ? location.pathname : location.pathname + '/';
+export function initAnnotations(root: HTMLElement, PAGE = location.pathname.replace(/\/?$/, '/')) {
+  if (root.dataset.annotations) return;
+  root.dataset.annotations = 'ready';
+  const endpoint = '/api/me/annotations';
+  const settings = fetch(endpoint+'?config=1',{cache:'no-store'})
+    .then(r=>r.ok?r.json():{}).catch(()=>({}));
   const SITEKEY = document.querySelector('meta[name="turnstile-sitekey"]')?.getAttribute('content') || '';
   const NICK_KEY = 'ann-nickname';
   const anns = new Map<number, Ann>();
@@ -215,23 +219,36 @@ function init(root: HTMLElement) {
     ta.focus();
 
     let token = '';
-    if (!SITEKEY) { msg.textContent = '批注功能暂未开启。'; send.disabled = true; }
-    else {
+    let owner=false;
+    send.disabled=true;
+    msg.textContent='正在检查批注权限…';
+    settings.then(config=>{
+      if(config.owner){
+        owner=true;
+        msg.textContent='批注将公开显示。';
+        send.disabled=false;
+        return;
+      }
+      const key=config.siteKey||SITEKEY;
+      if(!key){
+        msg.textContent='访客验证暂不可用，作者可登录私人页后刷新。';
+        return;
+      }
       msg.textContent = '正在加载人机验证…';
       loadTurnstile().then(() => {
         msg.textContent = '';
-        (window as any).turnstile.render(ts, { sitekey: SITEKEY, theme: document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark', callback: (t: string) => { token = t; } });
+        (window as any).turnstile.render(ts, { sitekey: key, theme: document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark', callback: (t: string) => { token = t; send.disabled=false; } });
       }).catch(() => { msg.textContent = '人机验证加载失败，请检查网络后重试。'; });
-    }
+    });
     cancel.addEventListener('click', () => { delete card.dataset.mode; closeCard(); });
     send.addEventListener('click', async () => {
       const body = ta.value.trim();
       if (!body) { msg.textContent = '请先写点内容。'; return; }
-      if (!token) { msg.textContent = '请先完成人机验证。'; return; }
+      if (!owner && !token) { msg.textContent = '请先完成人机验证。'; return; }
       send.disabled = true; msg.textContent = '提交中…';
       try { localStorage.setItem(NICK_KEY, nick.value.trim()); } catch { /* ignore */ }
       try {
-        const r = await fetch('/api/annotations', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ page: PAGE, exact: p.exact, prefix: p.prefix, suffix: p.suffix, start: p.start, body, nickname: nick.value.trim(), token, website: trap.value }) });
+        const r = await fetch(endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ page: PAGE, exact: p.exact, prefix: p.prefix, suffix: p.suffix, start: p.start, body, nickname: nick.value.trim(), token, website: trap.value }) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) { msg.textContent = j.error || '提交失败，请稍后再试。'; send.disabled = false; try { (window as any).turnstile?.reset(); token = ''; } catch { /* ignore */ } return; }
         const a: Ann | undefined = j.annotation;
@@ -260,7 +277,7 @@ function init(root: HTMLElement) {
     orphans.forEach((a) => { const q = el('blockquote', 'ann-quote', a.exact); sec.append(q, noteView(a)); });
     root.after(sec);
   }
-  fetch('/api/annotations?page=' + encodeURIComponent(PAGE))
+  fetch(endpoint+'?page=' + encodeURIComponent(PAGE))
     .then((r) => (r.ok ? r.json() : { annotations: [] }))
     .then((j: { annotations: Ann[] }) => {
       for (const a of j.annotations || []) { if (highlight(a)) anns.set(a.id, a); else orphans.push(a); }

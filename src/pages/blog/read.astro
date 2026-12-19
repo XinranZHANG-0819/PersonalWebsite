@@ -1,4 +1,5 @@
 ---
+import Annotations from '../../components/Annotations.astro';
 import Base from '../../layouts/Base.astro';
 ---
 <Base title="文章" size="read">
@@ -6,10 +7,12 @@ import Base from '../../layouts/Base.astro';
     <h1 id="title" class="page-title">正在读取文章…</h1>
     <div id="meta" class="meta"></div>
   </div></div>
-  <article id="article" class="prose"></article>
+  <article id="article" class="prose" data-dynamic></article>
+  <Annotations />
   <p class="meta" style="margin-top:48px"><a href="/blog/">← 返回文章</a></p>
 </Base>
 <script>
+  import {initAnnotations} from '../../scripts/annotate';
   import {api,dateOf,el} from '../../scripts/posts.js';
   import {render} from '../../scripts/post-markdown.js';
   const title=document.getElementById('title')!;
@@ -23,7 +26,9 @@ import Base from '../../layouts/Base.astro';
       a.href='/blog/?tag='+encodeURIComponent(t);
       meta.append('  ',a);
     }
-    render(document.getElementById('article'),p.body);
+    const root=document.getElementById('article')!;
+    render(root,p.body);
+    initAnnotations(root,'/blog/read/?id='+encodeURIComponent(p.id));
   }).catch(e=>title.textContent=e.message);
 </script>
 <style>article {overflow-wrap:anywhere;overflow-x:auto} article :global(img){max-width:100%}</style>
