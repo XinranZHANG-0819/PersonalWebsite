@@ -712,7 +712,8 @@ function render(data: any, meta: any) {
 
 /* ===== 登录与导入 ===== */
 function gate(state: 'login' | 'empty' | 'off' | 'error', text?: string) {
- $('app').hidden = true; $('gate').hidden = false;
+  $('owner-tools').hidden = state !== 'empty';
+  $('app').hidden = true; $('gate').hidden = false;
   const form = $('login-form'), imp = $('import-box');
   form.hidden = state !== 'login'; imp.hidden = state !== 'empty';
   $('gate-title').textContent = { login: '输入口令', empty: '导入数据', off: '私人页还没开启', error: '出错了' }[state];
@@ -726,6 +727,7 @@ async function load() {
   if (r.status === 503) return gate('off');
   if (!r.ok) return gate('error', `服务器返回 ${r.status}`);
   const j = await r.json();
+  $('owner-tools').hidden = false;
   if (!j.data) return gate('empty');
   try { render(j.data, j); } catch (e) { console.error(e); gate('error', '数据格式有问题：' + (e as Error).message); }
 }
@@ -752,6 +754,7 @@ async function upload(file: File, msg: HTMLElement) {
 }
 $('file-first').addEventListener('change', (e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) upload(f, $('first-msg')); });
 
+window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 $('logout').addEventListener('click', async () => { await fetch('/api/me/login', { method: 'DELETE', credentials: 'same-origin' }).catch(() => {}); location.reload(); });
 
 load();

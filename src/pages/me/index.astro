@@ -22,6 +22,11 @@ import '../../styles/me.css';
     </div>
   </div>
 
+  <nav id="owner-tools" aria-label="私人页工具" hidden style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:18px">
+    <a href="/me/write/" class="btn ghost">写文章</a>
+    <a href="/admin/" class="btn ghost">批注管理</a>
+    <button type="button" id="logout" class="btn ghost" style="margin:0 0 0 auto">退出登录</button>
+  </nav>
   <section class="card gate" id="gate" hidden aria-live="polite">
     <div class="eb">Private</div>
     <h2 id="gate-title">输入口令</h2>
@@ -82,8 +87,6 @@ import '../../styles/me.css';
       <section class="card" id="acct-invest" aria-label="大类资产"></section>
       <section class="card" id="funds" aria-label="持仓基金"></section>
     </div>
-    <a href="/me/write/" class="btn ghost">写文章</a>
-    <button type="button" id="logout" class="btn ghost">退出登录</button>
   </div>
 
 </Base>
