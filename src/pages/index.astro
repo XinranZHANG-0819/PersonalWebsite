@@ -38,7 +38,7 @@ const stamp = updatedAt ? updatedAt.slice(0, 16).replace('T', ' ') + ' UTC' : ''
 
   <section class="block">
     <div class="head"><h2>最近文章</h2><a href="/blog/">全部 →</a></div>
-    {posts.length ? posts.map((p) => <PostRow href={`/blog/${p.id}/`} title={p.data.title} date={p.data.date} />) : <p class="empty">还没有文章。</p>}
+    <div id="latest-posts">{posts.length ? posts.map((p) => <PostRow href={`/blog/${p.id}/`} title={p.data.title} date={p.data.date} />) : <p class="empty">还没有文章。</p>}</div>
   </section>
 
 </Base>
@@ -52,3 +52,14 @@ const stamp = updatedAt ? updatedAt.slice(0, 16).replace('T', ' ') + ' UTC' : ''
   .c { font-family: var(--mono); font-size: 13px; margin-bottom: 8px; }
   .up { color: var(--up); } .down { color: var(--down); } .flat { color: var(--ink-3); }
 </style>
+
+<script>
+  import {api,postLink} from '../scripts/posts.js';
+  api('?recent=1').then(({posts})=>{
+    const box=document.getElementById('latest-posts')!;
+    if(!posts.length)return;
+    const links=[...posts.map(postLink),...box.querySelectorAll('a')];
+    const date=(a:HTMLAnchorElement)=>a.querySelector('time')?.dateTime||'';
+    box.replaceChildren(...links.sort((a,b)=>date(b).localeCompare(date(a))).slice(0,5));
+  }).catch(()=>{ /* keep static posts */ });
+</script>

@@ -1,0 +1,29 @@
+---
+import Base from '../../layouts/Base.astro';
+---
+<Base title="文章" size="read">
+  <div slot="hero" class="page-hero"><div class="wrap read">
+    <h1 id="title" class="page-title">正在读取文章…</h1>
+    <div id="meta" class="meta"></div>
+  </div></div>
+  <article id="article" class="prose"></article>
+  <p class="meta" style="margin-top:48px"><a href="/blog/">← 返回文章</a></p>
+</Base>
+<script>
+  import {api,dateOf,el} from '../../scripts/posts.js';
+  import {render} from '../../scripts/post-markdown.js';
+  const title=document.getElementById('title')!;
+  const id=new URLSearchParams(location.search).get('id')||'';
+  api('?id='+encodeURIComponent(id)).then(p=>{
+    document.title=title.textContent=p.title;
+    const meta=document.getElementById('meta')!;
+    meta.append(dateOf(p));
+    for(const t of [p.category,...p.tags]){
+      const a=el('a','tag',t) as HTMLAnchorElement;
+      a.href='/blog/?tag='+encodeURIComponent(t);
+      meta.append('  ',a);
+    }
+    render(document.getElementById('article'),p.body);
+  }).catch(e=>title.textContent=e.message);
+</script>
+<style>article {overflow-wrap:anywhere;overflow-x:auto} article :global(img){max-width:100%}</style>

@@ -19,7 +19,7 @@ const tagCount = new Map<string, number>();
 for (const p of posts) for (const t of p.data.tags) tagCount.set(t, (tagCount.get(t) ?? 0) + 1);
 const allTags = [...tagCount.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh'));
 const index = posts.map((p) => ({
-  id: p.id,
+  id: p.id, date: p.data.date.toISOString().slice(0,10), href: `/blog/${p.id}/`,
   title: p.data.title,
   desc: p.data.description ?? '',
   tags: p.data.tags,
@@ -30,12 +30,12 @@ const indexJson = JSON.stringify(index).replace(/</g, '\\u003c');
 <Base title="文章" description="按时间与主题分类的文章与研究笔记。">
   <div slot="hero" class="page-hero">
     <div class="wrap">
-      <h1 class="page-title">文章</h1>
+      <div class="archive-head"><h1 class="page-title">文章</h1><a href="/me/write/">＋ 写文章</a></div>
       <p class="page-lead">投资、阅读与工作中的思考，按时间与标签归档。</p>
     </div>
   </div>
 
-  {posts.length > 0 && (
+
     <div class="blog-filter">
       <div class="blog-search-wrap">
         <input id="q" type="search" placeholder="搜索标题、摘要、标签或正文…（按 / 聚焦）" autocomplete="off" aria-label="搜索文章" />
@@ -46,11 +46,11 @@ const indexJson = JSON.stringify(index).replace(/</g, '\\u003c');
         {allTags.map(([t, c]) => <button type="button" data-tag={t}>{t} <span>{c}</span></button>)}
       </div>
     </div>
-  )}
 
   <script type="application/json" id="post-index" set:html={indexJson}></script>
   <p id="no-result" class="empty" style="display:none">没有找到相关文章。</p>
-  {posts.length === 0 && <p class="empty">还没有文章。</p>}
+  <p id="load-error" role="status"></p>
+  <div id="archive">
 
   {[...byYear].map(([year, list]) => (
     <section class="block year-sec" style="padding-top: 40px">
@@ -75,9 +75,14 @@ const indexJson = JSON.stringify(index).replace(/</g, '\\u003c');
       })}
     </section>
   ))}
+  </div>
 </Base>
 
 <style is:global>
+  .archive-head {display:flex;align-items:baseline;justify-content:space-between}
+  .archive-head a {border:1px solid var(--card-line);padding:6px 14px;border-radius:20px;font-size:14px;background:var(--card)}
+  #archive .t {overflow-wrap:anywhere}
+  #archive .row-tag {overflow-wrap:anywhere}
   .blog-filter { margin-top: 28px; display: flex; flex-direction: column; gap: 12px; }
   .blog-search-wrap { position: relative; }
   .blog-search-wrap input[type="search"] {
@@ -147,46 +152,61 @@ const indexJson = JSON.stringify(index).replace(/</g, '\\u003c');
 </style>
 
 <script>
-  const idx = JSON.parse(document.getElementById('post-index')!.textContent || '[]') as { id: string; title: string; desc: string; tags: string[]; text: string }[];
-  const byId = new Map(idx.map((p) => [p.id, p]));
-  const q = document.getElementById('q') as HTMLInputElement | null;
-  const qClear = document.getElementById('q-clear') as HTMLButtonElement | null;
-  let activeTag = '';
-
-  function apply() {
-    const query = (q?.value || '').trim().toLowerCase();
-    if (qClear) qClear.style.display = query ? '' : 'none';
-    let visible = 0;
-    for (const item of document.querySelectorAll<HTMLElement>('.post-item')) {
-      const p = byId.get(item.dataset.id || '');
-      if (!p) { item.style.display = ''; visible++; continue; }
-      const hay = `${p.title}\n${p.desc}\n${p.tags.join(' ')}\n${p.text}`.toLowerCase();
-      const ok = (!activeTag || p.tags.includes(activeTag)) && (!query || hay.includes(query));
-      item.style.display = ok ? '' : 'none';
-      if (ok) visible++;
+  import {list,el,dateOf,link,postLink} from '../../scripts/posts.js';
+  const local=JSON.parse(document.getElementById('post-index')!.textContent||'[]');
+  const q=document.querySelector<HTMLInputElement>('#q')!;
+  const clear=document.getElementById('q-clear')!;
+  const tags=document.querySelector('.blog-tags')!;
+  const archive=document.getElementById('archive')!;
+  let active=new URLSearchParams(location.search).get('tag')||'';
+  let posts=local;
+  function draw(){
+    const query=q.value.trim().toLowerCase();
+    clear.style.display=query?'':'none';
+    archive.replaceChildren();
+    const counts=new Map<string,number>();
+    const years=new Map<string,any[]>();
+    for(const p of posts){
+      for(const tag of p.tags) counts.set(tag,(counts.get(tag)||0)+1);
+      if(active&&!p.tags.includes(active)) continue;
+      const hay=[p.title,p.desc,...p.tags,p.text].join(' ').toLowerCase();
+      if(!query.split(/\s+/).every(word=>hay.includes(word)))continue;
+      const year=p.date.slice(0,4);
+      if(!years.has(year)) years.set(year,[]);
+      years.get(year)!.push(p);
     }
-    for (const sec of document.querySelectorAll<HTMLElement>('.year-sec')) {
-      const shown = [...sec.querySelectorAll('.post-item')].filter((el) => (el as HTMLElement).style.display !== 'none').length;
-      sec.style.display = shown ? '' : 'none';
-      const count = sec.querySelector('.yr-count');
-      if (count) count.textContent = `${shown} 篇`;
+    tags.replaceChildren();
+    function addTag(t:string,n:number){
+      const b=el('button',active===t?'on':'',t||'全部');
+      b.append(el('span','',String(n)));
+      b.setAttribute('aria-pressed',String(active===t));
+      b.onclick=()=>{active=active===t?'':t;history.replaceState(null,'',active?'?tag='+encodeURIComponent(active):'/blog/');draw()};
+      tags.append(b);
     }
-    document.getElementById('no-result')!.style.display = visible ? 'none' : '';
+    addTag('',posts.length);
+    for(const [t,n] of [...counts].sort((a,b)=>b[1]-a[1]))addTag(t,n);
+    for(const [year,rows] of years){
+      const section=el('section','block year-sec');section.style.paddingTop='40px';
+      const head=el('div','head');
+      head.append(el('h2','',year),el('span','yr-count',rows.length+' 篇'));
+      section.append(head);
+      for(const p of rows){
+        const a=postLink(p),main=el('span','blog-row-main'),labels=el('span','row-tags');
+        for(const t of p.tags) labels.append(el('span','row-tag',t));
+        main.append(a.firstChild!,labels);a.prepend(main);section.append(a);
+      }
+      archive.append(section);
+    }
+    document.getElementById('no-result')!.style.display=years.size?'none':'';
   }
-
-  q?.addEventListener('input', apply);
-  qClear?.addEventListener('click', () => { if (q) { q.value = ''; q.focus(); apply(); } });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === '/' && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
-      e.preventDefault();
-      q?.focus();
-    }
-  });
-  document.querySelectorAll<HTMLButtonElement>('.blog-tags button').forEach((b) => {
-    b.addEventListener('click', () => {
-      activeTag = b.dataset.tag === activeTag ? '' : (b.dataset.tag || '');
-      document.querySelectorAll<HTMLButtonElement>('.blog-tags button').forEach((o) => o.classList.toggle('on', (o.dataset.tag || '') === activeTag));
-      apply();
-    });
-  });
+  q.oninput=draw;
+  clear.onclick=()=>{q.value='';q.focus();draw()};
+  document.addEventListener('keydown',e=>{if(e.key==='/'&&document.activeElement!==q){e.preventDefault();q.focus()}});
+  draw();
+  list().then(rows=>{
+    posts=[...rows.map(p=>({...p,date:dateOf(p),href:link(p),tags:[...new Set([p.category,...p.tags])],text:p.body})),...local]
+      .sort((a,b)=>b.date.localeCompare(a.date));
+    draw();
+  }).catch(()=>document.getElementById('load-error')!.textContent='在线文章暂时无法加载，请刷新重试。');
+  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 </script>

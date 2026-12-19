@@ -1,0 +1,79 @@
+---
+import Base from '../../layouts/Base.astro';
+---
+<Base title="写文章" size="wide" noindex>
+  <div slot="hero" class="page-hero"><div class="wrap wide">
+    <h1 class="page-title">写文章</h1>
+    <p class="page-lead"><a href="/blog/">← 文章</a>　新文章默认仅自己可见</p>
+  </div></div>
+  <div class="studio">
+    <form class="card" id="login" hidden>
+      <label>使用私人页口令登录<input id="password" type="password" autocomplete="current-password" required /></label>
+      <button class="primary">登录</button><span id="error" role="alert"></span>
+    </form>
+    <div id="workspace" hidden>
+      <section class="card">
+        <div class="bar">
+          <button id="new">＋ 新建</button>
+          <button id="preview" aria-pressed="false">预览</button>
+          <span class="spacer"></span>
+          <select id="visibility" aria-label="可见范围"><option value="private">仅自己可见</option><option value="public">公开</option></select>
+          <button class="primary" id="save">私密保存</button>
+        </div>
+        <div id="edit">
+          <input id="title" aria-label="标题" placeholder="文章标题" maxlength="150" />
+          <div class="fields">
+            <input id="category" list="categories" aria-label="分类" placeholder="分类，如投资" maxlength="40"/>
+            <datalist id="categories"></datalist>
+            <input id="keywords" aria-label="关键词" placeholder="关键词，用逗号分隔" />
+          </div>
+          <div class="tools bar">
+            <button data-wrap="## ">标题</button><button data-wrap="**" data-end="**">粗体</button>
+            <button data-wrap="- ">列表</button><button data-wrap="> ">引用</button>
+            <button data-wrap="[" data-end="](https://)">链接</button>
+            <button data-wrap="![" data-end="](https://)">图片</button>
+            <button data-wrap="CODE">代码</button>
+          </div>
+          <textarea id="body" aria-label="Markdown 正文" placeholder="在这里写 Markdown…" spellcheck="false"></textarea>
+        </div>
+        <article id="rendered" hidden><h2 id="heading"></h2><div class="prose" id="output"></div></article>
+        <div class="bar foot"><span id="status" role="status"></span><a id="open" hidden target="_blank" rel="noopener">查看公开文章 ↗</a><span class="spacer"></span><span id="count"></span><button id="delete" hidden>删除</button></div>
+      </section>
+      <aside class="card">
+        <div class="bar"><strong>我的文章</strong><span class="spacer"></span><button id="leave">退出登录</button></div>
+        <input type="search" id="find" placeholder="搜索标题、分类、关键词、正文" aria-label="搜索我的文章"/>
+        <div id="entries"></div>
+      </aside>
+    </div>
+  </div>
+</Base>
+<script>
+  import '../../scripts/write.js';
+</script>
+<style is:global>
+.studio {margin-top:32px}
+.studio [hidden]{display:none!important}
+.studio #workspace {display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:22px;align-items:start}
+.studio .card {padding:clamp(14px,2vw,26px);min-width:0}
+.studio #login {max-width:440px;margin:auto}
+.studio .bar {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.studio .spacer {flex:1}
+.studio input,.studio textarea,.studio button,.studio select {font:inherit;font-size:14px;color:var(--ink);background:var(--bg);padding:9px 12px;border:1px solid var(--card-line);border-radius:9px;min-width:0}
+.studio button,.studio select {cursor:pointer}
+.studio button:hover,.studio button.active,.studio [aria-pressed=true]{border-color:var(--accent);color:var(--link)}
+.studio button.primary {background:var(--ink);color:var(--bg);font-weight:650}
+.studio input,.studio textarea {width:100%;margin:12px 0}
+.studio input:focus,.studio textarea:focus {outline:1px solid var(--accent)}
+.studio #title {font-weight:650;font-size:24px;background:none;border:none;margin:18px 0 0}
+.studio .fields {display:grid;grid-template-columns:1fr 2fr;gap:10px}
+.studio .tools button,.studio #leave,.studio #delete {background:none;padding:4px 8px;font-size:13px}
+.studio textarea {min-height:45vh;resize:vertical;font:15px/1.85 var(--mono);padding:18px}
+.studio #rendered {min-height:50vh;overflow-wrap:anywhere;overflow-x:auto;padding:20px 4px}
+.studio #rendered img {max-width:100%}
+.studio #entries {max-height:64vh;overflow:auto}
+.studio #entries button {display:block;text-align:left;width:100%;margin:6px 0;overflow-wrap:anywhere}
+.studio small {display:block;margin-top:4px}
+.studio small,.studio .foot,.studio #entries {color:var(--ink-2);font-size:13px}
+.studio #delete,.studio #error {color:var(--up)}
+@media(max-width:900px){.studio #workspace{grid-template-columns:minmax(0,1fr)}.studio .bar{gap:5px}.studio button,.studio select {padding:7px;font-size:13px}.studio .fields{grid-template-columns:1fr}.studio input{margin:5px 0}}
+</style>
