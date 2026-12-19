@@ -89,7 +89,8 @@ async function save(remove=false){
     items=items.filter(item=>item.id!==current?.id);
     if(!remove)items.unshift(p);
     $('find').value='';select(remove?null:p);
-    status(remove?'已删除':visibility==='public'?'已公开发布':'已保存 · 仅自己可见');
+    try {localStorage.setItem('posts-changed',String(Date.now()))} catch {}
+    status(remove?'已删除':visibility==='public'?'已公开发布 · 首页显示最近 5 篇':'已保存 · 仅自己可见');
   }catch(e){error(e)}finally{busy=false;$('workspace').inert=false}
 }
 $('save').onclick=()=>save();

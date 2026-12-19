@@ -27,3 +27,20 @@ export function postLink(p){
   a.append(el('span','t',p.title),time);
   return a;
 }
+
+// Refresh an open archive after publishing in another tab or returning from the editor.
+export function watchPosts(refresh) {
+  let pending=false,again=false;
+  async function sync(){
+    if(pending){again=true;return}
+    pending=true;
+    try{await refresh()}finally{
+      pending=false;
+      if(again){again=false;sync()}
+    }
+  }
+  window.addEventListener('storage',e=>{if(e.key==='posts-changed')sync()});
+  window.addEventListener('pageshow',e=>{if(e.persisted)sync()});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
+  sync();
+}

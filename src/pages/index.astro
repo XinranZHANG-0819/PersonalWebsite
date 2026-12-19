@@ -14,15 +14,21 @@ const stamp = updatedAt ? updatedAt.slice(0, 16).replace('T', ' ') + ' UTC' : ''
 <Base size="home">
   <div slot="hero" class="hero" id="hero">
     <div class="wrap home hero-inner">
-      <h1>你好，我是 Xinran。</h1>
-      <p>记录投资与阅读的思考，整理长期积累的知识，也追踪我关心的市场指标。</p>
+      <h1>植屿（IsleCraft）</h1>
+      <p>滤掉喧嚣，留存真意，慢慢种植一座自己的岛屿。</p>
     </div>
     <div class="hero-hint">移动鼠标，推开粒子</div>
   </div>
 
+  <section class="block" style="padding-top: 24px">
+    <div class="head"><h2>最近文章</h2><a href="/blog/">全部文章 →</a></div>
+    <div id="latest-posts">{posts.length ? posts.map((p) => <PostRow href={`/blog/${p.id}/`} title={p.data.title} date={p.data.date} />) : <p class="empty">还没有文章。</p>}</div>
+    <p class="meta" id="feed-error" hidden></p>
+  </section>
+
   {tiles.length > 0 && (
-    <section class="block" style="padding-top: 24px">
-      <div class="head"><h2>市场</h2><a href="/portfolio/">{isDemo ? '示例数据 · ' : ''}{stamp} · 理财 →</a></div>
+    <section class="block">
+      <div class="head"><h2>市场</h2><a href="/portfolio/">{isDemo ? '示例数据 · ' : ''}{stamp} · 理财罗盘 →</a></div>
       <div class="tiles">
         {tiles.map((q) => (
           <a class="tile card" href="/portfolio/">
@@ -35,11 +41,6 @@ const stamp = updatedAt ? updatedAt.slice(0, 16).replace('T', ' ') + ' UTC' : ''
       </div>
     </section>
   )}
-
-  <section class="block">
-    <div class="head"><h2>最近文章</h2><a href="/blog/">全部 →</a></div>
-    <div id="latest-posts">{posts.length ? posts.map((p) => <PostRow href={`/blog/${p.id}/`} title={p.data.title} date={p.data.date} />) : <p class="empty">还没有文章。</p>}</div>
-  </section>
 
 </Base>
 
@@ -54,12 +55,17 @@ const stamp = updatedAt ? updatedAt.slice(0, 16).replace('T', ' ') + ' UTC' : ''
 </style>
 
 <script>
-  import {api,postLink} from '../scripts/posts.js';
-  api('?recent=1').then(({posts})=>{
-    const box=document.getElementById('latest-posts')!;
-    if(!posts.length)return;
-    const links=[...posts.map(postLink),...box.querySelectorAll('a')];
-    const date=(a:HTMLAnchorElement)=>a.querySelector('time')?.dateTime||'';
-    box.replaceChildren(...links.sort((a,b)=>date(b).localeCompare(date(a))).slice(0,5));
-  }).catch(()=>{ /* keep static posts */ });
+  import {api,postLink,watchPosts} from '../scripts/posts.js';
+  const box=document.getElementById('latest-posts')!;
+  const local=[...box.querySelectorAll<HTMLAnchorElement>('a:not([data-online])')];
+  watchPosts(async()=>{
+    const error=document.getElementById('feed-error')!;
+    try {
+      const {posts}=await api('?recent=1');
+      const links=[...posts.map(postLink),...local];
+      const date=(a:HTMLAnchorElement)=>a.querySelector('time')?.dateTime||'';
+      box.replaceChildren(...links.sort((a,b)=>date(b).localeCompare(date(a))).slice(0,5));
+      error.hidden=true;
+    } catch {error.hidden=false; error.textContent='最新文章暂时无法刷新，请稍后重试。'}
+  });
 </script>

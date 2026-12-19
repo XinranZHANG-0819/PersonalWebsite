@@ -152,7 +152,7 @@ const indexJson = JSON.stringify(index).replace(/</g, '\\u003c');
 </style>
 
 <script>
-  import {list,el,dateOf,link,postLink} from '../../scripts/posts.js';
+  import {list,el,dateOf,link,postLink,watchPosts} from '../../scripts/posts.js';
   const local=JSON.parse(document.getElementById('post-index')!.textContent||'[]');
   const q=document.querySelector<HTMLInputElement>('#q')!;
   const clear=document.getElementById('q-clear')!;
@@ -202,11 +202,12 @@ const indexJson = JSON.stringify(index).replace(/</g, '\\u003c');
   q.oninput=draw;
   clear.onclick=()=>{q.value='';q.focus();draw()};
   document.addEventListener('keydown',e=>{if(e.key==='/'&&document.activeElement!==q){e.preventDefault();q.focus()}});
-  draw();
-  list().then(rows=>{
+  if(!archive.querySelector('[data-online]')) draw();
+  watchPosts(()=>list().then(rows=>{
+    document.getElementById('load-error')!.textContent='';
     posts=[...rows.map(p=>({...p,date:dateOf(p),href:link(p),tags:[...new Set([p.category,...p.tags])],text:p.body})),...local]
       .sort((a,b)=>b.date.localeCompare(a.date));
     draw();
-  }).catch(()=>document.getElementById('load-error')!.textContent='在线文章暂时无法加载，请刷新重试。');
-  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+  }).catch(()=>document.getElementById('load-error')!.textContent='在线文章暂时无法加载，请刷新重试。'));
+
 </script>

@@ -15,12 +15,15 @@ import Base from '../../layouts/Base.astro';
   import {initAnnotations} from '../../scripts/annotate';
   import {api,dateOf,el} from '../../scripts/posts.js';
   import {render} from '../../scripts/post-markdown.js';
+  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
   const title=document.getElementById('title')!;
   const id=new URLSearchParams(location.search).get('id')||'';
   api('?id='+encodeURIComponent(id)).then(p=>{
-    document.title=title.textContent=p.title;
+    title.textContent=p.title;
+    document.title=p.title+' · 植屿 IsleCraft';
+    document.querySelector('link[rel="canonical"]')?.setAttribute('href',location.origin+location.pathname+'?id='+p.id);
     const meta=document.getElementById('meta')!;
-    meta.append(dateOf(p));
+    meta.append('植屿　·　'+dateOf(p));
     for(const t of [p.category,...p.tags]){
       const a=el('a','tag',t) as HTMLAnchorElement;
       a.href='/blog/?tag='+encodeURIComponent(t);
