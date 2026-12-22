@@ -1,6 +1,7 @@
 ---
 import markets from '../../data/markets.json';
 import history from '../../data/strategy-ranks.json';
+import Strategy from '../../components/Strategy.astro';
 
 import {snapshot} from '../../scripts/strategy.mjs';
 import Base from '../../layouts/Base.astro';
@@ -84,6 +85,7 @@ const charts = Object.fromEntries(cards.filter((x) => x.chart).map((x) => [x.id,
   <div slot="hero" class="page-hero"><div class="wrap wide"><h1 class="page-title">理财罗盘</h1></div></div>
 
 
+  <Strategy />
   <section class="block" aria-label="理财走势与观测指标" style="padding-top: 36px">
     <div class="bar2">
       <div class="ranges" role="group" aria-label="时间范围">

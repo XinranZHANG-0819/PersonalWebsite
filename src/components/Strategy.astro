@@ -6,9 +6,6 @@ const plan=snapshot(markets);
 ---
 <section class="strategy card" data-plan>
   <div class="s-head"><h2>{personal?'我的策略对照':'配置与择时'}</h2>
-    <div class="s-tabs" role="group" aria-label="对照组合">
-      <button type="button" aria-pressed="true">五资产</button><button type="button" aria-pressed="false">无比特币</button>
-    </div>
   </div>
   <div class="weights">{names.map((n,i)=><div><span>{n}</span><strong data-weight>{budgets()[i]}%</strong><small data-actual></small></div>)}</div>
   <p data-parts>沪深 300 15%　双创 50 7.5%　001480 7.5%</p>
@@ -18,7 +15,7 @@ const plan=snapshot(markets);
     <div>{product}<small>{metric}</small></div>
     <div>{reading}</div>
   </div>)}
-  <p>宽基与成长仓位沿用报告快照，好买温度 26.3℃ 的原始读数截至 2026-12-08。新读数未接入前不推送调仓信号。收盘确认，次一交易日执行，单项退出资金转中债。</p>
+  <p>上表宽基和成长仓位取自报告快照。下方图表标注各自的数据日期，创业板日频加权 PB 不能替代成长仓的中位数分位。收盘确认，次一交易日执行，单项退出资金转中债。</p>
   <details><summary>核对 A 股信号</summary>
     <p>宽基取周五全指分位，001480 取月末创业板中位数分位。分别输入同一检查日的数据。分位 20% / 10% / 5% 分批进入，0℃ 划满对应份额，35% 还款，双 70 减半，90℃ 独立退出。</p>
     <form class="calc-cn">
@@ -36,26 +33,14 @@ const plan=snapshot(markets);
   <nav><a href="/blog/asset-allocation/">长期配置</a><a href="/blog/timing-rules/">择时规则</a><a href={personal?'/portfolio/':'/markets/'}>{personal?'理财罗盘':'大盘走势'} →</a></nav>
 </section>
 <script>
-import {cnStep,review,budgets,names} from '../scripts/strategy.mjs';
+import {cnStep,review,names} from '../scripts/strategy.mjs';
 document.querySelectorAll<HTMLElement>('[data-plan]').forEach(root=>{
-  let four=false;
-  const tabs=root.querySelectorAll('button[aria-pressed]');
   const y=root.querySelector<HTMLFormElement>('.calc-year')!;
   const fields=y.querySelectorAll('input');
-  tabs.forEach((b,i)=>b.addEventListener('click',()=>{
-    four=i===1;
-    tabs.forEach((t,j)=>t.setAttribute('aria-pressed',String(j===i)));
-    root.querySelectorAll('[data-weight]').forEach((e,j)=>e.textContent=budgets(four)[j]+'%');
-    root.querySelector('[data-parts]')!.textContent=four?'沪深 300 17.5%　双创 50 8.75%　001480 8.75%':'沪深 300 15%　双创 50 7.5%　001480 7.5%';
-    root.querySelector<HTMLElement>('[data-btc=yes]')!.hidden=four;
-    root.dispatchEvent(new CustomEvent('budget-change',{bubbles:true,detail:four}));
-    fields[4].parentElement!.hidden=four;fields[4].disabled=four;
-    y.querySelector('output')!.value='';
-  }));
   y.onsubmit=e=>{
     e.preventDefault();
-    const r=review([...fields].map(x=>x.disabled?0:x.valueAsNumber),four);
-    y.querySelector('output')!.value=!r?'请填写有效的净值，合计须大于零。':'最大偏离 '+r.max.toFixed(2)+' 个百分点。'+(r.trigger?'若为年末，预算归位。'+r.changes.slice(0,four?4:5).map((v,i)=>names[i]+(v>=0?' +':' ')+v.toFixed(2)+' 元').join(' · '):'未触发年末调整。');
+    const r=review([...fields].map(x=>x.valueAsNumber));
+    y.querySelector('output')!.value=!r?'请填写有效的净值，合计须大于零。':'最大偏离 '+r.max.toFixed(2)+' 个百分点。'+(r.trigger?'若为年末，预算归位。'+r.changes.map((v,i)=>names[i]+(v>=0?' +':' ')+v.toFixed(2)+' 元').join(' · '):'未触发年末调整。');
   };
   const c=root.querySelector<HTMLFormElement>('.calc-cn')!;
   c.onsubmit=e=>{e.preventDefault();const d=new FormData(c);c.querySelector('output')!.value=cnStep(d.get('position'),Number(d.get('rank')),Number(d.get('temp')))};
