@@ -1,0 +1,1398 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>多资产配置组合择时策略研究：单资产验证、组合集成与实盘手册（2014–2026）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@8..144,400;8..144,500;8..144,700&family=JetBrains+Mono:wght@400;500;700&family=Noto+Sans+SC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* Utilitarian · Finance Strategy Brief · Answer-first hero + emphasis metric strip · Sections: A-share Valuation/Window -> A-share Tiers/Indicators -> Non-A Assets -> Full-bleed Portfolio Integration -> Execution Rulebook -> Sources · Google Sans Flex + Noto Sans SC + JetBrains Mono · Crisp Gallery White #FFFFFF + Cool Band #F4F6F8 + Deep Cobalt #1D4ED8 & Amber #B45309 · 0px radius · Hero KPI strip emphasis · Signature Log Portfolio Curve · 6 inline SVG charts (dual-track timeline, grouped bar+line, log wealth, horizontal grouped bar, signature log wealth, underwater+annual bar) */
+:root {
+  --paper: #FFFFFF;
+  --band: #F4F6F8;
+  --ink: #0F172A;
+  --ink2: #334155;
+  --mute: #475569;
+  --hair: #E2E8F0;
+  --accent: #1D4ED8;
+  --accent-text: #1E3A8A;
+  --accent-2: #B45309;
+  --accent-2-text: #78350F;
+  --pos: #047857;
+  --neg: #B91C1C;
+  --pad-x: clamp(24px, 10.4vw, 112px);
+  --font-sans: "Google Sans Flex", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--paper); }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.65;
+  padding: 56px var(--pad-x) 84px;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1 {
+  margin: 0 0 18px;
+  font-size: clamp(32px, 4.1vw, 48px);
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  max-width: 24em;
+  text-wrap: pretty;
+}
+h2 {
+  margin: 0 0 14px;
+  font-size: clamp(22px, 2.3vw, 28px);
+  font-weight: 700;
+  line-height: 1.28;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+h3 {
+  margin: 24px 0 10px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ink);
+}
+p {
+  margin: 0 0 14px;
+  color: var(--ink2);
+  max-width: 68ch;
+}
+p strong { color: var(--ink); font-weight: 700; }
+a { color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; }
+
+.deck {
+  font-size: 17px;
+  line-height: 1.65;
+  color: var(--ink2);
+  max-width: 58ch;
+  margin: 0 0 32px;
+}
+
+.sec-s {
+  margin-top: 64px;
+  padding-top: 28px;
+  border-top: 1px solid var(--hair);
+}
+.sec-s.no-rule { border-top: none; padding-top: 0; }
+
+/* Hero emphasis KPI strip (open canvas, hairlines only, 0 cards) */
+.kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 24px;
+  padding: 22px 0;
+  border-top: 2px solid var(--ink);
+  border-bottom: 1px solid var(--hair);
+  margin-bottom: 12px;
+}
+.kpi-item { min-width: 0; }
+.kpi-num {
+  font-family: var(--font-mono);
+  font-size: clamp(28px, 3.2vw, 40px);
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--accent-text);
+  white-space: nowrap;
+}
+.kpi-num.pos { color: var(--pos); }
+.kpi-num.ink { color: var(--ink); }
+.kpi-label {
+  margin-top: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.kpi-sub {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--mute);
+}
+
+/* Open multi-column strips (turning points & non-A assets) */
+.tp-strip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 16px;
+  padding: 18px 0;
+  border-top: 1px solid var(--hair);
+  border-bottom: 1px solid var(--hair);
+  margin: 22px 0 28px;
+}
+.tp-date {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--mute);
+}
+.tp-name {
+  font-size: 14px;
+  font-weight: 700;
+  margin: 3px 0 4px;
+  color: var(--ink);
+}
+.tp-name.neg { color: var(--neg); }
+.tp-name.pos { color: var(--pos); }
+.tp-val {
+  font-size: 12.5px;
+  color: var(--ink2);
+  line-height: 1.45;
+  font-family: var(--font-mono);
+}
+
+.asset-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 24px;
+  padding: 20px 0 8px;
+  border-top: 1px solid var(--hair);
+  margin: 20px 0 22px;
+}
+.asset-col {
+  border-top: 2px solid var(--hair);
+  padding-top: 12px;
+}
+.asset-col.accent { border-top-color: var(--accent); }
+.asset-col.amber { border-top-color: var(--accent-2); }
+.asset-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+.asset-big {
+  font-family: var(--font-mono);
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--accent-text);
+  line-height: 1.2;
+}
+.asset-meta {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--ink2);
+  line-height: 1.55;
+}
+
+/* Split text layout (no charts/images in side columns) */
+.split-note {
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  gap: 32px;
+  align-items: start;
+  margin: 18px 0 24px;
+}
+
+/* Full-bleed band (max 1 per report) */
+.band {
+  background: var(--band);
+  margin-inline: calc(-1 * var(--pad-x));
+  padding: 48px var(--pad-x) 52px;
+  margin-top: 64px;
+  border-top: 1px solid var(--hair);
+  border-bottom: 1px solid var(--hair);
+}
+
+/* Figures & SVGs */
+figure {
+  margin: 28px 0 32px;
+  padding: 0;
+}
+.fig-title {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.32;
+  color: var(--ink);
+  margin-bottom: 12px;
+  text-wrap: pretty;
+}
+figcaption {
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: var(--mute);
+  line-height: 1.5;
+}
+svg { display: block; height: auto; }
+svg .pt { transition: opacity 0.15s ease; cursor: default; }
+svg:hover .pt { opacity: 0.72; }
+svg .pt:hover { opacity: 1; }
+svg .series-line { transition: stroke-width 0.15s ease, opacity 0.15s ease; }
+svg .series-line:hover { stroke-width: 3.4; opacity: 1; }
+
+/* Open Tables (max 3) */
+.table-wrap {
+  overflow-x: auto;
+  margin: 22px 0 28px;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.45;
+}
+thead th {
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+  padding: 10px 10px 10px 0;
+  border-top: 2px solid var(--ink);
+  border-bottom: 1px solid var(--ink);
+  vertical-align: bottom;
+}
+thead th.num { text-align: right; padding-left: 10px; padding-right: 0; }
+tbody td {
+  padding: 10px 10px 10px 0;
+  border-bottom: 1px solid var(--hair);
+  color: var(--ink2);
+  vertical-align: top;
+}
+tbody td:first-child { color: var(--ink); font-weight: 500; }
+tbody td.num {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  white-space: nowrap;
+  padding-left: 10px;
+  padding-right: 0;
+  color: var(--ink);
+}
+tbody td.neg { color: var(--neg); }
+tbody td.pos { color: var(--pos); }
+tbody tr.row-hi td {
+  border-top: 1.5px solid var(--accent);
+  border-bottom: 1.5px solid var(--accent);
+  color: var(--ink);
+  font-weight: 600;
+}
+tbody tr.row-hi td:first-child { color: var(--accent-text); font-weight: 700; }
+
+/* Pull quote */
+blockquote {
+  margin: 36px 0;
+  padding: 6px 0 6px 22px;
+  border-left: 3px solid var(--accent);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.55;
+  color: var(--ink);
+  max-width: 46ch;
+}
+
+/* Sources list */
+.sources-list {
+  margin: 14px 0 0;
+  padding-left: 22px;
+  color: var(--ink2);
+  font-size: 14px;
+  line-height: 1.7;
+  columns: 2;
+  column-gap: 36px;
+}
+.sources-list li { break-inside: avoid; margin-bottom: 6px; }
+
+@media screen and (max-width: 880px) {
+  .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tp-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .asset-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .split-note { grid-template-columns: 1fr; gap: 12px; }
+  .sources-list { columns: 1; }
+}
+@media screen and (max-width: 560px) {
+  .tp-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .asset-strip { grid-template-columns: 1fr; }
+}
+
+@media print {
+  @page { size: A4; margin: 12mm 8mm; background: var(--paper, #fff); }
+  :root { --pad-x: 4mm; }
+  html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0 !important; padding: 0 var(--pad-x) !important; }
+  *:not(.img-wrap) { overflow: visible !important; }
+  * { white-space: normal !important; }
+  section, .sec, .sec-s { margin-top: 32px !important; }
+  table { display: table !important; width: 100% !important; max-width: 100% !important; table-layout: auto !important; border-collapse: collapse; font-size: 12px; }
+  thead { display: table-header-group; }
+  tfoot { display: table-row-group; }
+  th, td { overflow-wrap: break-word; padding: 6px 8px !important; }
+  img, svg { max-width: 100% !important; max-height: 185mm; height: auto; }
+  pre, code { white-space: pre-wrap !important; overflow-wrap: break-word; }
+  tr, li, dt, dd, img, svg, figure, blockquote, pre, article, section > div > div, section > div:has(> h2:last-child, > h3:last-child), .kpi-strip, .tp-strip, .asset-strip { break-inside: avoid; }
+  h1, h2, h3, h4, h5, h6, dt, :first-child:has(+ h2, + h3, + h4) { break-after: avoid; break-inside: avoid; }
+  p { orphans: 3; widows: 3; }
+  main > :last-child, section:last-child, ol:last-child, ul:last-child, li:last-child { margin-bottom: 0 !important; }
+}
+
+  .sop-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    margin: 22px 0 26px;
+  }
+  .sop-card {
+    border-top: 2px solid #0B192C;
+    padding: 12px 14px 14px;
+    background: #F8FAFC;
+  }
+  .sop-card.accent { border-top-color: #1D4ED8; }
+  .sop-card.teal { border-top-color: #0F766E; }
+  .sop-card.amber { border-top-color: #B45309; }
+  .sop-freq {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    color: #1D4ED8;
+    letter-spacing: 0.04em;
+    margin-bottom: 4px;
+  }
+  .sop-card.teal .sop-freq { color: #0F766E; }
+  .sop-card.amber .sop-freq { color: #B45309; }
+  .sop-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #0B192C;
+    margin-bottom: 6px;
+  }
+  .sop-body {
+    font-size: 12.5px;
+    line-height: 1.55;
+    color: #334155;
+  }
+  .rebal-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    margin: 18px 0 22px;
+  }
+  .rebal-card {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-top: 2.5px solid #1D4ED8;
+    padding: 12px 14px;
+  }
+  .rebal-date {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    font-weight: 700;
+    color: #1D4ED8;
+  }
+  .rebal-trig {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #0B192C;
+    margin: 3px 0 6px;
+  }
+  .rebal-detail {
+    font-size: 12px;
+    line-height: 1.55;
+    color: #475569;
+  }
+  .callout-box {
+    background: #F1F5F9;
+    border-left: 3px solid #1D4ED8;
+    padding: 13px 16px;
+    margin: 18px 0 22px;
+    font-size: 13.5px;
+    line-height: 1.65;
+    color: #1E293B;
+  }
+  @media (max-width: 720px) {
+    .sop-grid { grid-template-columns: repeat(2, 1fr); }
+    .rebal-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 480px) {
+    .sop-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>全资产择时与偏离再平衡将组合推升至 22.23×，年化 27.03%、夏普 1.67</h1>
+    <p class="deck">本报告构建了一套完全自包含的五大类全球资产配置与择时体系（<strong>30% A股 + 30% 中债 + 20% 美股 + 15% 黄金 + 5% 比特币</strong>，2013-12-31 至 2026-12-18，12.96 年人民币全收益，Rf = 2.0%，信号收盘判定次日生效）。<strong>统一资金铁律：任何资产清仓或减仓空出的资金，全部直接买入中债新综合财富指数；A 股极寒底部直接划转中债基础仓位余额的 50%/100%（按 A 股内部 2:1:1 比例分配，借出部分停止计息）；并同步提供不含比特币的 35% A股独立方案。</strong>主推配置将 A 股拆为<strong>沪深300（15%）+ 双创50（7.5%）+ 001480（7.5%）</strong>，美股采用 SPY/NDX 双动量 5% 缓冲，中债与黄金零参数买入持有，年末逻辑预算绝对偏离 ≥10 个百分点才执行再平衡。</p>
+
+    <div class="kpi-strip">
+      <div class="kpi-item">
+        <div class="kpi-num">22.23×</div>
+        <div class="kpi-label">推荐组合累计净值</div>
+        <div class="kpi-sub">买持基线 7.06× · 无BTC 35%A股 6.17×</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-num pos">27.03%</div>
+        <div class="kpi-label">组合年化收益率</div>
+        <div class="kpi-sub">较买持基线 +10.75 个百分点</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-num ink">-20.57%</div>
+        <div class="kpi-label">最大回撤（水下 14.5 月）</div>
+        <div class="kpi-sub">较买持 -21.88% 收窄 1.31pp</div>
+      </div>
+      <div class="kpi-item">
+        <div class="kpi-num">1.67</div>
+        <div class="kpi-label">夏普比率 · 仅 3 次再平衡</div>
+        <div class="kpi-sub">买持基线 1.17，滚动 5 年最低 +15.15%</div>
+      </div>
+    </div>
+  </header>
+
+  <section class="sec-s no-rule">
+    <h2>A股牛熊估值锚点明确，6 年滚动分位窗口最优</h2>
+    <p>A股择时以<strong>50% 沪深300全收益 + 50% 双创50全收益</strong>（2019年底前以创业板全收益拼接）为底层标的。对照 2014–2026 年历次牛熊极值，<strong>中证全指 PB</strong> 与<strong>万得全A PB</strong> 高度同步，在熊市底部稳定落入 6 年分位 <strong>0%–8%</strong> 区间，并在 2019 年初、2024 年 2 月两次砸穿好买温度计 <strong>0℃</strong> 极寒线；而在 2015、2018、2021、2026 四轮顶部，估值分位与温度计均同步站上 <strong>70% / 70℃</strong> 以上，为右侧减仓与极端借债加仓提供了清晰且可复用的锚点。</p>
+
+    <div class="tp-strip">
+      <div class="tp-cell">
+          <div class="tp-date">2015-06-12</div>
+          <div class="tp-name neg">2015 杠杆牛顶</div>
+          <div class="tp-val">PB 3.51（300:83%）</div>
+          <div class="tp-val">温度 96.4℃ · PE 30.6</div>
+        </div>
+<div class="tp-cell">
+          <div class="tp-date">2019-01-03</div>
+          <div class="tp-name pos">2019 政策底</div>
+          <div class="tp-val">PB 1.39（0.1%）</div>
+          <div class="tp-val">温度 -2.0℃ · PE 12.6</div>
+        </div>
+<div class="tp-cell">
+          <div class="tp-date">2021-02-10</div>
+          <div class="tp-name neg">2021 核心顶</div>
+          <div class="tp-val">PB 2.04（66.6%）</div>
+          <div class="tp-val">温度 83.5℃ · PE 22.2</div>
+        </div>
+<div class="tp-cell">
+          <div class="tp-date">2024-02-02</div>
+          <div class="tp-name pos">2024 雪球底</div>
+          <div class="tp-val">PB 1.29（0.1%）</div>
+          <div class="tp-val">温度 -9.1℃ · PE 14.3</div>
+        </div>
+<div class="tp-cell">
+          <div class="tp-date">2026-06-22</div>
+          <div class="tp-name neg">2026 本轮顶</div>
+          <div class="tp-val">PB 1.91（85.3%）</div>
+          <div class="tp-val">温度 84.4℃ · PE 23.3</div>
+        </div>
+<div class="tp-cell">
+          <div class="tp-date">2026-12-08</div>
+          <div class="tp-name ">现状快照</div>
+          <div class="tp-val">PB 1.55（27.6%）</div>
+          <div class="tp-val">温度 26.3℃ · PE 19.0</div>
+        </div>
+    </div>
+
+    <figure>
+      <div class="fig-title">中证全指 6 年 PB 分位与好买温度计在 2015、2018、2021、2026 顶底高度共振</div>
+      <svg viewBox="0 0 700 420" width="100%" role="img" aria-label="中证全指6年PB分位、万得全A分位与好买温度计历史走势">
+<g font-size="13" fill="#334155">
+<line x1="56" y1="16" x2="76" y2="16" stroke="#1D4ED8" stroke-width="2.5"/>
+<text x="82" y="20">中证全指 6Y PB分位 (%)</text>
+<line x1="254" y1="16" x2="274" y2="16" stroke="#047857" stroke-width="2" stroke-dasharray="5,3"/>
+<text x="280" y="20">万得全A 6Y PB分位 (%)</text>
+<line x1="448" y1="16" x2="468" y2="16" stroke="#B45309" stroke-width="2"/>
+<text x="474" y="20">好买温度计 (℃)</text>
+</g>
+<rect x="56" y="38.0" width="608" height="98.0" fill="#FEE2E2" opacity="0.35"/>
+<rect x="56" y="276.0" width="608" height="56.0" fill="#DBEAFE" opacity="0.40"/>
+<rect x="56" y="332.0" width="608" height="42.0" fill="#FEF3C7" opacity="0.55"/>
+<line x1="56" y1="52.0" x2="664" y2="52.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="48" y="56.0" text-anchor="end" font-size="13" fill="#475569" font-family="var(--font-mono)">100</text>
+<line x1="56" y1="136.0" x2="664" y2="136.0" stroke="#94A3B8" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="48" y="140.0" text-anchor="end" font-size="13" fill="#475569" font-family="var(--font-mono)">70</text>
+<line x1="56" y1="192.0" x2="664" y2="192.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="48" y="196.0" text-anchor="end" font-size="13" fill="#475569" font-family="var(--font-mono)">50</text>
+<line x1="56" y1="276.0" x2="664" y2="276.0" stroke="#94A3B8" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="48" y="280.0" text-anchor="end" font-size="13" fill="#475569" font-family="var(--font-mono)">20</text>
+<line x1="56" y1="332.0" x2="664" y2="332.0" stroke="#94A3B8" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="48" y="336.0" text-anchor="end" font-size="13" fill="#475569" font-family="var(--font-mono)">0</text>
+<text x="660" y="130.0" text-anchor="end" font-size="12" fill="#991B1B">卖出警戒 ≥70</text>
+<text x="660" y="290.0" text-anchor="end" font-size="12" fill="#1E3A8A">加仓区 ≤20/10/5</text>
+<text x="660" y="346.0" text-anchor="end" font-size="12" fill="#78350F">极寒 200% ≤0℃</text>
+<line x1="56.0" y1="38" x2="56.0" y2="374" stroke="#F1F5F9" stroke-width="1"/>
+<text x="56.0" y="396" text-anchor="middle" font-size="13" fill="#475569" font-family="var(--font-mono)">2014</text>
+<line x1="150.1" y1="38" x2="150.1" y2="374" stroke="#F1F5F9" stroke-width="1"/>
+<text x="150.1" y="396" text-anchor="middle" font-size="13" fill="#475569" font-family="var(--font-mono)">2016</text>
+<line x1="244.3" y1="38" x2="244.3" y2="374" stroke="#F1F5F9" stroke-width="1"/>
+<text x="244.3" y="396" text-anchor="middle" font-size="13" fill="#475569" font-family="var(--font-mono)">2018</text>
+<line x1="338.4" y1="38" x2="338.4" y2="374" stroke="#F1F5F9" stroke-width="1"/>
+<text x="338.4" y="396" text-anchor="middle" font-size="13" fill="#475569" font-family="var(--font-mono)">2020</text>
+<line x1="432.6" y1="38" x2="432.6" y2="374" stroke="#F1F5F9" stroke-width="1"/>
+<text x="432.6" y="396" text-anchor="middle" font-size="13" fill="#475569" font-family="var(--font-mono)">2022</text>
+<line x1="526.7" y1="38" x2="526.7" y2="374" stroke="#F1F5F9" stroke-width="1"/>
+<text x="526.7" y="396" text-anchor="middle" font-size="13" fill="#475569" font-family="var(--font-mono)">2024</text>
+<line x1="620.9" y1="38" x2="620.9" y2="374" stroke="#F1F5F9" stroke-width="1"/>
+<text x="620.9" y="396" text-anchor="middle" font-size="13" fill="#475569" font-family="var(--font-mono)">2026</text>
+<path class="series-line" d="M 56.0,260.6 L 59.9,267.6 L 63.8,279.9 L 67.8,275.4 L 71.7,262.8 L 75.6,246.0 L 79.5,196.5 L 83.5,196.5 L 87.4,158.1 L 91.3,153.4 L 95.2,119.8 L 99.1,96.0 L 103.1,94.0 L 107.0,86.7 L 110.9,64.0 L 114.8,53.1 L 118.8,77.5 L 122.7,86.4 L 126.6,142.4 L 130.5,213.6 L 134.5,253.6 L 138.4,184.4 L 142.3,209.4 L 146.2,202.4 L 150.1,281.9 L 154.1,287.5 L 158.0,223.1 L 161.9,257.2 L 165.8,231.5 L 169.8,236.5 L 173.7,193.4 L 177.6,161.8 L 181.5,211.9 L 185.4,190.6 L 189.4,133.2 L 193.3,221.1 L 197.2,217.8 L 201.1,197.9 L 205.1,202.9 L 209.0,205.2 L 212.9,212.2 L 216.8,171.3 L 220.7,143.0 L 224.7,147.5 L 228.6,155.3 L 232.5,133.2 L 236.4,143.3 L 240.4,159.2 L 244.3,133.2 L 248.2,171.8 L 252.1,206.0 L 256.1,241.6 L 260.0,241.8 L 263.9,281.6 L 267.8,286.1 L 271.7,311.8 L 275.7,293.9 L 279.6,314.6 L 283.5,325.3 L 287.4,340.7 L 291.4,313.0 L 295.3,225.9 L 299.2,173.8 L 303.1,195.4 L 307.0,237.9 L 311.0,207.1 L 314.9,207.7 L 318.8,215.8 L 322.7,240.7 L 326.7,218.9 L 330.6,222.8 L 334.5,167.4 L 338.4,184.4 L 342.3,205.2 L 346.3,246.9 L 350.2,200.1 L 354.1,215.5 L 358.0,135.2 L 362.0,101.0 L 365.9,89.8 L 369.8,132.9 L 373.7,136.8 L 377.7,98.2 L 381.6,98.5 L 385.5,120.0 L 389.4,129.6 L 393.3,165.1 L 397.3,178.6 L 401.2,150.8 L 405.1,163.7 L 409.0,216.1 L 413.0,213.3 L 416.9,229.5 L 420.8,225.9 L 424.7,232.9 L 428.6,226.4 L 432.6,280.2 L 436.5,261.7 L 440.4,308.8 L 444.3,336.8 L 448.3,309.3 L 452.2,235.4 L 456.1,281.9 L 460.0,295.9 L 463.9,318.3 L 467.9,320.2 L 471.8,282.7 L 475.7,303.7 L 479.6,236.2 L 483.6,247.7 L 487.5,230.6 L 491.4,232.3 L 495.3,276.6 L 499.3,276.6 L 503.2,251.1 L 507.1,294.2 L 511.0,294.2 L 514.9,301.2 L 518.9,313.0 L 522.8,315.5 L 526.7,356.6 L 530.6,285.2 L 534.6,281.9 L 538.5,248.8 L 542.4,262.8 L 546.3,283.0 L 550.2,264.0 L 554.2,303.4 L 558.1,193.1 L 562.0,181.6 L 565.9,201.2 L 569.9,188.4 L 573.8,201.2 L 577.7,168.8 L 581.6,215.0 L 585.5,240.2 L 589.5,223.6 L 593.4,190.0 L 597.3,154.2 L 601.2,96.8 L 605.2,80.0 L 609.1,86.2 L 613.0,113.6 L 616.9,102.7 L 620.9,108.0 L 624.8,138.2 L 628.7,168.5 L 632.6,118.4 L 636.5,117.2 L 640.5,105.8 L 644.4,190.9 L 648.3,184.7 L 652.2,205.4 L 656.2,289.4 L 660.1,213.0 L 664.0,258.4" fill="none" stroke="#B45309" stroke-width="1.8" opacity="0.88"><title>好买温度计 (2014–2026)</title></path>
+<path class="series-line" d="M 432.6,220.3 L 436.5,211.9 L 440.4,234.6 L 444.3,309.6 L 448.3,288.9 L 452.2,220.3 L 456.1,223.1 L 460.0,234.3 L 463.9,309.3 L 467.9,315.2 L 471.8,299.8 L 475.7,304.6 L 479.6,238.8 L 483.6,236.0 L 487.5,243.2 L 491.4,253.3 L 495.3,290.0 L 499.3,272.6 L 503.2,235.1 L 507.1,312.7 L 511.0,311.8 L 514.9,317.4 L 518.9,315.5 L 522.8,319.1 L 526.7,330.0 L 530.6,322.8 L 534.6,319.1 L 538.5,320.2 L 542.4,322.8 L 546.3,328.4 L 550.2,329.2 L 554.2,329.2 L 558.1,255.0 L 562.0,255.0 L 565.9,263.4 L 569.9,246.0 L 573.8,279.9 L 577.7,259.8 L 581.6,255.0 L 585.5,286.4 L 589.5,271.5 L 593.4,225.9 L 597.3,160.1 L 601.2,131.5 L 605.2,130.7 L 609.1,136.3 L 613.0,145.2 L 616.9,130.7 L 620.9,121.4 L 624.8,109.7 L 628.7,140.8 L 632.6,135.2 L 636.5,133.5 L 640.5,141.6 L 644.4,171.0 L 648.3,140.8 L 652.2,160.1 L 656.2,225.9 L 660.1,231.5 L 664.0,227.6" fill="none" stroke="#047857" stroke-width="2" stroke-dasharray="5,3"><title>万得全A 6年滚动PB分位 (2022–2026)</title></path>
+<path class="series-line" d="M 56.0,331.2 L 59.9,330.6 L 63.8,331.2 L 67.8,331.7 L 71.7,328.9 L 75.6,323.6 L 79.5,299.2 L 83.5,306.5 L 87.4,292.5 L 91.3,305.4 L 95.2,258.1 L 99.1,185.3 L 103.1,189.2 L 107.0,180.0 L 110.9,165.4 L 114.8,148.9 L 118.8,148.3 L 122.7,153.6 L 126.6,169.9 L 130.5,217.8 L 134.5,233.2 L 138.4,211.6 L 142.3,213.6 L 146.2,193.4 L 150.1,269.8 L 154.1,279.1 L 158.0,244.9 L 161.9,264.5 L 165.8,161.2 L 169.8,145.2 L 173.7,140.8 L 177.6,127.6 L 181.5,145.2 L 185.4,156.2 L 189.4,125.9 L 193.3,161.8 L 197.2,157.8 L 201.1,130.7 L 205.1,155.9 L 209.0,185.3 L 212.9,194.8 L 216.8,167.4 L 220.7,136.6 L 224.7,112.2 L 228.6,103.2 L 232.5,150.8 L 236.4,177.4 L 240.4,165.4 L 244.3,117.0 L 248.2,183.3 L 252.1,198.2 L 256.1,220.6 L 260.0,222.5 L 263.9,253.3 L 267.8,239.3 L 271.7,294.5 L 275.7,274.6 L 279.6,330.9 L 283.5,328.1 L 287.4,331.7 L 291.4,323.9 L 295.3,246.6 L 299.2,221.7 L 303.1,246.9 L 307.0,279.6 L 311.0,250.2 L 314.9,248.6 L 318.8,266.8 L 322.7,264.0 L 326.7,280.2 L 330.6,292.0 L 334.5,244.4 L 338.4,253.3 L 342.3,266.5 L 346.3,306.0 L 350.2,297.0 L 354.1,298.1 L 358.0,248.3 L 362.0,199.6 L 365.9,197.9 L 369.8,229.0 L 373.7,234.6 L 377.7,223.6 L 381.6,192.3 L 385.5,190.9 L 389.4,190.6 L 393.3,220.0 L 397.3,232.6 L 401.2,185.6 L 405.1,154.5 L 409.0,183.0 L 413.0,178.8 L 416.9,178.3 L 420.8,199.3 L 424.7,194.2 L 428.6,151.4 L 432.6,238.2 L 436.5,222.2 L 440.4,252.2 L 444.3,313.8 L 448.3,283.3 L 452.2,227.3 L 456.1,237.1 L 460.0,274.3 L 463.9,314.1 L 467.9,327.8 L 471.8,300.9 L 475.7,305.1 L 479.6,252.2 L 483.6,245.5 L 487.5,257.8 L 491.4,265.4 L 495.3,303.4 L 499.3,268.7 L 503.2,227.6 L 507.1,310.2 L 511.0,311.0 L 514.9,324.7 L 518.9,323.0 L 522.8,321.9 L 526.7,331.7 L 530.6,320.0 L 534.6,318.3 L 538.5,321.4 L 542.4,323.9 L 546.3,328.1 L 550.2,325.0 L 554.2,330.6 L 558.1,239.6 L 562.0,265.6 L 565.9,257.2 L 569.9,250.5 L 573.8,273.8 L 577.7,242.4 L 581.6,251.1 L 585.5,285.5 L 589.5,273.2 L 593.4,208.2 L 597.3,161.5 L 601.2,129.8 L 605.2,129.6 L 609.1,135.4 L 613.0,142.4 L 616.9,130.7 L 620.9,103.8 L 624.8,87.8 L 628.7,150.3 L 632.6,126.8 L 636.5,132.1 L 640.5,117.0 L 644.4,171.6 L 648.3,157.6 L 652.2,181.4 L 656.2,254.4 L 660.1,239.0 L 664.0,252.5" fill="none" stroke="#1D4ED8" stroke-width="2.3"><title>中证全指 6年滚动PB分位 (2014–2026)</title></path>
+<g class="pt"><title>2015顶 96℃ (2015-06)</title>
+<circle cx="122.7" cy="62.1" r="4.2" fill="#B45309" stroke="#FFFFFF" stroke-width="1.5"/>
+<text x="132.7" y="54.1" font-size="12.5" font-weight="600" fill="#B45309">2015顶 96℃</text>
+</g>
+<g class="pt"><title>2018顶 85% (2018-01)</title>
+<circle cx="244.3" cy="94.8" r="4.2" fill="#1E3A8A" stroke="#FFFFFF" stroke-width="1.5"/>
+<text x="240.3" y="82.8" font-size="12.5" font-weight="600" fill="#1E3A8A">2018顶 85%</text>
+</g>
+<g class="pt"><title>2019底 −2℃ (2019-01)</title>
+<circle cx="291.4" cy="337.6" r="4.2" fill="#B45309" stroke="#FFFFFF" stroke-width="1.5"/>
+<text x="299.4" y="352.6" font-size="12.5" font-weight="600" fill="#B45309">2019底 −2℃</text>
+</g>
+<g class="pt"><title>2021顶 84℃ (2021-02)</title>
+<circle cx="389.4" cy="98.2" r="4.2" fill="#B45309" stroke="#FFFFFF" stroke-width="1.5"/>
+<text x="395.4" y="88.2" font-size="12.5" font-weight="600" fill="#B45309">2021顶 84℃</text>
+</g>
+<g class="pt"><title>2024底 −9℃ (2024-02)</title>
+<circle cx="530.6" cy="357.5" r="4.2" fill="#B91C1C" stroke="#FFFFFF" stroke-width="1.5"/>
+<text x="500.6" y="373.5" font-size="12.5" font-weight="600" fill="#B91C1C">2024底 −9℃</text>
+</g>
+<g class="pt"><title>2026顶 85% (2026-06)</title>
+<circle cx="640.5" cy="93.2" r="4.2" fill="#1E3A8A" stroke="#FFFFFF" stroke-width="1.5"/>
+<text x="598.5" y="82.2" font-size="12.5" font-weight="600" fill="#1E3A8A">2026顶 85%</text>
+</g>
+<text x="16" y="206.0" transform="rotate(-90 16 206.0)" text-anchor="middle" font-size="12.5" fill="#475569">分位 (%) / 温度 (℃)</text>
+</svg>
+      <figcaption>月频采样（2014-01 至 2026-12）。万得全A 6年滚动分位自 2022 年起具备完整窗口。数据来源：理杏仁中证全指/万得全A日频 PB 及好买温度计。</figcaption>
+    </figure>
+
+    <p>采用最朴素的<strong>简单 30/70 策略</strong>（6 年 PB 分位 ≤30% 满仓买入，≥70% 清仓转买中债新综合）遍历 5–10 年滚动窗口，结果呈现单峰结构：<strong>6 年窗口</strong>取得中证全指 PB 最高年化 <strong>17.42%</strong> 与夏普 <strong>0.84</strong>（最大回撤 −34.32%）。窗口缩短至 5 年会因过早切换而错失主升段（年化降至 14.28%）；拉长至 8–10 年则因囊括 2015 年 3.51 倍极端高 PB，导致 2018、2021 顶部均无法触发 70% 卖出线，完整吃下熊市跌幅，最大回撤恶化至 <strong>−55.65%</strong>、夏普跌至 0.50。因此全篇锁定 <strong>6 年滚动窗口</strong>。</p>
+
+    <figure>
+      <div class="fig-title">6 年滚动窗口斩获 17.42% 年化与 0.84 夏普，8 年以上因 2015 极值拖累失效</div>
+      <svg viewBox="0 0 680 390" width="100%" role="img" aria-label="简单30/70策略在不同滚动分位窗口下的年化收益与夏普比率">
+<g font-size="13" fill="#334155">
+<rect x="56" y="11" width="14" height="12" fill="#1D4ED8" rx="1"/>
+<text x="76" y="21">中证全指 PB 年化 (%)</text>
+<rect x="232" y="11" width="14" height="12" fill="#94A3B8" rx="1"/>
+<text x="252" y="21">沪深300 PB 年化 (%)</text>
+<line x1="406" y1="17" x2="428" y2="17" stroke="#B45309" stroke-width="2.5"/>
+<circle cx="417" cy="17" r="3.5" fill="#B45309"/>
+<text x="434" y="21">全指夏普 (右轴)</text>
+</g>
+<rect x="156.7" y="42" width="82.7" height="300" fill="#DBEAFE" opacity="0.45"/>
+<line x1="56" y1="342.0" x2="624" y2="342.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="48" y="346.0" text-anchor="end" font-size="13" fill="#475569" font-family="var(--font-mono)">0%</text>
+<line x1="56" y1="273.8" x2="624" y2="273.8" stroke="#E2E8F0" stroke-width="1"/>
+<text x="48" y="277.8" text-anchor="end" font-size="13" fill="#475569" font-family="var(--font-mono)">5%</text>
+<line x1="56" y1="205.6" x2="624" y2="205.6" stroke="#E2E8F0" stroke-width="1"/>
+<text x="48" y="209.6" text-anchor="end" font-size="13" fill="#475569" font-family="var(--font-mono)">10%</text>
+<line x1="56" y1="137.5" x2="624" y2="137.5" stroke="#E2E8F0" stroke-width="1"/>
+<text x="48" y="141.5" text-anchor="end" font-size="13" fill="#475569" font-family="var(--font-mono)">15%</text>
+<line x1="56" y1="69.3" x2="624" y2="69.3" stroke="#E2E8F0" stroke-width="1"/>
+<text x="48" y="73.3" text-anchor="end" font-size="13" fill="#475569" font-family="var(--font-mono)">20%</text>
+<text x="632" y="346.0" text-anchor="start" font-size="13" fill="#78350F" font-family="var(--font-mono)">0.00</text>
+<text x="632" y="274.6" text-anchor="start" font-size="13" fill="#78350F" font-family="var(--font-mono)">0.25</text>
+<text x="632" y="203.1" text-anchor="start" font-size="13" fill="#78350F" font-family="var(--font-mono)">0.50</text>
+<text x="632" y="131.7" text-anchor="start" font-size="13" fill="#78350F" font-family="var(--font-mono)">0.75</text>
+<text x="632" y="60.3" text-anchor="start" font-size="13" fill="#78350F" font-family="var(--font-mono)">1.00</text>
+<g class="pt"><title>中证全指 5Y窗口：年化 14.28%，最大回撤 -34.32%，夏普 0.72</title>
+<rect x="75.3" y="147.3" width="26" height="194.7" fill="#1D4ED8" rx="2"/>
+<text x="88.3" y="141.3" text-anchor="middle" font-size="12.5" font-weight="600" fill="#1E3A8A" font-family="var(--font-mono)">14.3</text>
+</g>
+<g class="pt"><title>沪深300 5Y窗口：年化 14.51%，最大回撤 -34.32%，夏普 0.73</title>
+<rect x="105.3" y="144.1" width="26" height="197.9" fill="#94A3B8" rx="2"/>
+<text x="118.3" y="138.1" text-anchor="middle" font-size="12" fill="#475569" font-family="var(--font-mono)">14.5</text>
+</g>
+<text x="103.3" y="364" text-anchor="middle" font-size="13.5" font-weight="500" fill="#334155" font-family="var(--font-mono)">5年</text>
+<g class="pt"><title>中证全指 6Y窗口：年化 17.42%，最大回撤 -34.32%，夏普 0.84</title>
+<rect x="170.0" y="104.5" width="26" height="237.5" fill="#1E3A8A" rx="2"/>
+<text x="183.0" y="98.5" text-anchor="middle" font-size="12.5" font-weight="600" fill="#1E3A8A" font-family="var(--font-mono)">17.4</text>
+</g>
+<g class="pt"><title>沪深300 6Y窗口：年化 17.35%，最大回撤 -34.32%，夏普 0.84</title>
+<rect x="200.0" y="105.4" width="26" height="236.6" fill="#94A3B8" rx="2"/>
+<text x="213.0" y="99.4" text-anchor="middle" font-size="12" fill="#475569" font-family="var(--font-mono)">17.4</text>
+</g>
+<text x="198.0" y="364" text-anchor="middle" font-size="13.5" font-weight="700" fill="#1E3A8A" font-family="var(--font-mono)">6年</text>
+<g class="pt"><title>中证全指 7Y窗口：年化 15.56%，最大回撤 -36.88%，夏普 0.72</title>
+<rect x="264.7" y="129.8" width="26" height="212.2" fill="#1D4ED8" rx="2"/>
+<text x="277.7" y="123.8" text-anchor="middle" font-size="12.5" font-weight="600" fill="#1E3A8A" font-family="var(--font-mono)">15.6</text>
+</g>
+<g class="pt"><title>沪深300 7Y窗口：年化 17.94%，最大回撤 -34.32%，夏普 0.86</title>
+<rect x="294.7" y="97.4" width="26" height="244.6" fill="#94A3B8" rx="2"/>
+<text x="307.7" y="91.4" text-anchor="middle" font-size="12" fill="#475569" font-family="var(--font-mono)">17.9</text>
+</g>
+<text x="292.7" y="364" text-anchor="middle" font-size="13.5" font-weight="500" fill="#334155" font-family="var(--font-mono)">7年</text>
+<g class="pt"><title>中证全指 8Y窗口：年化 14.68%，最大回撤 -48.94%，夏普 0.58</title>
+<rect x="359.3" y="141.8" width="26" height="200.2" fill="#1D4ED8" rx="2"/>
+<text x="372.3" y="135.8" text-anchor="middle" font-size="12.5" font-weight="600" fill="#1E3A8A" font-family="var(--font-mono)">14.7</text>
+</g>
+<g class="pt"><title>沪深300 8Y窗口：年化 9.68%，最大回撤 -55.65%，夏普 0.33</title>
+<rect x="389.3" y="210.0" width="26" height="132.0" fill="#94A3B8" rx="2"/>
+<text x="402.3" y="204.0" text-anchor="middle" font-size="12" fill="#475569" font-family="var(--font-mono)">9.7</text>
+</g>
+<text x="387.3" y="364" text-anchor="middle" font-size="13.5" font-weight="500" fill="#334155" font-family="var(--font-mono)">8年</text>
+<g class="pt"><title>中证全指 9Y窗口：年化 13.13%，最大回撤 -55.65%，夏普 0.50</title>
+<rect x="454.0" y="163.0" width="26" height="179.0" fill="#1D4ED8" rx="2"/>
+<text x="467.0" y="157.0" text-anchor="middle" font-size="12.5" font-weight="600" fill="#1E3A8A" font-family="var(--font-mono)">13.1</text>
+</g>
+<g class="pt"><title>沪深300 9Y窗口：年化 10.41%，最大回撤 -55.65%，夏普 0.36</title>
+<rect x="484.0" y="200.0" width="26" height="142.0" fill="#94A3B8" rx="2"/>
+<text x="497.0" y="194.0" text-anchor="middle" font-size="12" fill="#475569" font-family="var(--font-mono)">10.4</text>
+</g>
+<text x="482.0" y="364" text-anchor="middle" font-size="13.5" font-weight="500" fill="#334155" font-family="var(--font-mono)">9年</text>
+<g class="pt"><title>中证全指 10Y窗口：年化 13.17%，最大回撤 -55.65%，夏普 0.50</title>
+<rect x="548.7" y="162.4" width="26" height="179.6" fill="#1D4ED8" rx="2"/>
+<text x="561.7" y="156.4" text-anchor="middle" font-size="12.5" font-weight="600" fill="#1E3A8A" font-family="var(--font-mono)">13.2</text>
+</g>
+<g class="pt"><title>沪深300 10Y窗口：年化 10.84%，最大回撤 -55.65%，夏普 0.38</title>
+<rect x="578.7" y="194.2" width="26" height="147.8" fill="#94A3B8" rx="2"/>
+<text x="591.7" y="188.2" text-anchor="middle" font-size="12" fill="#475569" font-family="var(--font-mono)">10.8</text>
+</g>
+<text x="576.7" y="364" text-anchor="middle" font-size="13.5" font-weight="500" fill="#334155" font-family="var(--font-mono)">10年</text>
+<path d="M 103.3,136.3 L 198.0,102.0 L 292.7,136.3 L 387.3,176.3 L 482.0,199.1 L 576.7,199.1" fill="none" stroke="#B45309" stroke-width="2.4"/>
+<g class="pt"><title>5Y 窗口全指夏普 0.72</title>
+<circle cx="103.3" cy="136.3" r="4.2" fill="#B45309" stroke="#FFFFFF" stroke-width="1.5"/>
+<text x="103.3" y="126.3" text-anchor="middle" font-size="12" font-weight="700" fill="#78350F" font-family="var(--font-mono)">0.72</text>
+</g>
+<g class="pt"><title>6Y 窗口全指夏普 0.84</title>
+<circle cx="198.0" cy="102.0" r="4.2" fill="#B45309" stroke="#FFFFFF" stroke-width="1.5"/>
+<text x="198.0" y="90.0" text-anchor="middle" font-size="12" font-weight="700" fill="#78350F" font-family="var(--font-mono)">0.84</text>
+</g>
+<g class="pt"><title>7Y 窗口全指夏普 0.72</title>
+<circle cx="292.7" cy="136.3" r="4.2" fill="#B45309" stroke="#FFFFFF" stroke-width="1.5"/>
+<text x="292.7" y="126.3" text-anchor="middle" font-size="12" font-weight="700" fill="#78350F" font-family="var(--font-mono)">0.72</text>
+</g>
+<g class="pt"><title>8Y 窗口全指夏普 0.58</title>
+<circle cx="387.3" cy="176.3" r="4.2" fill="#B45309" stroke="#FFFFFF" stroke-width="1.5"/>
+<text x="387.3" y="166.3" text-anchor="middle" font-size="12" font-weight="700" fill="#78350F" font-family="var(--font-mono)">0.58</text>
+</g>
+<g class="pt"><title>9Y 窗口全指夏普 0.50</title>
+<circle cx="482.0" cy="199.1" r="4.2" fill="#B45309" stroke="#FFFFFF" stroke-width="1.5"/>
+<text x="482.0" y="189.1" text-anchor="middle" font-size="12" font-weight="700" fill="#78350F" font-family="var(--font-mono)">0.50</text>
+</g>
+<g class="pt"><title>10Y 窗口全指夏普 0.50</title>
+<circle cx="576.7" cy="199.1" r="4.2" fill="#B45309" stroke="#FFFFFF" stroke-width="1.5"/>
+<text x="576.7" y="189.1" text-anchor="middle" font-size="12" font-weight="700" fill="#78350F" font-family="var(--font-mono)">0.50</text>
+</g>
+<text x="198.0" y="382" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1E3A8A">↑ 6年窗口最契合A股完整牛熊周期</text>
+</svg>
+      <figcaption>测试标的：50% 沪深300全收益 + 50% 双创50(拼创业板)全收益，空仓买入中债新综合。数据区间：2013-12-31 至 2026-12-18。</figcaption>
+    </figure>
+  </section>
+
+  <section class="sec-s">
+    <h2>A股渐进择时：20/10 优于 30/15，0℃ 借债至 200% 将年化拉升至 27.28%</h2>
+    <p>在 6 年中证全指 PB 分位框架下，策略按「无杠杆分批 → 借债加杠杆 → 两级卖出」三步递进验证。首先，无杠杆 2 级买入中，<strong>20%/10%</strong>（≤20% 半仓、≤10% 满仓）在年化（19.74% vs 18.98%）与夏普（1.04 vs 0.97）上全面优于 30%/15%，原因是避开了熊市中段的过早接刀。其次，引入两级卖出（首次 ≥70% 且温度 ≥70℃ 减半仓；温度 ≥90℃ 或回落跌破 70%/70℃ 清仓锁定）较单级 70% 一刀切多吃主升浪尾部，年化再增 0.63–0.67 个百分点且不增回撤。</p>
+    <p>最核心的收益跃迁来自<strong>2 级零息借债</strong>（从组合 30% 中债仓位借入）：当 6 年 PB 分位 ≤5% 加仓至 <strong>150%</strong>、好买温度 ≤0℃ 加仓至 <strong>200%</strong>，待分位回升至 ≥35% 时归还杠杆回到 100%。全周期仅 320 个交易日（约 10% 时间）处于 200% 满配，便将 A 股单资产 13 年净值从买入持有的 <strong>2.59×</strong> 放大至 <strong>22.80×</strong>（年化 27.28%，夏普 1.06），水下修复时长反而从 66.9 个月压缩至 19.9 个月。</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>A股 50/50 策略演进（6Y 中证全指 PB）</th>
+            <th class="num">累计净值</th>
+            <th class="num">年化收益</th>
+            <th class="num">最大回撤</th>
+            <th class="num">最长水下</th>
+            <th class="num">夏普</th>
+            <th class="num">5年最低年化</th>
+            <th class="num">调仓 / 均仓</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+          <td>买入持有基线 (100%)</td>
+          <td class="num">2.59×</td>
+          <td class="num">7.62%</td>
+          <td class="num neg">-55.65%</td>
+          <td class="num">66.9月</td>
+          <td class="num"><strong>0.23</strong></td>
+          <td class="num">-4.88%</td>
+          <td class="num">0次 / 100%</td>
+        </tr>
+<tr>
+          <td>简单30/70 (1级买卖, 100%)</td>
+          <td class="num">8.02×</td>
+          <td class="num">17.42%</td>
+          <td class="num neg">-34.32%</td>
+          <td class="num">37.6月</td>
+          <td class="num"><strong>0.84</strong></td>
+          <td class="num">4.26%</td>
+          <td class="num">8次 / 62%</td>
+        </tr>
+<tr>
+          <td>2级无杠杆 30/15 (2级卖出)</td>
+          <td class="num">9.52×</td>
+          <td class="num">18.98%</td>
+          <td class="num neg">-34.32%</td>
+          <td class="num">37.6月</td>
+          <td class="num"><strong>0.97</strong></td>
+          <td class="num">5.65%</td>
+          <td class="num">13次 / 65%</td>
+        </tr>
+<tr>
+          <td>2级无杠杆 20/10 (2级卖出)</td>
+          <td class="num">10.33×</td>
+          <td class="num">19.74%</td>
+          <td class="num neg">-34.32%</td>
+          <td class="num">37.6月</td>
+          <td class="num"><strong>1.04</strong></td>
+          <td class="num">6.49%</td>
+          <td class="num">13次 / 63%</td>
+        </tr>
+<tr>
+          <td>借债150% 30/15/5% (2级卖出)</td>
+          <td class="num">13.21×</td>
+          <td class="num">22.03%</td>
+          <td class="num neg">-37.77%</td>
+          <td class="num">20.2月</td>
+          <td class="num"><strong>0.95</strong></td>
+          <td class="num">7.69%</td>
+          <td class="num">20次 / 76%</td>
+        </tr>
+<tr>
+          <td>借债150% 20/10/5% (2级卖出)</td>
+          <td class="num">14.34×</td>
+          <td class="num">22.81%</td>
+          <td class="num neg">-37.77%</td>
+          <td class="num">20.2月</td>
+          <td class="num"><strong>1.01</strong></td>
+          <td class="num">8.55%</td>
+          <td class="num">20次 / 73%</td>
+        </tr>
+<tr>
+          <td>借债200% 30/15/5%/0℃ (2级卖出)</td>
+          <td class="num">20.28×</td>
+          <td class="num">26.13%</td>
+          <td class="num neg">-40.10%</td>
+          <td class="num">19.9月</td>
+          <td class="num"><strong>1.01</strong></td>
+          <td class="num">12.68%</td>
+          <td class="num">23次 / 81%</td>
+        </tr>
+<tr class="row-hi">
+          <td>借债200% 20/10/5%/0℃ (2级卖出)</td>
+          <td class="num">22.80×</td>
+          <td class="num">27.28%</td>
+          <td class="num neg">-40.10%</td>
+          <td class="num">19.9月</td>
+          <td class="num"><strong>1.06</strong></td>
+          <td class="num">14.38%</td>
+          <td class="num">22次 / 79%</td>
+        </tr>
+<tr>
+          <td>对照: 借债200% 20/10/5%/0℃ (1级卖出)</td>
+          <td class="num">21.30×</td>
+          <td class="num">26.61%</td>
+          <td class="num neg">-40.10%</td>
+          <td class="num">19.9月</td>
+          <td class="num"><strong>1.04</strong></td>
+          <td class="num">14.93%</td>
+          <td class="num">19次 / 73%</td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <figure>
+      <div class="fig-title">从买持 2.6× 到 200% 借债 22.8×，每一层规则均带来正向风险收益改善</div>
+      <svg viewBox="0 0 700 400" width="100%" role="img" aria-label="A股50/50组合五档策略对数净值演进曲线">
+<line x1="56" y1="331.6" x2="548" y2="331.6" stroke="#E2E8F0" stroke-width="1"/>
+<text x="48" y="335.6" text-anchor="end" font-size="13" fill="#475569" font-family="var(--font-mono)">1×</text>
+<line x1="56" y1="268.0" x2="548" y2="268.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="48" y="272.0" text-anchor="end" font-size="13" fill="#475569" font-family="var(--font-mono)">2×</text>
+<line x1="56" y1="184.0" x2="548" y2="184.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="48" y="188.0" text-anchor="end" font-size="13" fill="#475569" font-family="var(--font-mono)">5×</text>
+<line x1="56" y1="120.4" x2="548" y2="120.4" stroke="#E2E8F0" stroke-width="1"/>
+<text x="48" y="124.4" text-anchor="end" font-size="13" fill="#475569" font-family="var(--font-mono)">10×</text>
+<line x1="56" y1="56.9" x2="548" y2="56.9" stroke="#E2E8F0" stroke-width="1"/>
+<text x="48" y="60.9" text-anchor="end" font-size="13" fill="#475569" font-family="var(--font-mono)">20×</text>
+<line x1="93.8" y1="26" x2="93.8" y2="358" stroke="#F1F5F9" stroke-width="1"/>
+<text x="93.8" y="380" text-anchor="middle" font-size="13" fill="#475569" font-family="var(--font-mono)">2014</text>
+<line x1="169.5" y1="26" x2="169.5" y2="358" stroke="#F1F5F9" stroke-width="1"/>
+<text x="169.5" y="380" text-anchor="middle" font-size="13" fill="#475569" font-family="var(--font-mono)">2016</text>
+<line x1="245.2" y1="26" x2="245.2" y2="358" stroke="#F1F5F9" stroke-width="1"/>
+<text x="245.2" y="380" text-anchor="middle" font-size="13" fill="#475569" font-family="var(--font-mono)">2018</text>
+<line x1="320.9" y1="26" x2="320.9" y2="358" stroke="#F1F5F9" stroke-width="1"/>
+<text x="320.9" y="380" text-anchor="middle" font-size="13" fill="#475569" font-family="var(--font-mono)">2020</text>
+<line x1="396.6" y1="26" x2="396.6" y2="358" stroke="#F1F5F9" stroke-width="1"/>
+<text x="396.6" y="380" text-anchor="middle" font-size="13" fill="#475569" font-family="var(--font-mono)">2022</text>
+<line x1="472.3" y1="26" x2="472.3" y2="358" stroke="#F1F5F9" stroke-width="1"/>
+<text x="472.3" y="380" text-anchor="middle" font-size="13" fill="#475569" font-family="var(--font-mono)">2024</text>
+<line x1="548.0" y1="26" x2="548.0" y2="358" stroke="#F1F5F9" stroke-width="1"/>
+<text x="548.0" y="380" text-anchor="middle" font-size="13" fill="#475569" font-family="var(--font-mono)">2026</text>
+<path class="series-line" d="M 56.0,331.6 L 59.2,327.5 L 62.3,330.0 L 65.5,334.4 L 68.6,335.7 L 71.8,334.3 L 74.9,330.6 L 78.1,328.5 L 81.2,325.9 L 84.4,320.1 L 87.5,319.9 L 90.7,313.0 L 93.8,304.4 L 97.0,299.3 L 100.2,290.7 L 103.3,275.7 L 106.5,258.7 L 109.6,245.9 L 112.8,260.7 L 115.9,272.7 L 119.1,290.5 L 122.2,290.0 L 125.4,276.7 L 128.5,272.0 L 131.7,269.6 L 134.8,294.5 L 138.0,298.2 L 141.2,285.2 L 144.3,288.1 L 147.5,287.3 L 150.6,285.8 L 153.8,286.7 L 156.9,283.4 L 160.1,285.3 L 163.2,283.9 L 166.4,280.5 L 169.5,288.2 L 172.7,288.9 L 175.8,287.1 L 179.0,287.5 L 182.2,289.0 L 185.3,290.0 L 188.5,286.0 L 191.6,286.4 L 194.8,282.6 L 197.9,282.0 L 201.1,279.7 L 204.2,281.9 L 207.4,282.0 L 210.5,279.7 L 213.7,282.0 L 216.8,279.6 L 220.0,283.7 L 223.2,284.6 L 226.3,291.6 L 229.5,292.4 L 232.6,298.6 L 235.8,297.9 L 238.9,306.4 L 242.1,304.3 L 245.2,309.5 L 248.4,307.4 L 251.5,291.0 L 254.7,284.0 L 257.8,285.4 L 261.0,292.7 L 264.2,289.1 L 267.3,286.8 L 270.5,285.9 L 273.6,285.3 L 276.8,283.1 L 279.9,284.0 L 283.1,277.3 L 286.2,272.2 L 289.4,271.1 L 292.5,279.3 L 295.7,269.8 L 298.8,268.8 L 302.0,256.6 L 305.2,244.0 L 308.3,245.7 L 311.5,249.2 L 314.6,245.7 L 317.8,244.6 L 320.9,235.0 L 324.1,231.4 L 327.2,234.6 L 330.4,239.9 L 333.5,233.2 L 336.7,228.2 L 339.8,225.6 L 343.0,230.4 L 346.2,236.2 L 349.3,235.4 L 352.5,234.3 L 355.6,233.9 L 358.8,236.3 L 361.9,246.4 L 365.1,245.7 L 368.2,253.5 L 371.4,262.3 L 374.5,259.2 L 377.7,249.2 L 380.8,254.0 L 384.0,256.8 L 387.2,264.1 L 390.3,265.5 L 393.5,260.9 L 396.6,261.4 L 399.8,254.4 L 402.9,258.4 L 406.1,258.3 L 409.2,259.7 L 412.4,264.4 L 415.5,263.8 L 418.7,261.6 L 421.8,266.7 L 425.0,269.9 L 428.2,271.9 L 431.3,273.5 L 434.5,274.9 L 437.6,286.1 L 440.8,275.4 L 443.9,275.5 L 447.1,273.9 L 450.2,275.5 L 453.4,278.6 L 456.5,277.6 L 459.7,281.8 L 462.8,261.3 L 466.0,261.3 L 469.2,260.4 L 472.3,260.8 L 475.5,263.7 L 478.6,259.7 L 481.8,262.5 L 484.9,266.1 L 488.1,265.1 L 491.2,260.5 L 494.4,254.6 L 497.5,236.3 L 500.7,228.3 L 503.8,229.2 L 507.0,232.4 L 510.2,228.9 L 513.3,225.7 L 516.5,226.8 L 519.6,232.5 L 522.8,219.1 L 525.9,209.7 L 529.1,201.9 L 532.2,221.5 L 535.4,220.2 L 538.5,227.7 L 541.7,246.0 L 544.8,238.8 L 548.0,244.3" fill="none" stroke="#94A3B8" stroke-width="1.7" stroke-dasharray="3,3"><title>买入持有 (2.6×)</title></path>
+<path class="series-line" d="M 56.0,331.6 L 59.2,327.5 L 62.3,330.0 L 65.5,334.4 L 68.6,335.7 L 71.8,334.3 L 74.9,330.6 L 78.1,328.5 L 81.2,325.9 L 84.4,320.1 L 87.5,319.9 L 90.7,313.0 L 93.8,304.4 L 97.0,299.3 L 100.2,290.7 L 103.3,275.7 L 106.5,258.7 L 109.6,245.9 L 112.8,240.1 L 115.9,239.2 L 119.1,238.6 L 122.2,238.2 L 125.4,237.1 L 128.5,237.1 L 131.7,235.7 L 134.8,244.8 L 138.0,248.5 L 141.2,235.5 L 144.3,238.3 L 147.5,237.6 L 150.6,236.1 L 153.8,233.2 L 156.9,232.8 L 160.1,232.4 L 163.2,232.0 L 166.4,232.8 L 169.5,233.8 L 172.7,234.1 L 175.8,234.1 L 179.0,234.1 L 182.2,234.5 L 185.3,235.0 L 188.5,233.9 L 191.6,233.6 L 194.8,233.6 L 197.9,233.2 L 201.1,233.5 L 204.2,233.7 L 207.4,233.6 L 210.5,233.3 L 213.7,232.5 L 216.8,231.9 L 220.0,230.8 L 223.2,230.6 L 226.3,230.1 L 229.5,229.5 L 232.6,235.7 L 235.8,235.0 L 238.9,243.5 L 242.1,241.4 L 245.2,246.6 L 248.4,244.5 L 251.5,228.1 L 254.7,221.1 L 257.8,222.5 L 261.0,229.8 L 264.2,226.2 L 267.3,223.9 L 270.5,223.1 L 273.6,222.4 L 276.8,220.2 L 279.9,221.1 L 283.1,214.4 L 286.2,209.3 L 289.4,208.2 L 292.5,216.4 L 295.7,206.9 L 298.8,205.9 L 302.0,193.7 L 305.2,181.1 L 308.3,182.8 L 311.5,186.3 L 314.6,182.8 L 317.8,181.7 L 320.9,172.1 L 324.1,168.5 L 327.2,166.4 L 330.4,165.8 L 333.5,165.4 L 336.7,164.9 L 339.8,164.7 L 343.0,163.6 L 346.2,163.3 L 349.3,163.2 L 352.5,163.3 L 355.6,162.6 L 358.8,162.1 L 361.9,161.3 L 365.1,161.5 L 368.2,159.6 L 371.4,168.5 L 374.5,165.3 L 377.7,155.3 L 380.8,160.1 L 384.0,162.9 L 387.2,170.3 L 390.3,171.7 L 393.5,167.1 L 396.6,167.5 L 399.8,160.5 L 402.9,164.5 L 406.1,164.4 L 409.2,165.8 L 412.4,170.5 L 415.5,170.0 L 418.7,167.7 L 421.8,172.9 L 425.0,176.0 L 428.2,178.1 L 431.3,179.6 L 434.5,181.0 L 437.6,192.2 L 440.8,181.5 L 443.9,181.6 L 447.1,180.0 L 450.2,181.6 L 453.4,184.7 L 456.5,183.7 L 459.7,187.9 L 462.8,167.4 L 466.0,167.5 L 469.2,166.5 L 472.3,166.9 L 475.5,169.8 L 478.6,165.8 L 481.8,168.7 L 484.9,172.2 L 488.1,171.2 L 491.2,166.7 L 494.4,160.7 L 497.5,146.8 L 500.7,147.2 L 503.8,146.6 L 507.0,146.7 L 510.2,146.7 L 513.3,146.3 L 516.5,146.2 L 519.6,145.9 L 522.8,145.5 L 525.9,145.0 L 529.1,144.8 L 532.2,144.4 L 535.4,144.2 L 538.5,143.8 L 541.7,143.5 L 544.8,135.3 L 548.0,140.7" fill="none" stroke="#64748B" stroke-width="1.8" stroke-dasharray="5,3"><title>简单 30/70 (8.0×)</title></path>
+<path class="series-line" d="M 56.0,331.6 L 59.2,327.5 L 62.3,330.0 L 65.5,334.4 L 68.6,335.7 L 71.8,334.3 L 74.9,330.6 L 78.1,328.5 L 81.2,325.9 L 84.4,320.1 L 87.5,319.9 L 90.7,313.0 L 93.8,304.4 L 97.0,299.3 L 100.2,290.7 L 103.3,275.7 L 106.5,258.7 L 109.6,245.9 L 112.8,240.1 L 115.9,239.2 L 119.1,238.6 L 122.2,238.2 L 125.4,237.1 L 128.5,237.1 L 131.7,235.7 L 134.8,235.5 L 138.0,235.2 L 141.2,234.7 L 144.3,235.3 L 147.5,233.4 L 150.6,232.3 L 153.8,232.3 L 156.9,230.4 L 160.1,231.1 L 163.2,230.2 L 166.4,228.9 L 169.5,233.3 L 172.7,233.8 L 175.8,232.8 L 179.0,233.0 L 182.2,234.0 L 185.3,234.7 L 188.5,232.1 L 191.6,232.2 L 194.8,230.3 L 197.9,229.7 L 201.1,228.8 L 204.2,228.9 L 207.4,228.8 L 210.5,228.5 L 213.7,227.7 L 216.8,227.0 L 220.0,226.0 L 223.2,225.8 L 226.3,225.3 L 229.5,224.6 L 232.6,227.6 L 235.8,225.5 L 238.9,234.0 L 242.1,231.9 L 245.2,237.1 L 248.4,235.1 L 251.5,218.6 L 254.7,211.6 L 257.8,213.0 L 261.0,220.3 L 264.2,216.7 L 267.3,214.4 L 270.5,213.6 L 273.6,212.9 L 276.8,210.7 L 279.9,211.6 L 283.1,205.0 L 286.2,199.8 L 289.4,198.7 L 292.5,207.0 L 295.7,197.4 L 298.8,196.4 L 302.0,184.2 L 305.2,171.6 L 308.3,173.3 L 311.5,176.8 L 314.6,173.3 L 317.8,172.3 L 320.9,162.6 L 324.1,159.0 L 327.2,159.6 L 330.4,158.6 L 333.5,158.2 L 336.7,157.7 L 339.8,157.5 L 343.0,156.3 L 346.2,156.0 L 349.3,156.0 L 352.5,156.0 L 355.6,155.4 L 358.8,154.9 L 361.9,154.1 L 365.1,154.2 L 368.2,154.2 L 371.4,150.5 L 374.5,147.4 L 377.7,137.4 L 380.8,142.2 L 384.0,145.0 L 387.2,152.3 L 390.3,153.7 L 393.5,149.1 L 396.6,149.6 L 399.8,142.6 L 402.9,146.6 L 406.1,146.5 L 409.2,147.9 L 412.4,152.6 L 415.5,152.0 L 418.7,149.8 L 421.8,154.9 L 425.0,158.1 L 428.2,160.1 L 431.3,161.7 L 434.5,163.1 L 437.6,174.3 L 440.8,163.6 L 443.9,163.7 L 447.1,162.1 L 450.2,163.7 L 453.4,166.8 L 456.5,165.8 L 459.7,170.0 L 462.8,149.5 L 466.0,149.5 L 469.2,148.6 L 472.3,149.0 L 475.5,151.9 L 478.6,147.9 L 481.8,150.7 L 484.9,154.3 L 488.1,153.3 L 491.2,148.7 L 494.4,142.8 L 497.5,126.6 L 500.7,122.7 L 503.8,122.2 L 507.0,122.3 L 510.2,122.3 L 513.3,121.9 L 516.5,121.8 L 519.6,121.5 L 522.8,121.1 L 525.9,120.6 L 529.1,120.4 L 532.2,120.0 L 535.4,119.8 L 538.5,119.4 L 541.7,119.1 L 544.8,115.0 L 548.0,117.4" fill="none" stroke="#B45309" stroke-width="2.1"><title>2级无杠杆 (10.3×)</title></path>
+<path class="series-line" d="M 56.0,331.6 L 59.2,325.5 L 62.3,329.5 L 65.5,336.3 L 68.6,338.3 L 71.8,336.1 L 74.9,330.7 L 78.1,327.6 L 81.2,323.9 L 84.4,315.2 L 87.5,315.0 L 90.7,304.7 L 93.8,294.7 L 97.0,289.6 L 100.2,281.0 L 103.3,266.0 L 106.5,249.1 L 109.6,236.2 L 112.8,230.4 L 115.9,229.5 L 119.1,228.9 L 122.2,228.5 L 125.4,227.5 L 128.5,227.4 L 131.7,226.0 L 134.8,225.8 L 138.0,225.6 L 141.2,225.0 L 144.3,225.6 L 147.5,223.7 L 150.6,222.6 L 153.8,222.6 L 156.9,220.7 L 160.1,221.5 L 163.2,220.5 L 166.4,219.2 L 169.5,223.6 L 172.7,224.1 L 175.8,223.2 L 179.0,223.3 L 182.2,224.3 L 185.3,225.1 L 188.5,222.5 L 191.6,222.5 L 194.8,220.6 L 197.9,220.1 L 201.1,219.1 L 204.2,219.3 L 207.4,219.1 L 210.5,218.8 L 213.7,218.1 L 216.8,217.4 L 220.0,216.3 L 223.2,216.2 L 226.3,215.6 L 229.5,215.0 L 232.6,218.0 L 235.8,215.8 L 238.9,223.1 L 242.1,220.1 L 245.2,228.0 L 248.4,225.0 L 251.5,200.6 L 254.7,190.3 L 257.8,191.7 L 261.0,199.0 L 264.2,195.4 L 267.3,193.1 L 270.5,192.3 L 273.6,191.6 L 276.8,189.5 L 279.9,190.3 L 283.1,183.7 L 286.2,178.5 L 289.4,177.4 L 292.5,185.7 L 295.7,176.1 L 298.8,175.1 L 302.0,163.0 L 305.2,150.3 L 308.3,152.0 L 311.5,155.5 L 314.6,152.0 L 317.8,151.0 L 320.9,141.3 L 324.1,137.7 L 327.2,138.3 L 330.4,137.3 L 333.5,136.9 L 336.7,136.4 L 339.8,136.2 L 343.0,135.0 L 346.2,134.7 L 349.3,134.7 L 352.5,134.7 L 355.6,134.1 L 358.8,133.6 L 361.9,132.8 L 365.1,132.9 L 368.2,132.9 L 371.4,129.2 L 374.5,126.1 L 377.7,116.1 L 380.8,120.9 L 384.0,123.7 L 387.2,131.1 L 390.3,132.4 L 393.5,127.0 L 396.6,127.8 L 399.8,117.3 L 402.9,123.3 L 406.1,123.6 L 409.2,125.0 L 412.4,129.7 L 415.5,129.1 L 418.7,126.9 L 421.8,132.0 L 425.0,135.2 L 428.2,135.7 L 431.3,138.2 L 434.5,140.3 L 437.6,157.2 L 440.8,141.4 L 443.9,141.6 L 447.1,139.3 L 450.2,141.7 L 453.4,146.4 L 456.5,145.0 L 459.7,151.4 L 462.8,121.2 L 466.0,122.2 L 469.2,118.5 L 472.3,118.9 L 475.5,121.8 L 478.6,117.8 L 481.8,120.7 L 484.9,124.2 L 488.1,123.2 L 491.2,118.7 L 494.4,112.7 L 497.5,96.6 L 500.7,92.7 L 503.8,92.1 L 507.0,92.2 L 510.2,92.2 L 513.3,91.9 L 516.5,91.7 L 519.6,91.5 L 522.8,91.0 L 525.9,90.5 L 529.1,90.4 L 532.2,90.0 L 535.4,89.7 L 538.5,89.4 L 541.7,89.1 L 544.8,84.9 L 548.0,87.4" fill="none" stroke="#047857" stroke-width="2.2"><title>借债 150% (14.3×)</title></path>
+<path class="series-line" d="M 56.0,331.6 L 59.2,325.5 L 62.3,329.5 L 65.5,336.3 L 68.6,338.3 L 71.8,336.1 L 74.9,330.7 L 78.1,327.6 L 81.2,323.9 L 84.4,315.2 L 87.5,315.0 L 90.7,304.7 L 93.8,294.7 L 97.0,289.6 L 100.2,281.0 L 103.3,266.0 L 106.5,249.1 L 109.6,236.2 L 112.8,230.4 L 115.9,229.5 L 119.1,228.9 L 122.2,228.5 L 125.4,227.5 L 128.5,227.4 L 131.7,226.0 L 134.8,225.8 L 138.0,225.6 L 141.2,225.0 L 144.3,225.6 L 147.5,223.7 L 150.6,222.6 L 153.8,222.6 L 156.9,220.7 L 160.1,221.5 L 163.2,220.5 L 166.4,219.2 L 169.5,223.6 L 172.7,224.1 L 175.8,223.2 L 179.0,223.3 L 182.2,224.3 L 185.3,225.1 L 188.5,222.5 L 191.6,222.5 L 194.8,220.6 L 197.9,220.1 L 201.1,219.1 L 204.2,219.3 L 207.4,219.1 L 210.5,218.8 L 213.7,218.1 L 216.8,217.4 L 220.0,216.3 L 223.2,216.2 L 226.3,215.6 L 229.5,215.0 L 232.6,218.0 L 235.8,215.8 L 238.9,223.1 L 242.1,220.1 L 245.2,228.5 L 248.4,224.6 L 251.5,192.3 L 254.7,179.0 L 257.8,180.4 L 261.0,187.6 L 264.2,184.0 L 267.3,181.7 L 270.5,180.9 L 273.6,180.2 L 276.8,178.1 L 279.9,178.9 L 283.1,172.3 L 286.2,167.2 L 289.4,166.0 L 292.5,174.3 L 295.7,164.7 L 298.8,163.8 L 302.0,151.6 L 305.2,138.9 L 308.3,140.7 L 311.5,144.1 L 314.6,140.6 L 317.8,139.6 L 320.9,129.9 L 324.1,126.3 L 327.2,126.9 L 330.4,125.9 L 333.5,125.5 L 336.7,125.0 L 339.8,124.8 L 343.0,123.6 L 346.2,123.4 L 349.3,123.3 L 352.5,123.3 L 355.6,122.7 L 358.8,122.2 L 361.9,121.4 L 365.1,121.6 L 368.2,121.5 L 371.4,108.5 L 374.5,102.5 L 377.7,82.3 L 380.8,87.1 L 384.0,89.8 L 387.2,97.2 L 390.3,98.6 L 393.5,93.2 L 396.6,93.9 L 399.8,83.5 L 402.9,89.5 L 406.1,89.8 L 409.2,91.2 L 412.4,95.8 L 415.5,95.3 L 418.7,93.1 L 421.8,98.2 L 425.0,101.4 L 428.2,101.9 L 431.3,104.3 L 434.5,106.5 L 437.6,126.4 L 440.8,105.4 L 443.9,105.8 L 447.1,102.8 L 450.2,106.2 L 453.4,112.5 L 456.5,110.7 L 459.7,119.3 L 462.8,80.0 L 466.0,82.4 L 469.2,76.0 L 472.3,76.4 L 475.5,79.3 L 478.6,75.3 L 481.8,78.2 L 484.9,81.7 L 488.1,80.7 L 491.2,76.2 L 494.4,70.2 L 497.5,54.1 L 500.7,50.2 L 503.8,49.6 L 507.0,49.7 L 510.2,49.7 L 513.3,49.3 L 516.5,49.2 L 519.6,49.0 L 522.8,48.5 L 525.9,48.0 L 529.1,47.9 L 532.2,47.5 L 535.4,47.2 L 538.5,46.9 L 541.7,46.5 L 544.8,42.4 L 548.0,44.8" fill="none" stroke="#1D4ED8" stroke-width="2.8"><title>借债 200% (22.8×)</title></path>
+<circle cx="548.0" cy="44.8" r="3.2" fill="#1D4ED8"/>
+<text x="556" y="48.8" font-size="13" font-weight="600" fill="#1D4ED8">借债 200% (22.8×)</text>
+<circle cx="548.0" cy="87.4" r="3.2" fill="#047857"/>
+<text x="556" y="91.4" font-size="13" font-weight="600" fill="#047857">借债 150% (14.3×)</text>
+<circle cx="548.0" cy="117.4" r="3.2" fill="#B45309"/>
+<text x="556" y="121.4" font-size="13" font-weight="600" fill="#B45309">2级无杠杆 (10.3×)</text>
+<circle cx="548.0" cy="140.7" r="3.2" fill="#64748B"/>
+<text x="556" y="144.7" font-size="13" font-weight="600" fill="#64748B">简单 30/70 (8.0×)</text>
+<circle cx="548.0" cy="244.3" r="3.2" fill="#94A3B8"/>
+<text x="556" y="248.3" font-size="13" font-weight="600" fill="#94A3B8">买入持有 (2.6×)</text>
+<text x="16" y="192.0" transform="rotate(-90 16 192.0)" text-anchor="middle" font-size="12.5" fill="#475569">累计净值（对数坐标）</text>
+</svg>
+      <figcaption>对数净值曲线（2013-12-31 = 1.0），空仓资金计入中债新综合收益，借债利率为 0%。</figcaption>
+    </figure>
+
+    <h3>分指数指标匹配：PB 全面胜过 PE，统一全指 PB 收益最高</h3>
+    <p>将 20/10/5%/0℃ 两级卖出策略分别作用于<strong>沪深300</strong>与<strong>双创50（13年拼接及2020–2026纯7年）</strong>，交叉测试四大指数的 PB 与 PE 信号。结论高度一致：<strong>所有 PB 指标均大幅领先 PE 指标 5–9 个百分点/年</strong>，因为熊市底部盈利下滑会抬高 PE、造成系统性踏空（如 2024 年底中证全指 PE 分位仅 7% 但 2019 年底高达 16%）。</p>
+    <p>标的匹配上，<strong>沪深300</strong> 使用<strong>中证全指 6Y PB</strong> 综合最优（200% 封顶年化 <strong>24.04%</strong>，最大回撤 −28.90%，夏普 1.10），优于沪深300自身 PB（23.23%，回撤 −33.51%）。<strong>双创50</strong> 存在清晰取舍：若追求最大收益与极简执行，统一沿用<strong>中证全指 6Y PB（200%）</strong>在 13 年拼接与纯 7 年均夺冠（年化 <strong>28.80%</strong> / 24.18%，夏普 0.88 / 0.66），但单资产回撤达 −53.09%；若严格控制高波成长端回撤，改用<strong>创业板 6Y PB 且杠杆封顶 150%</strong> 可将双创最大回撤骤降 16 个百分点至 <strong>−37.00%</strong>（13 年年化 23.94%，夏普 0.83）。</p>
+
+    <figure>
+      <div class="fig-title">中证全指 6Y PB 在沪深300与双创50双双夺冠，创业板 PB 150% 将双创回撤压至 −37%</div>
+      <svg viewBox="0 0 700 440" width="100%" role="img" aria-label="沪深300与双创50使用不同PB与PE指标的年化收益与回撤对比">
+<g font-size="13" fill="#334155">
+<rect x="128" y="11" width="14" height="12" fill="#1D4ED8" rx="1"/>
+<text x="148" y="21">沪深300全收益 年化%</text>
+<rect x="304" y="11" width="14" height="12" fill="#B45309" rx="1"/>
+<text x="324" y="21">双创50(拼创业板) 年化%</text>
+<text x="496" y="21" fill="#475569">右标：年化 (最大回撤)</text>
+</g>
+<line x1="128.0" y1="42" x2="128.0" y2="406" stroke="#E2E8F0" stroke-width="1"/>
+<text x="128.0" y="426" text-anchor="middle" font-size="13" fill="#475569" font-family="var(--font-mono)">0%</text>
+<line x1="269.9" y1="42" x2="269.9" y2="406" stroke="#E2E8F0" stroke-width="1"/>
+<text x="269.9" y="426" text-anchor="middle" font-size="13" fill="#475569" font-family="var(--font-mono)">10%</text>
+<line x1="411.8" y1="42" x2="411.8" y2="406" stroke="#E2E8F0" stroke-width="1"/>
+<text x="411.8" y="426" text-anchor="middle" font-size="13" fill="#475569" font-family="var(--font-mono)">20%</text>
+<line x1="553.6" y1="42" x2="553.6" y2="406" stroke="#E2E8F0" stroke-width="1"/>
+<text x="553.6" y="426" text-anchor="middle" font-size="13" fill="#475569" font-family="var(--font-mono)">30%</text>
+<rect x="0" y="44.0" width="700" height="48.0" fill="#F1F5F9" opacity="0.75"/>
+<text x="118" y="72.0" text-anchor="end" font-size="13" font-weight="700" fill="#0F172A">中证全指 6Y PB</text>
+<g class="pt"><title>沪深300 · 中证全指 6Y PB：年化 24.04%，回撤 -28.90%，夏普 1.10</title>
+<rect x="128" y="50.5" width="341.1" height="16" fill="#1D4ED8" rx="2"/>
+<text x="475.1" y="63.0" font-size="12" fill="#1E3A8A" font-family="var(--font-mono)">24.0% (-29%)</text>
+</g>
+<g class="pt"><title>双创50 · 中证全指 6Y PB：年化 28.80%，回撤 -53.09%，夏普 0.88</title>
+<rect x="128" y="69.5" width="408.6" height="16" fill="#B45309" rx="2"/>
+<text x="542.6" y="82.0" font-size="12" fill="#78350F" font-family="var(--font-mono)">28.8% (-53%)</text>
+</g>
+<text x="118" y="124.0" text-anchor="end" font-size="13" font-weight="500" fill="#334155">沪深300 6Y PB</text>
+<g class="pt"><title>沪深300 · 沪深300 6Y PB：年化 23.23%，回撤 -33.51%，夏普 1.14</title>
+<rect x="128" y="102.5" width="329.6" height="16" fill="#1D4ED8" rx="2"/>
+<text x="463.6" y="115.0" font-size="12" fill="#1E3A8A" font-family="var(--font-mono)">23.2% (-34%)</text>
+</g>
+<g class="pt"><title>双创50 · 沪深300 6Y PB：年化 28.19%，回撤 -57.64%，夏普 0.92</title>
+<rect x="128" y="121.5" width="399.9" height="16" fill="#B45309" rx="2"/>
+<text x="533.9" y="134.0" font-size="12" fill="#78350F" font-family="var(--font-mono)">28.2% (-58%)</text>
+</g>
+<text x="118" y="176.0" text-anchor="end" font-size="13" font-weight="500" fill="#334155">万得全A 6Y PB</text>
+<g class="pt"><title>沪深300 · 万得全A 6Y PB：年化 22.09%，回撤 -31.39%，夏普 1.09</title>
+<rect x="128" y="154.5" width="313.4" height="16" fill="#1D4ED8" rx="2"/>
+<text x="447.4" y="167.0" font-size="12" fill="#1E3A8A" font-family="var(--font-mono)">22.1% (-31%)</text>
+</g>
+<g class="pt"><title>双创50 · 万得全A 6Y PB：年化 26.45%，回撤 -52.20%，夏普 0.86</title>
+<rect x="128" y="173.5" width="375.3" height="16" fill="#B45309" rx="2"/>
+<text x="509.3" y="186.0" font-size="12" fill="#78350F" font-family="var(--font-mono)">26.4% (-52%)</text>
+</g>
+<text x="118" y="228.0" text-anchor="end" font-size="13" font-weight="500" fill="#334155">创业板 PB (200%)</text>
+<g class="pt"><title>沪深300 · 创业板 PB (200%)：年化 17.27%，回撤 -29.89%，夏普 0.79</title>
+<rect x="128" y="206.5" width="245.0" height="16" fill="#1D4ED8" rx="2"/>
+<text x="379.0" y="219.0" font-size="12" fill="#1E3A8A" font-family="var(--font-mono)">17.3% (-30%)</text>
+</g>
+<g class="pt"><title>双创50 · 创业板 PB (200%)：年化 25.52%，回撤 -47.80%，夏普 0.76</title>
+<rect x="128" y="225.5" width="362.1" height="16" fill="#B45309" rx="2"/>
+<text x="496.1" y="238.0" font-size="12" fill="#78350F" font-family="var(--font-mono)">25.5% (-48%)</text>
+</g>
+<rect x="0" y="252.0" width="700" height="48.0" fill="#F1F5F9" opacity="0.75"/>
+<text x="118" y="280.0" text-anchor="end" font-size="13" font-weight="700" fill="#0F172A">创业板 PB (150%)</text>
+<g class="pt"><title>沪深300 · 创业板 PB (150%)：年化 15.59%，回撤 -22.62%，夏普 0.81</title>
+<rect x="128" y="258.5" width="221.2" height="16" fill="#1D4ED8" rx="2"/>
+<text x="355.2" y="271.0" font-size="12" fill="#1E3A8A" font-family="var(--font-mono)">15.6% (-23%)</text>
+</g>
+<g class="pt"><title>双创50 · 创业板 PB (150%)：年化 23.94%，回撤 -37.00%，夏普 0.83</title>
+<rect x="128" y="277.5" width="339.6" height="16" fill="#B45309" rx="2"/>
+<text x="473.6" y="290.0" font-size="12" fill="#78350F" font-family="var(--font-mono)">23.9% (-37%)</text>
+</g>
+<text x="118" y="332.0" text-anchor="end" font-size="13" font-weight="500" fill="#334155">中证全指 6Y PE</text>
+<g class="pt"><title>沪深300 · 中证全指 6Y PE：年化 18.85%，回撤 -29.46%，夏普 1.08</title>
+<rect x="128" y="310.5" width="267.4" height="16" fill="#1D4ED8" rx="2"/>
+<text x="401.4" y="323.0" font-size="12" fill="#1E3A8A" font-family="var(--font-mono)">18.9% (-29%)</text>
+</g>
+<g class="pt"><title>双创50 · 中证全指 6Y PE：年化 23.43%，回撤 -48.12%，夏普 0.95</title>
+<rect x="128" y="329.5" width="332.4" height="16" fill="#B45309" rx="2"/>
+<text x="466.4" y="342.0" font-size="12" fill="#78350F" font-family="var(--font-mono)">23.4% (-48%)</text>
+</g>
+<text x="118" y="384.0" text-anchor="end" font-size="13" font-weight="500" fill="#334155">沪深300 6Y PE</text>
+<g class="pt"><title>沪深300 · 沪深300 6Y PE：年化 14.59%，回撤 -27.84%，夏普 0.93</title>
+<rect x="128" y="362.5" width="207.0" height="16" fill="#1D4ED8" rx="2"/>
+<text x="341.0" y="375.0" font-size="12" fill="#1E3A8A" font-family="var(--font-mono)">14.6% (-28%)</text>
+</g>
+<g class="pt"><title>双创50 · 沪深300 6Y PE：年化 14.94%，回撤 -50.61%，夏普 0.64</title>
+<rect x="128" y="381.5" width="212.0" height="16" fill="#B45309" rx="2"/>
+<text x="346.0" y="394.0" font-size="12" fill="#78350F" font-family="var(--font-mono)">14.9% (-51%)</text>
+</g>
+</svg>
+      <figcaption>测试规则统一为 20/10/5%/0℃ 2级卖出（13年拼接口径 2013-12-31 至 2026-12-18）。除注明 150% 外均为 200% 封顶。</figcaption>
+    </figure>
+  
+    <h3>主推配置落地：沪深300（15%）+ 双创50（7.5%）+ 001480（7.5%）</h3>
+    <p>在宽基择时框架验证成立后，为在不增加组合换手与回撤的前提下进一步增厚成长端超额，主推方案将 30% A 股目标预算拆分为<strong>沪深300（15%）+ 双创50（7.5%）+ 财通成长优选混合A（001480，7.5%，成立前以双创50全收益拼接）</strong>。其中，沪深300 与双创50 统一沿用<strong>中证全指（000985）6 年总市值加权 PB 分位 + 好买温度计</strong>；而 001480 聚焦中小盘成长风格，与全指大盘权重股估值周期存在错位，因此采用完全一致的 <code>20/10/5%/0℃ + 35%还债 + 两级卖出</code> 阈值，但估值锚定改为<strong>月频检查创业板指（399006）6 年 PB 中位数分位 + 好买温度计</strong>，避免被头部权重股失真拖累。</p>
+    <div class="callout-box">
+      <strong>实证增厚（2013-12-31 至 2026-12-18，全空仓直买中债新综合、借债封顶 200%）：</strong>与纯宽基对照（沪深300 15% + 双创50 15%）相比，主推 A 股子账户累计净值由 <strong>7.10×</strong>（年化 16.32%、最大回撤 −41.21%、夏普 0.72）跃升至 <strong>10.62×</strong>（年化 <strong>20.00%</strong>、最大回撤收窄至 <strong>−39.58%</strong>、夏普 <strong>0.85</strong>）；若采用无杠杆保守版（上限 100%），A 股子账户亦录得 <strong>5.21×</strong>（年化 13.58%、最大回撤 −24.40%、夏普 0.82），远胜同标的买入持有（2.52× / 7.39% / −55.54% / 夏普 0.34）。合入五类资产总组合后，合入五类资产总组合后，主推五资产方案累计净值达 <strong>22.23×</strong>（年化 27.03%）。
+    </div>
+
+  </section>
+
+  <section class="sec-s">
+    <h2>非A类资产独立回测：美股双动量 5% 缓冲、黄金中债买持、比特币减半领跑</h2>
+    <p>其余四类资产均通过超长历史周期与参数稳健性审计后定稿，同样严格遵守<strong>一切空仓/清仓资金直接买入中债新综合财富指数</strong>的统一资金规则。四类资产分工明确：中债零择时承担底仓、闲置现金停泊池与 A 股借债弹药库；黄金零择时提供跨周期低相关对冲；美股用双动量 5% 缓冲兼顾牛市复利与熊市防守；比特币用减半时间窗锁定周期主升浪并规避熊市深跌。</p>
+
+    <div class="asset-strip">
+      <div class="asset-col">
+        <div class="asset-title">中债（中债新综合财富 · B&amp;H）</div>
+        <div class="asset-big">4.66%</div>
+        <div class="asset-meta">累计 1.80× · 回撤 −3.57%<br>夏普 <strong>2.31</strong> · YTM 1.63% / 久期 6.15Y<br>不做择时，承接全组合所有空仓现金</div>
+      </div>
+      <div class="asset-col">
+        <div class="asset-title">黄金（零参数买入持有 · B&amp;H）</div>
+        <div class="asset-big">9.35%</div>
+        <div class="asset-meta">累计 3.19× · 回撤 −37.59%<br>夏普 <strong>0.51</strong> · 标普月相关性仅 0.01<br>55.3 年审计：24 组择时窗口全部跑输</div>
+      </div>
+      <div class="asset-col amber">
+        <div class="asset-title">美股（SPY/NDX 双动量 5% 缓冲）</div>
+        <div class="asset-big">17.79%</div>
+        <div class="asset-meta">累计 8.35×（50/50 买持 7.24× / 16.49%）<br>回撤 −28.45%（买持 −29.88%）<br>夏普 <strong>0.84</strong> · 双负清仓直买中债新综合</div>
+      </div>
+      <div class="asset-col accent">
+        <div class="asset-title">比特币（减半前 12M – 后 18M）</div>
+        <div class="asset-big">82.18%</div>
+        <div class="asset-meta">累计 2,381.97×（买持 110.72× / 43.78%）<br>回撤 −61.36%（买持 −82.35%）<br>夏普 <strong>1.41</strong>（买持 0.87）· 窗口外买中债</div>
+      </div>
+    </div>
+
+    <div class="split-note">
+      <div>
+        <h3>美股择时体系筛选：四大流派超长周期对照与双动量 5% 缓冲胜出</h3>
+      </div>
+      <div>
+        <p>立足美股买入持有基线，将独立择时研究拉长至 <strong>Shiller 56.8 年（1970–2026）与 76.8 年（1950–2026）标普全收益</strong>、以及 <strong>2000–2026（27 年日频 SPY / NDX 全收益）</strong>，横向检验估值、趋势均线、波动率管理与动量轮动四大流派：<strong>纯估值类（CAPE / ECY）</strong>因美股科技股轻资产化与股票回购抬升估值中枢，不仅在 1995–2000、2017–2026 长牛中长期踏空，且在 2008 金融危机前未触及高估线、照吃深跌；<strong>纯均线类（10 月 / 200 日均线）</strong>虽能规避慢熊，但在 2010–2026 V 型快牛中滞后与震荡磨损严重；<strong>波动率管理类</strong>则依赖高频缩放敞口，实盘交易摩擦高。</p>
+        <p>最终胜出的是<strong>SPY / NDX 双动量叠加 5% 防乒乓缓冲</strong>：以「12 个月美元全收益双双 ≤0% 清仓直买中债新综合」充当绝对动量熊市熔断，以「任一转正切入更强者、持仓中仅当另一标的领先 &gt;5% 才换仓」捕获科技与大盘风格轮动。在 2000–2026 严苛 0% 现金口径下，5% 缓冲将累计净值从无缓冲的 17.10× 单调提升至 <strong>20.56×</strong>，切换次数从 40 次锐减至 <strong>14 次</strong>，单月假信号从 10 次压降至仅 <strong>2 次</strong>；在 2014–2026 人民币口径（空仓买中债）下做到 <strong>8.35×（年化 17.79%、夏普 0.84）</strong>，全面跑赢 50/50 买持（7.24× / 16.49%）。</p>
+      </div>
+    </div>
+
+    <figure>
+      <div class="fig-title">27 年压力测试：5% 防乒乓缓冲在 SPY/NDX 轮动中实现收益与换手单调改善</div>
+      <svg viewBox="0 0 720 340" width="100%" role="img" aria-label="美股双动量27年防乒乓缓冲带对比">
+<line x1="178.0" y1="22" x2="178.0" y2="306" stroke="#E5E7EB" stroke-width="1"/>
+<text x="178.0" y="330" text-anchor="middle" font-size="13" fill="#52525B" font-family="IBM Plex Mono, monospace">0×</text>
+<line x1="272.1" y1="22" x2="272.1" y2="306" stroke="#E5E7EB" stroke-width="1"/>
+<text x="272.1" y="330" text-anchor="middle" font-size="13" fill="#52525B" font-family="IBM Plex Mono, monospace">5×</text>
+<line x1="366.2" y1="22" x2="366.2" y2="306" stroke="#E5E7EB" stroke-width="1"/>
+<text x="366.2" y="330" text-anchor="middle" font-size="13" fill="#52525B" font-family="IBM Plex Mono, monospace">10×</text>
+<line x1="460.3" y1="22" x2="460.3" y2="306" stroke="#E5E7EB" stroke-width="1"/>
+<text x="460.3" y="330" text-anchor="middle" font-size="13" fill="#52525B" font-family="IBM Plex Mono, monospace">15×</text>
+<line x1="554.4" y1="22" x2="554.4" y2="306" stroke="#E5E7EB" stroke-width="1"/>
+<text x="554.4" y="330" text-anchor="middle" font-size="13" fill="#52525B" font-family="IBM Plex Mono, monospace">20×</text>
+<text x="166" y="55.4" text-anchor="end" font-size="13.5" font-weight="500" fill="#27272A">50/50 买持基线</text>
+<rect class="bar" x="178" y="35.1" width="171.2" height="30.7" fill="#94A3B8" rx="2"><title>50/50 买持基线: 9.10× (0次 · −68.6%)</title></rect>
+<text x="357.2" y="55.4" font-size="13" font-weight="500" fill="#27272A" font-family="IBM Plex Mono, monospace">9.10× · 0次 · −68.6%</text>
+<text x="166" y="112.2" text-anchor="end" font-size="13.5" font-weight="500" fill="#27272A">双动量 · 无缓冲</text>
+<rect class="bar" x="178" y="91.9" width="321.8" height="30.7" fill="#64748B" rx="2"><title>双动量 · 无缓冲: 17.10× (40次 (乒乓10次))</title></rect>
+<text x="507.8" y="112.2" font-size="13" font-weight="500" fill="#27272A" font-family="IBM Plex Mono, monospace">17.10× · 40次 (乒乓10次)</text>
+<text x="166" y="169.0" text-anchor="end" font-size="13.5" font-weight="500" fill="#27272A">双动量 · 2% 缓冲</text>
+<rect class="bar" x="178" y="148.7" width="359.4" height="30.7" fill="#3B82F6" rx="2"><title>双动量 · 2% 缓冲: 19.10× (22次 (乒乓3次))</title></rect>
+<text x="545.4" y="169.0" font-size="13" font-weight="500" fill="#27272A" font-family="IBM Plex Mono, monospace">19.10× · 22次 (乒乓3次)</text>
+<text x="166" y="225.8" text-anchor="end" font-size="13.5" font-weight="500" fill="#27272A">双动量 · 3% 缓冲</text>
+<rect class="bar" x="178" y="205.5" width="374.3" height="30.7" fill="#1D4ED8" rx="2"><title>双动量 · 3% 缓冲: 19.89× (18次 (乒乓2次))</title></rect>
+<text x="560.3" y="225.8" font-size="13" font-weight="500" fill="#27272A" font-family="IBM Plex Mono, monospace">19.89× · 18次 (乒乓2次)</text>
+<text x="166" y="282.6" text-anchor="end" font-size="13.5" font-weight="700" fill="#0C3B66">双动量 · 5% 缓冲</text>
+<rect class="bar" x="178" y="262.3" width="386.9" height="30.7" fill="#0F4C81" rx="2"><title>双动量 · 5% 缓冲: 20.56× (14次 (乒乓2次))</title></rect>
+<text x="572.9" y="282.6" font-size="13" font-weight="700" fill="#0C3B66" font-family="IBM Plex Mono, monospace">20.56× · 14次 (乒乓2次)</text>
+</svg>
+      <figcaption>2000-01 至 2026-12（27 年日频，美元纯现金 0% 严苛口径，单边费率 0.05%）。合入五类资产组合后空仓资金直接买入中债新综合进一步增厚收益。</figcaption>
+    </figure>
+
+    <div class="split-note">
+      <div>
+        <h3>为何黄金与中债坚持零参数买入持有</h3>
+      </div>
+      <div>
+        <p><strong>黄金（15%）：</strong>基于 LBMA 55.3 年（1971–2026）全样本审计，在 6M–18M 共 24 组均线与动量参数网格中，2014–2026 区间内<strong>全部 24 组择时均跑输买入持有</strong>；同时黄金与 10Y TIPS 实际利率的相关性已由 2006–2021 的 <strong>−0.91</strong> 剧烈翻正至 2022–2026 的 <strong>+0.47</strong>（央行购金与地缘定价主导），宏观因子择时失效。保留零参数买持即可享受其与标普500 仅 0.01 的极低相关性。<strong>中债（30%）：</strong>24.7 年（2002–2026）长牛夏普高达 2.31、最大回撤仅 −3.57%，任何择时都会损失复利票息并破坏其作为全组合「空仓现金停泊池 + A 股借债弹药库」的底座职能。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="band">
+    <h2>五类资产集成与再平衡机制：22.23× 累计净值，仅 3 次调仓</h2>
+    <p>将上述五类资产策略按 <strong>30% A股（沪深300 15% + 双创50 7.5% + 001480 7.5%）/ 30% 中债 / 20% 美股 / 15% 黄金 / 5% 比特币</strong> 集成，所有资产空仓/清仓资金统一直接买入中债新综合财富指数，A 股极寒底部直接划转中债基础仓位余额的 50%/100%（按 A 股内部 2:1:1 分配，借出停止计息、天然不超额），并在<strong>每年最后一个交易日检查逻辑预算权重，仅当任一大类绝对偏离 ≥10 个百分点（±10pp）时将五大类一次性再平衡回 30/30/20/15/5</strong>。</p>
+    <p>组合集成呈现出三大核心优势：第一，<strong>收益跃升</strong>——主推五资产方案累计净值达 <strong>22.23×</strong>（年化 <strong>27.03%</strong>），为同标的买持基线（7.06× / 16.28%）的 <strong>3.1 倍</strong>，且滚动 5 年最低年化达 <strong>+15.15%</strong>（买持基线仅 +7.70%）；第二，<strong>回撤收敛</strong>——总组合最大回撤（<strong>-20.57%</strong>）低于买持基线（-21.88%），水下修复期从 27.1 个月压缩至 <strong>14.5 个月</strong>，且在 2022 全球股债双杀年逆势录得 <strong>+6.03%</strong>（买持基线 -8.75%）；第三，<strong>极低维护成本</strong>——近 13 年仅触发 <strong>3 次</strong>大类再平衡，避免频繁硬调过早卖飞比特币与成长股主升段。</p>
+
+    <figure>
+      <div class="fig-title">全清仓资金转中债叠加年末 ±10pp 再平衡，主推五资产达 22.23×（买持基线的 3.1 倍），无BTC·35%A股达 6.17×</div>
+      <svg viewBox="0 0 700 420" width="100%" role="img" aria-label="五类资产集成组合与买入持有基线对数净值曲线对比">
+<line x1="56" y1="356.3" x2="548" y2="356.3" stroke="#E2E8F0" stroke-width="1"/>
+<text x="48" y="360.3" text-anchor="end" font-size="11.5" font-family="JetBrains Mono, monospace" fill="#64748B">1×</text>
+<line x1="56" y1="289.2" x2="548" y2="289.2" stroke="#E2E8F0" stroke-width="1"/>
+<text x="48" y="293.2" text-anchor="end" font-size="11.5" font-family="JetBrains Mono, monospace" fill="#64748B">2×</text>
+<line x1="56" y1="200.6" x2="548" y2="200.6" stroke="#E2E8F0" stroke-width="1"/>
+<text x="48" y="204.6" text-anchor="end" font-size="11.5" font-family="JetBrains Mono, monospace" fill="#64748B">5×</text>
+<line x1="56" y1="133.6" x2="548" y2="133.6" stroke="#E2E8F0" stroke-width="1"/>
+<text x="48" y="137.6" text-anchor="end" font-size="11.5" font-family="JetBrains Mono, monospace" fill="#64748B">10×</text>
+<line x1="56" y1="66.5" x2="548" y2="66.5" stroke="#E2E8F0" stroke-width="1"/>
+<text x="48" y="70.5" text-anchor="end" font-size="11.5" font-family="JetBrains Mono, monospace" fill="#64748B">20×</text>
+<line x1="59.2" y1="372" x2="59.2" y2="377" stroke="#94A3B8" stroke-width="1"/>
+<text x="59.2" y="391" text-anchor="middle" font-size="11.5" font-family="JetBrains Mono, monospace" fill="#64748B">2014</text>
+<line x1="134.8" y1="372" x2="134.8" y2="377" stroke="#94A3B8" stroke-width="1"/>
+<text x="134.8" y="391" text-anchor="middle" font-size="11.5" font-family="JetBrains Mono, monospace" fill="#64748B">2016</text>
+<line x1="210.5" y1="372" x2="210.5" y2="377" stroke="#94A3B8" stroke-width="1"/>
+<text x="210.5" y="391" text-anchor="middle" font-size="11.5" font-family="JetBrains Mono, monospace" fill="#64748B">2018</text>
+<line x1="286.2" y1="372" x2="286.2" y2="377" stroke="#94A3B8" stroke-width="1"/>
+<text x="286.2" y="391" text-anchor="middle" font-size="11.5" font-family="JetBrains Mono, monospace" fill="#64748B">2020</text>
+<line x1="361.9" y1="372" x2="361.9" y2="377" stroke="#94A3B8" stroke-width="1"/>
+<text x="361.9" y="391" text-anchor="middle" font-size="11.5" font-family="JetBrains Mono, monospace" fill="#64748B">2022</text>
+<line x1="437.6" y1="372" x2="437.6" y2="377" stroke="#94A3B8" stroke-width="1"/>
+<text x="437.6" y="391" text-anchor="middle" font-size="11.5" font-family="JetBrains Mono, monospace" fill="#64748B">2024</text>
+<line x1="513.3" y1="372" x2="513.3" y2="377" stroke="#94A3B8" stroke-width="1"/>
+<text x="513.3" y="391" text-anchor="middle" font-size="11.5" font-family="JetBrains Mono, monospace" fill="#64748B">2026</text>
+<line x1="207.4" y1="34" x2="207.4" y2="372" stroke="#93C5FD" stroke-width="1.2" stroke-dasharray="4,3"/>
+<text x="207.4" y="26" text-anchor="middle" font-size="11" fill="#1D4ED8" font-weight="600">再平衡 2017</text>
+<line x1="320.9" y1="34" x2="320.9" y2="372" stroke="#93C5FD" stroke-width="1.2" stroke-dasharray="4,3"/>
+<text x="320.9" y="26" text-anchor="middle" font-size="11" fill="#1D4ED8" font-weight="600">再平衡 2020</text>
+<line x1="472.3" y1="34" x2="472.3" y2="372" stroke="#93C5FD" stroke-width="1.2" stroke-dasharray="4,3"/>
+<text x="472.3" y="26" text-anchor="middle" font-size="11" fill="#1D4ED8" font-weight="600">再平衡 2024</text>
+<line x1="56" y1="372" x2="548" y2="372" stroke="#94A3B8" stroke-width="1.2"/>
+<path d="M56.0,356.3 L59.2,355.5 L62.3,353.5 L65.5,355.3 L68.6,355.0 L71.8,354.0 L74.9,351.4 L78.1,350.5 L81.2,348.9 L84.4,347.6 L87.5,346.9 L90.7,342.5 L93.8,338.0 L97.0,336.3 L100.2,333.4 L103.3,330.7 L106.5,329.4 L109.6,328.5 L112.8,329.0 L115.9,328.0 L119.1,328.4 L122.2,328.7 L125.4,324.5 L128.5,324.1 L131.7,322.2 L134.8,323.2 L138.0,321.1 L141.2,321.2 L144.3,321.2 L147.5,319.7 L150.6,316.3 L153.8,315.1 L156.9,315.7 L160.1,315.3 L163.2,313.6 L166.4,312.3 L169.5,310.6 L172.7,311.0 L175.8,306.2 L179.0,307.5 L182.2,304.0 L185.3,292.4 L188.5,290.3 L191.6,285.6 L194.8,268.9 L197.9,273.1 L201.1,254.1 L204.2,230.3 L207.4,208.8 L210.5,207.5 L213.7,207.6 L216.8,208.0 L220.0,206.8 L223.2,205.6 L226.3,204.6 L229.5,202.8 L232.6,202.4 L235.8,201.7 L238.9,204.3 L242.1,203.8 L245.2,206.8 L248.4,204.4 L251.5,192.7 L254.7,188.7 L257.8,188.8 L261.0,192.3 L264.2,186.1 L267.3,184.4 L270.5,181.5 L273.6,180.7 L276.8,179.0 L279.9,180.2 L283.1,176.4 L286.2,171.3 L289.4,170.6 L292.5,177.3 L295.7,168.2 L298.8,167.2 L302.0,160.5 L305.2,153.2 L308.3,152.1 L311.5,155.9 L314.6,155.1 L317.8,151.3 L320.9,144.1 L324.1,143.2 L327.2,142.0 L330.4,138.7 L333.5,137.7 L336.7,140.4 L339.8,139.9 L343.0,137.2 L346.2,135.3 L349.3,137.4 L352.5,133.4 L355.6,132.4 L358.8,131.5 L361.9,133.7 L365.1,133.6 L368.2,132.6 L371.4,130.0 L374.5,128.8 L377.7,124.0 L380.8,125.4 L384.0,125.8 L387.2,127.8 L390.3,128.2 L393.5,125.9 L396.6,125.9 L399.8,122.8 L402.9,124.3 L406.1,123.3 L409.2,122.7 L412.4,122.0 L415.5,118.7 L418.7,118.0 L421.8,119.6 L425.0,121.5 L428.2,119.2 L431.3,117.4 L434.5,115.0 L437.6,118.4 L440.8,104.9 L443.9,100.4 L447.1,102.0 L450.2,99.5 L453.4,100.5 L456.5,100.0 L459.7,104.7 L462.8,93.4 L466.0,89.2 L469.2,80.7 L472.3,79.9 L475.5,79.1 L478.6,81.1 L481.8,83.5 L484.9,81.9 L488.1,80.8 L491.2,76.6 L494.4,71.0 L497.5,61.9 L500.7,58.1 L503.8,57.0 L507.0,56.6 L510.2,56.7 L513.3,54.4 L516.5,53.5 L519.6,56.2 L522.8,54.0 L525.9,52.4 L529.1,54.3 L532.2,55.5 L535.4,53.1 L538.5,53.5 L541.7,55.9 L544.8,56.8 L548.0,56.3" fill="none" stroke="#0B3D91" stroke-width="2.6" stroke-linejoin="round"/>
+<path d="M56.0,356.3 L59.2,355.5 L62.3,353.5 L65.5,355.3 L68.6,355.0 L71.8,354.0 L74.9,351.4 L78.1,350.5 L81.2,348.9 L84.4,347.6 L87.5,346.9 L90.7,342.5 L93.8,338.0 L97.0,335.9 L100.2,333.3 L103.3,331.5 L106.5,330.2 L109.6,329.3 L112.8,329.8 L115.9,329.0 L119.1,329.3 L122.2,329.7 L125.4,325.2 L128.5,324.9 L131.7,322.9 L134.8,323.4 L138.0,320.9 L141.2,321.1 L144.3,320.9 L147.5,320.1 L150.6,316.8 L153.8,315.4 L156.9,316.0 L160.1,315.6 L163.2,314.4 L166.4,313.9 L169.5,312.5 L172.7,312.3 L175.8,309.4 L179.0,309.9 L182.2,308.3 L185.3,303.5 L188.5,302.9 L191.6,300.2 L194.8,292.5 L197.9,294.3 L201.1,284.9 L204.2,272.2 L207.4,259.6 L210.5,258.3 L213.7,258.4 L216.8,258.7 L220.0,257.6 L223.2,256.4 L226.3,255.4 L229.5,253.6 L232.6,253.2 L235.8,252.4 L238.9,255.1 L242.1,254.5 L245.2,257.6 L248.4,255.1 L251.5,243.2 L254.7,239.3 L257.8,239.3 L261.0,243.0 L264.2,236.9 L267.3,235.1 L270.5,232.3 L273.6,231.4 L276.8,229.8 L279.9,230.9 L283.1,227.0 L286.2,222.7 L289.4,222.4 L292.5,227.9 L295.7,219.4 L298.8,217.8 L302.0,212.7 L305.2,205.7 L308.3,204.5 L311.5,208.3 L314.6,207.2 L317.8,202.9 L320.9,194.8 L324.1,193.9 L327.2,192.7 L330.4,189.4 L333.5,188.4 L336.7,191.1 L339.8,190.6 L343.0,187.9 L346.2,186.1 L349.3,188.2 L352.5,184.2 L355.6,183.2 L358.8,182.3 L361.9,184.3 L365.1,184.0 L368.2,183.0 L371.4,180.2 L374.5,178.9 L377.7,173.9 L380.8,175.4 L384.0,175.9 L387.2,177.9 L390.3,178.4 L393.5,175.9 L396.6,175.8 L399.8,172.9 L402.9,174.4 L406.1,173.2 L409.2,172.7 L412.4,171.3 L415.5,168.4 L418.7,167.4 L421.8,168.4 L425.0,170.6 L428.2,169.2 L431.3,167.5 L434.5,165.4 L437.6,169.5 L440.8,158.3 L443.9,154.9 L447.1,154.6 L450.2,153.4 L453.4,153.5 L456.5,153.7 L459.7,157.8 L462.8,145.3 L466.0,141.7 L469.2,136.9 L472.3,135.3 L475.5,134.5 L478.6,136.6 L481.8,139.0 L484.9,137.4 L488.1,136.3 L491.2,132.0 L494.4,126.4 L497.5,117.3 L500.7,113.5 L503.8,112.4 L507.0,112.0 L510.2,112.2 L513.3,110.2 L516.5,109.7 L519.6,112.0 L522.8,109.5 L525.9,107.6 L529.1,109.1 L532.2,110.4 L535.4,108.2 L538.5,108.4 L541.7,110.7 L544.8,111.5 L548.0,111.0" fill="none" stroke="#7C3AED" stroke-width="1.8" stroke-dasharray="6,3" stroke-linejoin="round"/>
+<path d="M56.0,356.3 L59.2,354.8 L62.3,353.1 L65.5,354.3 L68.6,353.9 L71.8,353.2 L74.9,350.6 L78.1,351.1 L81.2,349.5 L84.4,349.1 L87.5,349.2 L90.7,345.5 L93.8,342.6 L97.0,341.1 L100.2,337.3 L103.3,333.1 L106.5,325.7 L109.6,319.4 L112.8,326.9 L115.9,330.4 L119.1,334.8 L122.2,335.6 L125.4,328.5 L128.5,326.4 L131.7,324.4 L134.8,332.0 L138.0,330.3 L141.2,326.8 L144.3,325.9 L147.5,324.9 L150.6,320.4 L153.8,319.4 L156.9,319.8 L160.1,319.8 L163.2,318.4 L166.4,317.4 L169.5,316.5 L172.7,316.2 L175.8,313.0 L179.0,313.1 L182.2,311.9 L185.3,307.7 L188.5,305.7 L191.6,303.6 L194.8,295.7 L197.9,296.9 L201.1,287.7 L204.2,275.4 L207.4,262.6 L210.5,262.5 L213.7,264.8 L216.8,266.4 L220.0,266.0 L223.2,266.0 L226.3,267.5 L229.5,265.3 L232.6,266.4 L235.8,265.9 L238.9,268.4 L242.1,268.3 L245.2,270.6 L248.4,268.8 L251.5,262.0 L254.7,259.5 L257.8,258.0 L261.0,256.9 L264.2,249.1 L267.3,249.5 L270.5,247.1 L273.6,247.8 L276.8,245.9 L279.9,247.5 L283.1,244.9 L286.2,241.4 L289.4,241.6 L292.5,248.1 L295.7,240.0 L298.8,238.7 L302.0,234.5 L305.2,227.3 L308.3,227.0 L311.5,230.6 L314.6,229.3 L317.8,225.1 L320.9,216.6 L324.1,215.5 L327.2,214.0 L330.4,212.4 L333.5,210.2 L336.7,211.3 L339.8,211.4 L343.0,209.5 L346.2,206.7 L349.3,209.9 L352.5,205.8 L355.6,206.8 L358.8,207.5 L361.9,212.0 L365.1,210.6 L368.2,210.5 L371.4,214.0 L374.5,214.3 L377.7,214.5 L380.8,213.0 L384.0,214.6 L387.2,218.3 L390.3,217.2 L393.5,214.5 L396.6,216.3 L399.8,212.2 L402.9,212.9 L406.1,210.0 L409.2,209.3 L412.4,210.1 L415.5,207.3 L418.7,207.5 L421.8,208.9 L425.0,211.2 L428.2,209.4 L431.3,207.6 L434.5,205.1 L437.6,207.9 L440.8,200.2 L443.9,196.8 L447.1,197.2 L450.2,195.6 L453.4,195.6 L456.5,194.5 L459.7,196.6 L462.8,189.9 L466.0,187.2 L469.2,182.8 L472.3,182.5 L475.5,181.5 L478.6,182.4 L481.8,183.6 L484.9,182.5 L488.1,181.4 L491.2,178.4 L494.4,174.6 L497.5,167.5 L500.7,163.0 L503.8,160.9 L507.0,162.7 L510.2,160.9 L513.3,158.3 L516.5,158.7 L519.6,162.1 L522.8,155.1 L525.9,149.8 L529.1,146.7 L532.2,156.3 L535.4,151.8 L538.5,154.8 L541.7,164.3 L544.8,164.9 L548.0,167.2" fill="none" stroke="#B45309" stroke-width="1.9" stroke-dasharray="2,3" stroke-linejoin="round"/>
+<path d="M56.0,356.3 L59.2,355.5 L62.3,353.6 L65.5,355.5 L68.6,355.2 L71.8,354.1 L74.9,351.4 L78.1,350.4 L81.2,348.7 L84.4,347.3 L87.5,346.5 L90.7,341.9 L93.8,336.9 L97.0,335.2 L100.2,332.0 L103.3,328.7 L106.5,327.4 L109.6,326.6 L112.8,327.0 L115.9,326.2 L119.1,325.9 L122.2,326.2 L125.4,323.3 L128.5,323.7 L131.7,322.6 L134.8,322.5 L138.0,320.7 L141.2,320.5 L144.3,320.8 L147.5,320.9 L150.6,319.0 L153.8,317.4 L156.9,317.2 L160.1,317.2 L163.2,316.9 L166.4,317.0 L169.5,318.3 L172.7,317.7 L175.8,316.1 L179.0,316.0 L182.2,315.6 L185.3,315.3 L188.5,315.3 L191.6,314.2 L194.8,313.4 L197.9,313.4 L201.1,312.5 L204.2,312.3 L207.4,312.2 L210.5,310.9 L213.7,311.1 L216.8,311.5 L220.0,310.4 L223.2,309.1 L226.3,308.0 L229.5,306.2 L232.6,305.8 L235.8,304.9 L238.9,308.1 L242.1,307.6 L245.2,310.9 L248.4,308.3 L251.5,296.4 L254.7,292.4 L257.8,292.3 L261.0,296.6 L264.2,292.1 L267.3,289.0 L270.5,285.9 L273.6,284.4 L276.8,283.1 L279.9,283.6 L283.1,279.2 L286.2,274.6 L289.4,274.3 L292.5,280.2 L295.7,271.7 L298.8,271.0 L302.0,263.7 L305.2,256.7 L308.3,255.5 L311.5,259.2 L314.6,259.4 L317.8,257.6 L320.9,253.1 L324.1,252.9 L327.2,253.7 L330.4,252.5 L333.5,251.1 L336.7,250.4 L339.8,249.6 L343.0,248.0 L346.2,246.8 L349.3,248.4 L352.5,247.1 L355.6,246.3 L358.8,245.4 L361.9,247.7 L365.1,247.6 L368.2,246.5 L371.4,243.6 L374.5,242.2 L377.7,236.8 L380.8,238.6 L384.0,239.1 L387.2,241.5 L390.3,242.1 L393.5,239.4 L396.6,239.4 L399.8,235.9 L402.9,237.7 L406.1,236.7 L409.2,236.5 L412.4,235.5 L415.5,233.2 L418.7,231.8 L421.8,232.8 L425.0,235.3 L428.2,235.5 L431.3,234.3 L434.5,233.1 L437.6,237.5 L440.8,227.9 L443.9,225.5 L447.1,224.3 L450.2,223.6 L453.4,222.7 L456.5,223.5 L459.7,227.1 L462.8,214.3 L466.0,211.5 L469.2,208.9 L472.3,207.0 L475.5,206.6 L478.6,208.3 L481.8,211.5 L484.9,210.7 L488.1,210.0 L491.2,204.9 L494.4,198.4 L497.5,187.0 L500.7,182.9 L503.8,181.6 L507.0,181.4 L510.2,181.6 L513.3,179.6 L516.5,179.1 L519.6,181.4 L522.8,178.9 L525.9,177.0 L529.1,178.5 L532.2,179.8 L535.4,177.6 L538.5,177.8 L541.7,180.1 L544.8,180.8 L548.0,180.3" fill="none" stroke="#0F766E" stroke-width="2.2" stroke-linejoin="round"/>
+<text x="556" y="60.3" font-size="11.5" font-weight="700" fill="#0B3D91">主推五资产 22.23×</text>
+<text x="556" y="115.0" font-size="11.5" font-weight="700" fill="#7C3AED">每年固定再平衡 12.64×</text>
+<text x="556" y="171.2" font-size="11.5" font-weight="700" fill="#B45309">五资产买持基线 7.06×</text>
+<text x="556" y="188.2" font-size="11.5" font-weight="700" fill="#0F766E">无BTC·35%A股 6.17×</text>
+</svg>
+      <figcaption>五类资产集成组合对数净值曲线（2013-12-31 至 2026-12-18，人民币全收益，所有美元资产按历史 USD/CNY 折算）。蓝色虚线标示推荐组合 13 年间仅触发的 3 次大类再平衡。</figcaption>
+    </figure>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>组合方案（30% A股 / 30% 中债 / 20% 美股 / 15% 黄金 / 5% BTC）</th>
+            <th class="num">累计净值</th>
+            <th class="num">年化收益</th>
+            <th class="num">最大回撤</th>
+            <th class="num">最长水下</th>
+            <th class="num">夏普</th>
+            <th class="num">5年最低年化</th>
+            <th class="num">再平衡</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>五资产买持基线（30/30/20/15/5，无择时，每年硬调）</td>
+            <td class="num"><strong>7.06×</strong></td>
+            <td class="num"><strong>16.28%</strong></td>
+            <td class="num neg">-21.88%</td>
+            <td class="num">27.1月</td>
+            <td class="num"><strong>1.17</strong></td>
+            <td class="num">+7.70%</td>
+            <td class="num">12次</td>
+          </tr>
+          <tr>
+            <td>再平衡对照 · 每年年底固定硬调（偏离阈值 0pp）</td>
+            <td class="num"><strong>12.64×</strong></td>
+            <td class="num"><strong>21.61%</strong></td>
+            <td class="num neg">-13.67%</td>
+            <td class="num">14.1月</td>
+            <td class="num"><strong>1.70</strong></td>
+            <td class="num">+14.72%</td>
+            <td class="num">12次</td>
+          </tr>
+          <tr class="row-hi">
+            <td>主推五资产方案（300 15%+双创 7.5%+001480 7.5%，±10pp）</td>
+            <td class="num"><strong>22.23×</strong></td>
+            <td class="num"><strong>27.03%</strong></td>
+            <td class="num neg">-20.57%</td>
+            <td class="num">14.5月</td>
+            <td class="num"><strong>1.67</strong></td>
+            <td class="num">+15.15%</td>
+            <td class="num">3次</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <figure>
+      <div class="fig-title">择时与中债停泊化解 2018、2022、2026 回调，2022 年逆势录得 +6.03%</div>
+      <svg viewBox="0 0 700 470" width="100%" role="img" aria-label="推荐组合与同标的买持基线的动态回撤与年度收益率对比">
+<rect x="56" y="6" width="12" height="3" fill="#0B3D91"/>
+<text x="72" y="11" font-size="11.5" font-weight="700" fill="#0B3D91">推荐组合（月频最大回撤 −21.15%）</text>
+<rect x="291" y="6" width="12" height="3" fill="#B45309"/>
+<text x="307" y="11" font-size="11.5" font-weight="600" fill="#B45309">同标的买持基线（最大回撤 −24.51%）</text>
+<line x1="56" y1="28.0" x2="678" y2="28.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="48" y="32.0" text-anchor="end" font-size="11" font-family="JetBrains Mono, monospace" fill="#64748B">0%</text>
+<line x1="56" y1="85.9" x2="678" y2="85.9" stroke="#E2E8F0" stroke-width="1"/>
+<text x="48" y="89.9" text-anchor="end" font-size="11" font-family="JetBrains Mono, monospace" fill="#64748B">-10%</text>
+<line x1="56" y1="143.7" x2="678" y2="143.7" stroke="#E2E8F0" stroke-width="1"/>
+<text x="48" y="147.7" text-anchor="end" font-size="11" font-family="JetBrains Mono, monospace" fill="#64748B">-20%</text>
+<path d="M56.0,28.0 L60.0,28.0 L64.0,28.0 L68.0,35.4 L71.9,33.1 L75.9,28.8 L79.9,28.0 L83.9,30.9 L87.9,28.0 L91.9,28.0 L95.9,28.3 L99.9,28.0 L103.8,28.0 L107.8,28.0 L111.8,28.0 L115.8,28.0 L119.8,28.0 L123.8,28.0 L127.8,71.0 L131.8,90.1 L135.7,113.0 L139.7,117.2 L143.7,79.9 L147.7,68.5 L151.7,56.9 L155.7,98.4 L159.7,89.4 L163.7,70.4 L167.6,65.6 L171.6,59.7 L175.6,33.8 L179.6,28.0 L183.6,30.8 L187.6,30.8 L191.6,28.0 L195.6,28.0 L199.5,28.0 L203.5,28.0 L207.5,28.0 L211.5,28.9 L215.5,28.0 L219.5,28.0 L223.5,28.0 L227.4,28.0 L231.4,28.0 L235.4,35.0 L239.4,28.0 L243.4,28.0 L247.4,28.0 L251.4,28.0 L255.4,41.6 L259.3,50.7 L263.3,48.7 L267.3,48.5 L271.3,57.2 L275.3,44.6 L279.3,50.9 L283.3,47.9 L287.3,62.4 L291.2,61.7 L295.2,74.8 L299.2,64.3 L303.2,28.0 L307.2,28.0 L311.2,28.0 L315.2,28.0 L319.2,28.0 L323.1,30.8 L327.1,28.0 L331.1,31.8 L335.1,28.0 L339.1,37.9 L343.1,28.0 L347.1,28.0 L351.1,29.1 L355.0,66.2 L359.0,28.0 L363.0,28.0 L367.0,28.0 L371.0,28.0 L375.0,28.0 L379.0,49.1 L382.9,41.5 L386.9,28.0 L390.9,28.0 L394.9,28.0 L398.9,28.0 L402.9,28.0 L406.9,28.0 L410.9,34.7 L414.8,35.3 L418.8,28.0 L422.8,28.0 L426.8,46.8 L430.8,28.0 L434.8,33.7 L438.8,37.7 L442.8,63.4 L446.7,55.6 L450.7,54.9 L454.7,74.8 L458.7,76.6 L462.7,77.4 L466.7,69.0 L470.7,77.9 L474.7,97.7 L478.6,92.0 L482.6,77.3 L486.6,87.5 L490.6,65.0 L494.6,68.4 L498.6,52.3 L502.6,48.1 L506.6,52.7 L510.5,36.8 L514.5,37.9 L518.5,45.8 L522.5,58.9 L526.5,48.7 L530.5,38.1 L534.5,28.0 L538.4,44.7 L542.4,28.0 L546.4,28.0 L550.4,30.4 L554.4,28.0 L558.4,28.4 L562.4,28.0 L566.4,40.8 L570.3,28.0 L574.3,28.0 L578.3,28.0 L582.3,28.0 L586.3,28.0 L590.3,33.2 L594.3,40.2 L598.3,33.6 L602.2,28.0 L606.2,28.0 L610.2,28.0 L614.2,28.0 L618.2,28.0 L622.2,28.0 L626.2,38.1 L630.2,28.0 L634.1,28.0 L638.1,30.8 L642.1,50.7 L646.1,28.0 L650.1,28.0 L654.1,28.0 L658.1,82.7 L662.1,57.3 L666.0,74.1 L670.0,124.0 L674.0,127.3 L678.0,138.4 L678.0,28.0 L56.0,28.0 Z" fill="#FDE68A" fill-opacity="0.38"/>
+<path d="M56.0,28.0 L60.0,28.0 L64.0,28.0 L68.0,35.4 L71.9,33.1 L75.9,28.8 L79.9,28.0 L83.9,30.9 L87.9,28.0 L91.9,28.0 L95.9,28.3 L99.9,28.0 L103.8,28.0 L107.8,28.0 L111.8,28.0 L115.8,28.0 L119.8,28.0 L123.8,28.0 L127.8,71.0 L131.8,90.1 L135.7,113.0 L139.7,117.2 L143.7,79.9 L147.7,68.5 L151.7,56.9 L155.7,98.4 L159.7,89.4 L163.7,70.4 L167.6,65.6 L171.6,59.7 L175.6,33.8 L179.6,28.0 L183.6,30.8 L187.6,30.8 L191.6,28.0 L195.6,28.0 L199.5,28.0 L203.5,28.0 L207.5,28.0 L211.5,28.9 L215.5,28.0 L219.5,28.0 L223.5,28.0 L227.4,28.0 L231.4,28.0 L235.4,35.0 L239.4,28.0 L243.4,28.0 L247.4,28.0 L251.4,28.0 L255.4,41.6 L259.3,50.7 L263.3,48.7 L267.3,48.5 L271.3,57.2 L275.3,44.6 L279.3,50.9 L283.3,47.9 L287.3,62.4 L291.2,61.7 L295.2,74.8 L299.2,64.3 L303.2,28.0 L307.2,28.0 L311.2,28.0 L315.2,28.0 L319.2,28.0 L323.1,30.8 L327.1,28.0 L331.1,31.8 L335.1,28.0 L339.1,37.9 L343.1,28.0 L347.1,28.0 L351.1,29.1 L355.0,66.2 L359.0,28.0 L363.0,28.0 L367.0,28.0 L371.0,28.0 L375.0,28.0 L379.0,49.1 L382.9,41.5 L386.9,28.0 L390.9,28.0 L394.9,28.0 L398.9,28.0 L402.9,28.0 L406.9,28.0 L410.9,34.7 L414.8,35.3 L418.8,28.0 L422.8,28.0 L426.8,46.8 L430.8,28.0 L434.8,33.7 L438.8,37.7 L442.8,63.4 L446.7,55.6 L450.7,54.9 L454.7,74.8 L458.7,76.6 L462.7,77.4 L466.7,69.0 L470.7,77.9 L474.7,97.7 L478.6,92.0 L482.6,77.3 L486.6,87.5 L490.6,65.0 L494.6,68.4 L498.6,52.3 L502.6,48.1 L506.6,52.7 L510.5,36.8 L514.5,37.9 L518.5,45.8 L522.5,58.9 L526.5,48.7 L530.5,38.1 L534.5,28.0 L538.4,44.7 L542.4,28.0 L546.4,28.0 L550.4,30.4 L554.4,28.0 L558.4,28.4 L562.4,28.0 L566.4,40.8 L570.3,28.0 L574.3,28.0 L578.3,28.0 L582.3,28.0 L586.3,28.0 L590.3,33.2 L594.3,40.2 L598.3,33.6 L602.2,28.0 L606.2,28.0 L610.2,28.0 L614.2,28.0 L618.2,28.0 L622.2,28.0 L626.2,38.1 L630.2,28.0 L634.1,28.0 L638.1,30.8 L642.1,50.7 L646.1,28.0 L650.1,28.0 L654.1,28.0 L658.1,82.7 L662.1,57.3 L666.0,74.1 L670.0,124.0 L674.0,127.3 L678.0,138.4" fill="none" stroke="#B45309" stroke-width="1.5" stroke-dasharray="3,2"/>
+<path d="M56.0,28.0 L60.0,28.0 L64.0,28.0 L68.0,38.6 L71.9,36.8 L75.9,30.8 L79.9,28.0 L83.9,28.0 L87.9,28.0 L91.9,28.0 L95.9,28.0 L99.9,28.0 L103.8,28.0 L107.8,28.0 L111.8,28.0 L115.8,28.0 L119.8,28.0 L123.8,28.0 L127.8,30.6 L131.8,28.0 L135.7,30.4 L139.7,32.4 L143.7,28.0 L147.7,28.0 L151.7,28.0 L155.7,33.8 L159.7,28.0 L163.7,28.5 L167.6,28.5 L171.6,28.0 L175.6,28.0 L179.6,28.0 L183.6,31.1 L187.6,29.1 L191.6,28.0 L195.6,28.0 L199.5,28.0 L203.5,29.9 L207.5,28.0 L211.5,35.9 L215.5,28.0 L219.5,28.0 L223.5,28.0 L227.4,28.0 L231.4,28.0 L235.4,52.1 L239.4,28.0 L243.4,28.0 L247.4,28.0 L251.4,28.0 L255.4,28.5 L259.3,30.7 L263.3,28.0 L267.3,28.0 L271.3,28.0 L275.3,28.0 L279.3,28.0 L283.3,28.0 L287.3,43.8 L291.2,40.5 L295.2,58.1 L299.2,43.9 L303.2,28.0 L307.2,28.0 L311.2,28.3 L315.2,48.9 L319.2,28.0 L323.1,28.0 L327.1,28.0 L331.1,28.0 L335.1,28.0 L339.1,35.0 L343.1,28.0 L347.1,28.0 L351.1,28.0 L355.0,66.7 L359.0,28.0 L363.0,28.0 L367.0,28.0 L371.0,28.0 L375.0,28.0 L379.0,50.4 L382.9,45.6 L386.9,28.0 L390.9,28.0 L394.9,28.0 L398.9,28.0 L402.9,28.0 L406.9,28.0 L410.9,43.9 L414.8,41.0 L418.8,28.0 L422.8,28.0 L426.8,40.3 L430.8,28.0 L434.8,28.0 L438.8,28.0 L442.8,40.8 L446.7,40.3 L450.7,34.0 L454.7,28.0 L458.7,28.0 L462.7,28.0 L466.7,36.1 L470.7,38.2 L474.7,49.8 L478.6,52.2 L482.6,39.2 L486.6,38.9 L490.6,28.0 L494.6,37.1 L498.6,31.1 L502.6,28.0 L506.6,28.0 L510.5,28.0 L514.5,28.0 L518.5,37.6 L522.5,48.6 L526.5,34.9 L530.5,28.0 L534.5,28.0 L538.4,48.1 L542.4,28.0 L546.4,28.0 L550.4,37.0 L554.4,28.0 L558.4,34.1 L562.4,31.3 L566.4,58.4 L570.3,28.0 L574.3,28.0 L578.3,28.0 L582.3,28.0 L586.3,28.0 L590.3,40.1 L594.3,54.1 L598.3,44.9 L602.2,38.6 L606.2,28.0 L610.2,28.0 L614.2,28.0 L618.2,28.0 L622.2,28.0 L626.2,28.0 L630.2,28.9 L634.1,28.0 L638.1,28.0 L642.1,43.6 L646.1,30.9 L650.1,28.0 L654.1,39.4 L658.1,45.9 L662.1,32.0 L666.0,34.6 L670.0,48.5 L674.0,53.8 L678.0,50.8 L678.0,28.0 L56.0,28.0 Z" fill="#BFDBFE" fill-opacity="0.45"/>
+<path d="M56.0,28.0 L60.0,28.0 L64.0,28.0 L68.0,38.6 L71.9,36.8 L75.9,30.8 L79.9,28.0 L83.9,28.0 L87.9,28.0 L91.9,28.0 L95.9,28.0 L99.9,28.0 L103.8,28.0 L107.8,28.0 L111.8,28.0 L115.8,28.0 L119.8,28.0 L123.8,28.0 L127.8,30.6 L131.8,28.0 L135.7,30.4 L139.7,32.4 L143.7,28.0 L147.7,28.0 L151.7,28.0 L155.7,33.8 L159.7,28.0 L163.7,28.5 L167.6,28.5 L171.6,28.0 L175.6,28.0 L179.6,28.0 L183.6,31.1 L187.6,29.1 L191.6,28.0 L195.6,28.0 L199.5,28.0 L203.5,29.9 L207.5,28.0 L211.5,35.9 L215.5,28.0 L219.5,28.0 L223.5,28.0 L227.4,28.0 L231.4,28.0 L235.4,52.1 L239.4,28.0 L243.4,28.0 L247.4,28.0 L251.4,28.0 L255.4,28.5 L259.3,30.7 L263.3,28.0 L267.3,28.0 L271.3,28.0 L275.3,28.0 L279.3,28.0 L283.3,28.0 L287.3,43.8 L291.2,40.5 L295.2,58.1 L299.2,43.9 L303.2,28.0 L307.2,28.0 L311.2,28.3 L315.2,48.9 L319.2,28.0 L323.1,28.0 L327.1,28.0 L331.1,28.0 L335.1,28.0 L339.1,35.0 L343.1,28.0 L347.1,28.0 L351.1,28.0 L355.0,66.7 L359.0,28.0 L363.0,28.0 L367.0,28.0 L371.0,28.0 L375.0,28.0 L379.0,50.4 L382.9,45.6 L386.9,28.0 L390.9,28.0 L394.9,28.0 L398.9,28.0 L402.9,28.0 L406.9,28.0 L410.9,43.9 L414.8,41.0 L418.8,28.0 L422.8,28.0 L426.8,40.3 L430.8,28.0 L434.8,28.0 L438.8,28.0 L442.8,40.8 L446.7,40.3 L450.7,34.0 L454.7,28.0 L458.7,28.0 L462.7,28.0 L466.7,36.1 L470.7,38.2 L474.7,49.8 L478.6,52.2 L482.6,39.2 L486.6,38.9 L490.6,28.0 L494.6,37.1 L498.6,31.1 L502.6,28.0 L506.6,28.0 L510.5,28.0 L514.5,28.0 L518.5,37.6 L522.5,48.6 L526.5,34.9 L530.5,28.0 L534.5,28.0 L538.4,48.1 L542.4,28.0 L546.4,28.0 L550.4,37.0 L554.4,28.0 L558.4,34.1 L562.4,31.3 L566.4,58.4 L570.3,28.0 L574.3,28.0 L578.3,28.0 L582.3,28.0 L586.3,28.0 L590.3,40.1 L594.3,54.1 L598.3,44.9 L602.2,38.6 L606.2,28.0 L610.2,28.0 L614.2,28.0 L618.2,28.0 L622.2,28.0 L626.2,28.0 L630.2,28.9 L634.1,28.0 L638.1,28.0 L642.1,43.6 L646.1,30.9 L650.1,28.0 L654.1,39.4 L658.1,45.9 L662.1,32.0 L666.0,34.6 L670.0,48.5 L674.0,53.8 L678.0,50.8" fill="none" stroke="#0B3D91" stroke-width="2.0"/>
+<line x1="56" y1="28" x2="678" y2="28" stroke="#94A3B8" stroke-width="1.1"/>
+<text x="56" y="218" font-size="11.5" font-weight="700" fill="#334155">2014–2026 各自然年人民币收益率（% · 2017 年超 75% 截断标示实值）</text>
+<line x1="56" y1="434.0" x2="678" y2="434.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="48" y="438.0" text-anchor="end" font-size="11" font-family="JetBrains Mono, monospace" fill="#64748B">-20%</text>
+<line x1="56" y1="391.5" x2="678" y2="391.5" stroke="#64748B" stroke-width="1.2"/>
+<text x="48" y="395.5" text-anchor="end" font-size="11" font-family="JetBrains Mono, monospace" fill="#64748B">+0%</text>
+<line x1="56" y1="338.3" x2="678" y2="338.3" stroke="#E2E8F0" stroke-width="1"/>
+<text x="48" y="342.3" text-anchor="end" font-size="11" font-family="JetBrains Mono, monospace" fill="#64748B">+25%</text>
+<line x1="56" y1="285.2" x2="678" y2="285.2" stroke="#E2E8F0" stroke-width="1"/>
+<text x="48" y="289.2" text-anchor="end" font-size="11" font-family="JetBrains Mono, monospace" fill="#64748B">+50%</text>
+<line x1="56" y1="232.0" x2="678" y2="232.0" stroke="#E2E8F0" stroke-width="1"/>
+<text x="48" y="236.0" text-anchor="end" font-size="11" font-family="JetBrains Mono, monospace" fill="#64748B">+75%</text>
+<rect x="62.7" y="347.3" width="16.3" height="44.2" fill="#0B3D91" rx="1.5"/>
+<rect x="80.9" y="359.0" width="16.3" height="32.4" fill="#D97706" fill-opacity="0.72" rx="1.5"/>
+<text x="79.9" y="458" text-anchor="middle" font-size="11" font-family="JetBrains Mono, monospace" fill="#475569">14</text>
+<rect x="110.5" y="353.8" width="16.3" height="37.7" fill="#0B3D91" rx="1.5"/>
+<rect x="128.8" y="347.5" width="16.3" height="43.9" fill="#D97706" fill-opacity="0.72" rx="1.5"/>
+<text x="127.8" y="458" text-anchor="middle" font-size="11" font-family="JetBrains Mono, monospace" fill="#475569">15</text>
+<rect x="158.3" y="364.4" width="16.3" height="27.0" fill="#0B3D91" rx="1.5"/>
+<rect x="176.6" y="373.4" width="16.3" height="18.1" fill="#D97706" fill-opacity="0.72" rx="1.5"/>
+<text x="175.6" y="458" text-anchor="middle" font-size="11" font-family="JetBrains Mono, monospace" fill="#475569">16</text>
+<rect x="206.2" y="232.0" width="16.3" height="159.5" fill="#0B3D91" rx="1.5"/>
+<rect x="224.5" y="232.9" width="16.3" height="158.6" fill="#D97706" fill-opacity="0.72" rx="1.5"/>
+<text x="214.3" y="228" text-anchor="middle" font-size="9.5" font-weight="700" font-family="JetBrains Mono, monospace" fill="#0B3D91">+187%</text>
+<text x="223.5" y="458" text-anchor="middle" font-size="11" font-family="JetBrains Mono, monospace" fill="#475569">17</text>
+<rect x="254.0" y="387.1" width="16.3" height="4.4" fill="#0B3D91" rx="1.5"/>
+<rect x="272.3" y="391.5" width="16.3" height="17.0" fill="#D97706" fill-opacity="0.72" rx="1.5"/>
+<text x="262.2" y="383.1" text-anchor="middle" font-size="9.5" font-weight="700" font-family="JetBrains Mono, monospace" fill="#0B3D91">+2.1%</text>
+<text x="271.3" y="458" text-anchor="middle" font-size="11" font-family="JetBrains Mono, monospace" fill="#475569">18</text>
+<rect x="301.9" y="313.0" width="16.3" height="78.5" fill="#0B3D91" rx="1.5"/>
+<rect x="320.2" y="326.7" width="16.3" height="64.8" fill="#D97706" fill-opacity="0.72" rx="1.5"/>
+<text x="319.2" y="458" text-anchor="middle" font-size="11" font-family="JetBrains Mono, monospace" fill="#475569">19</text>
+<rect x="349.7" y="306.9" width="16.3" height="84.6" fill="#0B3D91" rx="1.5"/>
+<rect x="368.0" y="319.2" width="16.3" height="72.3" fill="#D97706" fill-opacity="0.72" rx="1.5"/>
+<text x="367.0" y="458" text-anchor="middle" font-size="11" font-family="JetBrains Mono, monospace" fill="#475569">20</text>
+<rect x="397.6" y="362.1" width="16.3" height="29.4" fill="#0B3D91" rx="1.5"/>
+<rect x="415.8" y="370.4" width="16.3" height="21.1" fill="#D97706" fill-opacity="0.72" rx="1.5"/>
+<text x="414.8" y="458" text-anchor="middle" font-size="11" font-family="JetBrains Mono, monospace" fill="#475569">21</text>
+<rect x="445.4" y="378.7" width="16.3" height="12.8" fill="#0B3D91" rx="1.5"/>
+<rect x="463.7" y="391.5" width="16.3" height="18.6" fill="#D97706" fill-opacity="0.72" rx="1.5"/>
+<text x="453.6" y="374.7" text-anchor="middle" font-size="9.5" font-weight="700" font-family="JetBrains Mono, monospace" fill="#0B3D91">+6.0%</text>
+<text x="472.8" y="421.1" text-anchor="middle" font-size="9.2" font-family="JetBrains Mono, monospace" fill="#B45309">-8.8%</text>
+<text x="462.7" y="458" text-anchor="middle" font-size="11" font-family="JetBrains Mono, monospace" fill="#475569">22</text>
+<rect x="493.3" y="366.1" width="16.3" height="25.4" fill="#0B3D91" rx="1.5"/>
+<rect x="511.5" y="365.2" width="16.3" height="26.3" fill="#D97706" fill-opacity="0.72" rx="1.5"/>
+<text x="510.5" y="458" text-anchor="middle" font-size="11" font-family="JetBrains Mono, monospace" fill="#475569">23</text>
+<rect x="541.1" y="298.5" width="16.3" height="93.0" fill="#0B3D91" rx="1.5"/>
+<rect x="559.4" y="335.5" width="16.3" height="56.0" fill="#D97706" fill-opacity="0.72" rx="1.5"/>
+<text x="558.4" y="458" text-anchor="middle" font-size="11" font-family="JetBrains Mono, monospace" fill="#475569">24</text>
+<rect x="589.0" y="334.0" width="16.3" height="57.5" fill="#0B3D91" rx="1.5"/>
+<rect x="607.2" y="338.5" width="16.3" height="53.0" fill="#D97706" fill-opacity="0.72" rx="1.5"/>
+<text x="606.2" y="458" text-anchor="middle" font-size="11" font-family="JetBrains Mono, monospace" fill="#475569">25</text>
+<rect x="636.8" y="390.5" width="16.3" height="1.2" fill="#0B3D91" rx="1.5"/>
+<rect x="655.1" y="391.5" width="16.3" height="13.4" fill="#D97706" fill-opacity="0.72" rx="1.5"/>
+<text x="644.9" y="386.5" text-anchor="middle" font-size="9.5" font-weight="700" font-family="JetBrains Mono, monospace" fill="#0B3D91">+0.5%</text>
+<text x="654.1" y="458" text-anchor="middle" font-size="11" font-family="JetBrains Mono, monospace" fill="#475569">26</text>
+</svg>
+      <figcaption>上：月频水下动态回撤；下：2014–2026 各自然年人民币收益率对比。2022 年买持基线 -8.75%，推荐组合逆势录得 +6.03%；2026 年截至 12 月 18 日买持基线 -6.29%，推荐组合 +0.45%。</figcaption>
+    </figure>
+
+    <h3>再平衡机制：逻辑预算隔离与历史 3 次触发记录</h3>
+    <p>实盘执行大类再平衡时，最容易犯的错误是把「择时空仓停泊在中债里的钱」误算作中债权重超配。本体系采用<strong>逻辑预算账本隔离法</strong>：五大类资产各自维护独立子账户净值（包含该资产当前持仓市值 + 其清仓后停泊在中债新综合里的资金；A 股借债仅计入 A 股子账户杠杆敞口，不改变中债子账户的逻辑预算归属）。每年最后一个交易日收盘后，计算五大类子账户净值占组合总净值的<strong>逻辑预算权重</strong>，仅当任一大类 <code>|当前权重 − 目标权重| ≥ 10%</code> 时，将五大类子账户资金重新划拨至 <code>30% / 30% / 20% / 15% / 5%</code>，随后各子账户立即按自身当前的择时信号落位持仓。相比每年固定硬调（12.64× / 12 次），±10pp 容忍带在保留风控底线的同时大幅提升长期复利；相比零再平衡，则牢牢守住了多资产配置的风险边界。</p>
+
+    <div class="rebal-grid">
+      <div class="rebal-card">
+        <div class="rebal-date">第 1 次 · 2017-12-31</div>
+        <div class="rebal-trig">触发源：BTC 偏离 +62.7pp</div>
+        <div class="rebal-detail">调前逻辑权重：A股 13.5% / 中债 7.7% / 美股 7.3% / 黄金 3.8% / BTC <strong>67.7%</strong>。<br>动作：止盈 BTC 并回补其余四大类至 30/30/20/15/5，锁定 2017 币圈大顶利润。</div>
+      </div>
+      <div class="rebal-card">
+        <div class="rebal-date">第 2 次 · 2020-12-31</div>
+        <div class="rebal-trig">触发源：中债偏离 −12.6pp</div>
+        <div class="rebal-detail">调前逻辑权重：A股 <strong>42.2%</strong> / 中债 <strong>17.4%</strong> / 美股 19.2% / 黄金 11.1% / BTC 10.1%。<br>动作：止盈 A股与 BTC、回补中债与黄金，在 2021 A股核心资产见顶前完成高切低。</div>
+      </div>
+      <div class="rebal-card">
+        <div class="rebal-date">第 3 次 · 2024-12-31</div>
+        <div class="rebal-trig">触发源：BTC 偏离 +15.5pp</div>
+        <div class="rebal-detail">调前逻辑权重：A股 30.4% / 中债 17.7% / 美股 19.6% / 黄金 11.7% / BTC <strong>20.5%</strong>。<br>动作：减 BTC 回补中债与黄金，将减半主升浪收益固化回传统资产。</div>
+      </div>
+    </div>
+    <p><strong>2026-12-18 主推五资产逻辑预算权重：</strong>A股 <strong>36.6%</strong>（+6.6pp）/ 中债 <strong>24.6%</strong>（-5.4pp）/ 美股 <strong>19.3%</strong>（-0.7pp）/ 黄金 <strong>14.9%</strong>（-0.1pp）/ BTC <strong>4.6%</strong>（-0.4pp）。最大绝对偏离 &lt;10pp，<strong>2026 年末不触发大类再平衡</strong>。</p>
+
+    <h3>无比特币独立方案回溯：35% A股组合实现 6.17× 净值、15.07% 年化、-14.32% 回撤</h3>
+    <p>若不配置比特币，将 5% 预算全部并入 A 股并保持内部 <code>2 : 1 : 1</code> 结构（<strong>沪深300 17.5% + 双创50 8.75% + 001480 8.75% / 中债 30% / 美股 20% / 黄金 15%</strong>），沿用完全相同的择时规则、直接划转中债基础仓位 50%/100% 与年末 ±10pp 再平衡，12.96 年累计净值达 <strong>6.17×</strong>（年化 <strong>15.07%</strong>），较同权重买持基线（3.58× / 10.35%）年化增厚 +4.72pp，最大回撤收窄至 <strong>-14.32%</strong>，最长水下期仅 <strong>6.7 个月</strong>，13 个自然年全部正收益；历史仅于 <code>2015-12-31</code>（A股 +10.9pp）、<code>2020-12-31</code>（中债 −13.1pp）、<code>2025-12-31</code>（中债 −13.5pp）触发 3 次再平衡，2026-12-18 逻辑权重为 A股 36.2% / 中债 30.9% / 美股 20.9% / 黄金 12.0%（年末不触发再平衡）。</p>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>无比特币四资产方案对照（2013-12-31 至 2026-12-18）</th>
+            <th class="num">累计净值</th>
+            <th class="num">年化收益</th>
+            <th class="num">最大回撤</th>
+            <th class="num">最长水下</th>
+            <th class="num">夏普</th>
+            <th class="num">5年最低年化</th>
+            <th class="num">再平衡</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>无BTC·35%A股买持基线（35/30/20/15，无择时，每年硬调）</td>
+            <td class="num"><strong>3.58×</strong></td>
+            <td class="num"><strong>10.35%</strong></td>
+            <td class="num neg">-23.78%</td>
+            <td class="num">44.7月</td>
+            <td class="num"><strong>0.78</strong></td>
+            <td class="num">+4.16%</td>
+            <td class="num">12次</td>
+          </tr>
+          <tr>
+            <td>无BTC·5%转中债对照（30A/35债/20美/15金，±10pp）</td>
+            <td class="num"><strong>5.92×</strong></td>
+            <td class="num"><strong>14.70%</strong></td>
+            <td class="num neg">-13.69%</td>
+            <td class="num">10.6月</td>
+            <td class="num"><strong>1.32</strong></td>
+            <td class="num">+9.40%</td>
+            <td class="num">3次</td>
+          </tr>
+          <tr>
+            <td>无BTC·35%A股 · 每年底固定硬调（偏离阈值 0pp）</td>
+            <td class="num"><strong>6.07×</strong></td>
+            <td class="num"><strong>14.92%</strong></td>
+            <td class="num neg">-12.35%</td>
+            <td class="num">6.7月</td>
+            <td class="num"><strong>1.32</strong></td>
+            <td class="num">+9.36%</td>
+            <td class="num">12次</td>
+          </tr>
+          <tr class="row-hi">
+            <td>无BTC·35%A股独立方案（35A/30债/20美/15金，±10pp）</td>
+            <td class="num"><strong>6.17×</strong></td>
+            <td class="num"><strong>15.07%</strong></td>
+            <td class="num neg">-14.32%</td>
+            <td class="num">6.7月</td>
+            <td class="num"><strong>1.31</strong></td>
+            <td class="num">+9.61%</td>
+            <td class="num">3次</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="sec-s no-rule">
+    <h2>日常实际跟踪清单、交易决策 SOP 与 2026-12-18 实盘快照</h2>
+    <p>整套体系刻意将实盘操作压缩至极低频率，全年无需盯盘。所有信号均遵守<strong>收盘确认、次一交易日执行</strong>原则，杜绝盘中情绪干扰；任何资产清仓或减仓资金，次日统一申购/买入中债新综合跟踪基金（如中债新综合指数基金或国开债/政金债 ETF）。</p>
+
+    <div class="sop-grid">
+      <div class="sop-card">
+        <div class="sop-freq">每周末 · 2 分钟</div>
+        <div class="sop-title">A股宽基双指标巡检</div>
+        <div class="sop-body">每周五收盘后查看<strong>中证全指（000985）6Y PB 分位</strong>与<strong>好买温度计</strong>，控制沪深300（15%）与双创50（7.5%）。仅触及买卖、还债或借债阈值时次一交易日调仓（13 年平均每年不足 2 次）。</div>
+      </div>
+      <div class="sop-card accent">
+        <div class="sop-freq">每月末 · 5 分钟</div>
+        <div class="sop-title">001480 与美股双动量</div>
+        <div class="sop-body">每月末收盘同步检查两项：① <strong>创业板指（399006）6Y PB 中位数分位</strong>决定 001480（7.5%）仓位；② <strong>SPY vs NDX 12M 美元全收益</strong>，双负清仓买中债，否则仅在另一方领先 &gt;5% 时切换。</div>
+      </div>
+      <div class="sop-card teal">
+        <div class="sop-freq">日历提醒 · 4 年 1 轮</div>
+        <div class="sop-title">BTC 减半周期开关</div>
+        <div class="sop-body">无需看盘或预测币价，严格按日历执行：<strong>减半前 12 个月满仓买入，减半后 18 个月清仓转买中债</strong>。2024-04-20 减半窗口已于 2025-10-20 结束，下轮入场约 <strong>2027 年 4 月</strong>。</div>
+      </div>
+      <div class="sop-card amber">
+        <div class="sop-freq">每年末 · 10 分钟</div>
+        <div class="sop-title">±10pp 逻辑预算再平衡</div>
+        <div class="sop-body">每年最后一个交易日核算五大类<strong>逻辑预算权重</strong>（含各自停泊在中债的现金）。若最大绝对偏离 &lt;10pp 则按兵不动；若 ≥10pp，全部归位 30/30/20/15/5 后按现行信号落位。</div>
+      </div>
+    </div>
+
+    <div class="callout-box">
+      <strong>检查频率实证（为何定稿「A股宽基周频 + 001480/美股月末」）：</strong>① <strong>A 股宽基适合周频</strong>——估值分位属慢变量，2014–2026 回测中周频（年化 <strong>21.50%</strong>、回撤 <strong>−40.06%</strong>、夏普 <strong>0.82</strong>，200% 杠杆仅持 290 天）优于日频（19.89% / −41.26% / 0.79）与纯月末（18.37% / −47.30% / 0.63，因脉冲行情拖慢 ≥35% 还债与顶部离场、杠杆滞留 435 天）；② <strong>美股双动量必须锁死月末</strong>——价格动量短期噪音大，若改周频，27 年（2000–2026）净值将由 <strong>21.23×</strong> 骤降至 <strong>15.25×</strong>，切换由 18 次暴增至 45 次（1 月内乒乓由 4 次飙至 23 次），13 年人民币口径年化亦少赚 2.32 个百分点；③ <strong>001480 适配月末</strong>——场外公募 T+1 确认且 7 日内收 1.5% 惩罚性赎回费，月末检查（15.90× / 23.79%）同样优于周频（12.94× / 21.83%）。
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>资产类别</th>
+            <th class="num">逻辑权重</th>
+            <th>核心标的</th>
+            <th>买入 / 加仓规则</th>
+            <th>卖出 / 空仓规则（空仓直买中债）</th>
+            <th>2026-12-18 实时指标与仓位</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="row-hi">
+            <td>A股 · 宽基</td>
+            <td class="num">22.5%<br><span style="font-size:11px;color:#64748b">无BTC 26.25%</span></td>
+            <td>沪深300（15%）<br>双创50（7.5%）</td>
+            <td>周五中证全指 6Y PB ≤20% 半仓、≤10% 满仓；≤5% 划转中债基础仓位 50%（对应份额），周五好买温度 ≤0℃ 划转 100%</td>
+            <td>分位 ≥35% 还债回 100%；≥70% 且温度 ≥70℃ 卖半仓；温度 ≥90℃ 或跌破 70%/70℃ 清仓买中债</td>
+            <td>全指 PB 1.55（<strong>28.3%</strong>）/ 温度 <strong>26.3℃</strong><br>→ <strong>50% 仓位</strong>（另 50% 泊中债）</td>
+          </tr>
+          <tr class="row-hi">
+            <td>A股 · 成长</td>
+            <td class="num">7.5%<br><span style="font-size:11px;color:#64748b">无BTC 8.75%</span></td>
+            <td>001480<br>（财通成长优选A）</td>
+            <td>月末检查创业板 6Y PB 中位数分位，阈值同宽基（20/10/5%/0℃）</td>
+            <td>35% 还债回 100%；≥70% 且温度 ≥70℃ 减半；温度 ≥90℃ 或跌破 70%/70℃ 清仓买中债</td>
+            <td>创业板 PB 中位数 4.30（<strong>43.7%</strong>）<br>→ <strong>空仓 0%</strong>（100% 泊中债）</td>
+          </tr>
+          <tr>
+            <td>中债</td>
+            <td class="num">30%</td>
+            <td>中债新综合财富指数</td>
+            <td>30% 战略底仓（买入持有，不做择时）+ 承接全组合所有空仓资金</td>
+            <td>A 股触发 ≤5% / ≤0℃ 时直接划转中债基础仓位 50% / 100%（按 2:1:1 分配，借出停止计息），回升至 35% 归还</td>
+            <td>YTM <strong>1.63%</strong> / 久期 <strong>6.15Y</strong><br>→ 底仓 100% + 承接空仓（实占约 <strong>48%</strong>）</td>
+          </tr>
+          <tr>
+            <td>美股</td>
+            <td class="num">20%</td>
+            <td>SPY / QQQ（NDX）</td>
+            <td>月末 12M 美元全收益任一 &gt;0% 时从空仓买入更强者；持仓中另一方领先 &gt;5% 才换仓</td>
+            <td>月末 SPY 与 NDX 的 12M 美元全收益双双 ≤0% 时清仓，资金全部买入中债新综合</td>
+            <td>SPY +7.85% / NDX <strong>+10.73%</strong>（差 +2.88pp）<br>→ <strong>满仓持有 NDX（QQQ/QQQM）</strong></td>
+          </tr>
+          <tr>
+            <td>黄金</td>
+            <td class="num">15%</td>
+            <td>实物黄金 ETF（518880 等）</td>
+            <td>100% 零参数买入持有，不做任何趋势或宏观择时</td>
+            <td>仅在年末逻辑预算触发 ±10pp 大类再平衡时被动微调</td>
+            <td>零择时底仓<br>→ <strong>100% 持有</strong></td>
+          </tr>
+          <tr>
+            <td>比特币</td>
+            <td class="num">5%<br><span style="font-size:11px;color:#64748b">无BTC 0%</span></td>
+            <td>现货 BTC / IBIT</td>
+            <td>减半日前 12 个月满仓买入，持有至减半日后 18 个月</td>
+            <td>减半日后满 18 个月清仓，资金全部买入中债新综合（下轮窗口约 2027 年 4 月）</td>
+            <td>2025-10-20 已出窗口<br>→ <strong>空仓 0%</strong>（100% 泊中债）</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <blockquote>择时的本质不是预测每一次波动，而是用低频、硬边界的极端信号——A股 0℃ 借债、美股双动量 5% 缓冲、比特币减半周期——把零择时的中债底仓变成可呼吸的攻防蓄水池，再用年末 ±10pp 再平衡牢牢锁住长期复利。</blockquote>
+  </section>
+
+  <section class="sec-s">
+    <h2>数据来源与口径说明</h2>
+    <ol class="sources-list">
+      <li><a target="_blank" rel="noopener noreferrer">全球十大资产日频全收益整合数据集（2005–2026，含历史 USD/CNY 汇率）</a></li>
+      <li><a target="_blank" rel="noopener noreferrer">全资产日频全收益合并表（含 H00300 沪深300全收益 / 931877 双创50 / 399606 创业板全收益）</a></li>
+      <li><a target="_blank" rel="noopener noreferrer">中债-新综合财富指数日频数据（cbond_050.csv）</a></li>
+      <li><a target="_blank" rel="noopener noreferrer">理杏仁中证全指（000985）日频 PB</a> 与 <a target="_blank" rel="noopener noreferrer">PE-TTM</a></li>
+      <li><a target="_blank" rel="noopener noreferrer">理杏仁沪深300（000300）日频 PB</a> 与 <a target="_blank" rel="noopener noreferrer">PE-TTM</a></li>
+      <li><a target="_blank" rel="noopener noreferrer">理杏仁创业板（399006）日频 PB（含中位数口径）</a> 与 <a target="_blank" rel="noopener noreferrer">PE-TTM</a></li>
+      <li><a target="_blank" rel="noopener noreferrer">万得全A（881001）自由流通市值 10 年估值</a></li>
+      <li><a target="_blank" rel="noopener noreferrer">好买温度计日频数据（2014–2026）</a></li>
+      <li>财通成长优选混合A（001480）复权单位净值日频序列（自 2015-06-29 成立日起，成立前以双创50/创业板全收益拼接）；美股 27 年日频 SPY_TR / NDX_TR（2000–2026）、Shiller 1950–2026 长期美股数据集、LBMA 1971–2026 黄金序列与 FRED 10Y TIPS 实际利率（DFII10）。</li>
+    </ol>
+  </section>
+</main>
+</body>
+</html>

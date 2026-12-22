@@ -8,6 +8,16 @@ export async function getStaticPaths() {
   return posts.map((post) => ({ params: { id: post.id }, props: { post } }));
 }
 const { post } = Astro.props;
+// Keep standalone research reports independent of the blog typography.
+const reports = import.meta.glob<string>('../../reports/*.html', { query: '?raw', import: 'default' });
+const report = reports[`../../reports/${post.id}.html`];
+if (report) {
+  const html = await report();
+  const back = '<footer style="text-align:center;padding:24px;font-size:14px"><a href="/blog/">← 返回文章</a></footer>';
+  return new Response(html.replace('</body>', back + '</body>'), {
+    headers: { 'Content-Type': 'text/html; charset=utf-8' }
+  });
+}
 const { Content } = await render(post);
 const d = post.data.date.toISOString().slice(0, 10);
 ---
