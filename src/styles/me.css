@@ -343,7 +343,7 @@ details.more summary:hover { color: var(--ink); }
   .week-action {grid-area:1/2}
   .week-weight {grid-area:1/3}
   .week-instrument,.week-buy,.week-sell,.week-info {grid-column:1/-1;display:grid;grid-template-columns:5em 1fr}
-  .week-instrument::before {content:"投资标的";color:var(--ink-2)}
+  .week-instrument::before {content:"交易标的";color:var(--ink-2)}
   .week-buy::before {content:"买入策略"}
   .week-sell::before {content:"卖出策略"}
   .week-info::before {content:"跟踪指标"}
@@ -394,11 +394,12 @@ details.more summary:hover { color: var(--ink); }
 .kb.theory{background:var(--series2)}
 .keys{flex-wrap:wrap;gap:6px 10px}
 #yr-readout{align-items:center}
-#weekly .compact thead th{width:auto}
-#weekly .compact thead th:first-child{width:12%}
-#weekly .compact thead th:nth-child(3){width:23%}
-#weekly .compact thead th:last-child{width:18%}
-#weekly .compact .week-info{line-height:1.7}
+#weekly .week-list tbody :is(th,td){vertical-align:top}
+@media(min-width:961px){
+  #weekly .week-list thead th:nth-child(2){width:14%}
+  #weekly .week-list thead th:nth-child(3),#weekly .week-list thead th:nth-child(4){width:19%}
+  #weekly .week-list thead th:last-child{width:14%}
+}
 .trial{border-top:1px solid var(--line);padding-top:12px;font-size:13px}
 .trial summary{color:var(--link);cursor:pointer}
 .trial form{display:flex;align-items:end;flex-wrap:wrap;gap:12px;margin-top:14px}
@@ -406,11 +407,11 @@ details.more summary:hover { color: var(--ink); }
 .trial :is(input,select,button){font:inherit;padding:8px;min-width:0;border:1px solid var(--card-line);border-radius:6px;color:var(--ink);background:var(--code-bg)}
 .trial button{color:var(--link);cursor:pointer}
 .trial output{flex-basis:100%;color:var(--link)}
-@media(max-width:600px){#weekly .compact tbody tr{grid-template-columns:1fr auto;gap:6px}
+@media(max-width:600px){
+#weekly .week-list tbody tr{grid-template-columns:1fr auto;gap:7px}
 #weekly .week-weight{grid-area:1/2}
 #weekly .week-action{grid-area:2/1/3/-1}
-#weekly .week-info{display:block;grid-area:3/1/4/-1}
-#weekly .week-info::before{display:none}
+#weekly .week-list tbody :is(.week-instrument,.week-buy,.week-sell,.week-info){grid-template-columns:5em minmax(0,1fr)}
 #weekly .head{gap:6px}.perf-main .readout small{white-space:normal}}
 
 #weekly .scenario{display:block;color:var(--series2);font-weight:500;line-height:1.55}
