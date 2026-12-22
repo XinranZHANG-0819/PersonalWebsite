@@ -6,7 +6,7 @@ on:
     - cron: '30 22 * * *'  # 北京时间 06:30 美股收盘后
   push:
     branches: [claude/nifty-einstein-12pt6v]
-    paths: ['scripts/research_feed.py', 'scripts/fetch-data.mjs', 'scripts/fetch_cn.py', '.github/workflows/update-data.yml']
+    paths: ['scripts/close-input.json', 'scripts/research_feed.py', 'scripts/fetch-data.mjs', 'scripts/fetch_cn.py', '.github/workflows/update-data.yml']
   workflow_dispatch:
 permissions:
   contents: write
