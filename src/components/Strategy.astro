@@ -1,9 +1,13 @@
 ---
-import {snapshot,budgets,names} from '../scripts/strategy.mjs';
+import {snapshot,budgets,names,landing} from '../scripts/strategy.mjs';
 import markets from '../data/markets.json';
 const {personal=false}=Astro.props;
 import history from '../data/strategy-ranks.json';
 const plan=snapshot(markets,history);
+const examples=[false,true].map(four=>{
+  const model=landing(plan.state.wide,plan.state.growth,plan.targets[2],plan.targets[4]==='空仓'?false:undefined,four);
+  return model?'若已归位，按最近记录试算（'+(plan.aligned?'收盘已确认':'信号待复核')+'） · '+model.weights.slice(0,four?4:5).map((v,i)=>names[i]+' '+v+'%').join(' / '):'信号不足，暂不试算归位后的仓位。';
+});
 ---
 <section class="strategy card" data-plan>
   <div class="s-head"><h2>{personal?'我的策略对照':'配置与择时'}</h2>
@@ -16,11 +20,12 @@ const plan=snapshot(markets,history);
     <div>{product}<small>{metric}</small></div>
     <div>{reading}</div>
   </div>)}
-  <p>黄金和中债不设择时指标。月中读数仅供参考。收盘确认，次一交易日执行，单项退出资金转中债。</p>
+  <p>收盘确认，次一交易日执行。黄金和中债底仓长期持有，全部减仓款买入中债新综合财富指数，不留现金或货基。</p>
   <details><summary>核对 A 股信号</summary>
-    <p>宽基取周五全指分位，001480 取月末创业板中位数分位。好买温度仅用已确认的周五收盘值，周中极值不触发交易。分位 20% / 10% / 5% 分批进入，0℃ 划满对应份额，35% 还款，双 70 减半，90℃ 独立退出。</p>
+    <p>宽基取周五全指分位，001480 取月末创业板中位数分位。好买温度仅用已确认的周五收盘值，周中极值不触发交易。分位 ≤20%、≤10%、≤5% 依次建至半仓、满仓、满仓加一半对应债仓。温度 ≤0℃ 划入全部对应债仓。中债底仓按 2∶1∶1 分配，分位 ≥35% 归还。加仓期间不因分位回升而逐档卖出。</p>
+    <p>分位 ≥70% 且温度 ≥70℃ 减至 50%，随后任一低于门槛即清仓。温度 ≥90℃ 独立清仓。清仓后锁定，直至分位 ≤20% 才重新入场。</p>
     <form class="calc-cn">
-      <label>此前仓位<select name="position"><option value="empty">空仓</option><option value="half">半仓</option><option value="full">满仓</option><option value="borrow">已划入一半</option><option value="all">已全部划入</option><option value="sold">高位已减半</option></select></label>
+      <label>此前仓位<select name="position"><option value="empty">普通空仓</option><option value="locked">清仓后锁定</option><option value="half">半仓</option><option value="full">满仓</option><option value="borrow">已划入一半</option><option value="all">已全部划入</option><option value="sold">高位已减半</option></select></label>
       <label>六年分位 %<input name="rank" type="number" step="any" min="0" max="100" required /></label>
       <label>周五好买温度 ℃<input name="temp" type="number" step="any" required /></label>
       <button>核对规则</button>
@@ -28,7 +33,10 @@ const plan=snapshot(markets,history);
     </form>
   </details>
   <details><summary>年末再平衡 · 偏离达到 10 个百分点</summary>
-    <p>仅在年末最后一个交易日检查。请输入各类逻辑账户净值（元）。暂存在中债的资金归原类别，划给 A 股的本金从 A 股扣除并计回中债。只在本页试算，不保存。</p>
+    <p>仅在年末最后一个交易日检查。请输入各类逻辑账户净值（元）。暂存在中债的资金归原类别，划给 A 股的本金从 A 股扣除并计回中债。任一偏离达标即全部归位，再按各自信号配置。只在本页试算，不保存。</p>
+    <label>试算方案<select data-budget><option value="5">五资产 · 含 BTC</option><option value="4">四资产 · 无 BTC</option></select></label>
+    <p data-split>A 股 30%（15% / 7.5% / 7.5%）· 中债 30% · 美股 20% · 黄金 15% · BTC 5%</p>
+    <p data-example data-alt={examples[1]} data-main={examples[0]}>{examples[0]}</p>
     <form class="calc-year">{names.map(n=><label>{n}<input type="number" min="0" step="any" required /></label>)}<button>试算偏离</button><output aria-live="polite"></output></form>
   </details>
   <nav><a href="/blog/asset-allocation/">长期配置</a><a href="/blog/timing-rules/">择时规则</a><a href={personal?'/portfolio/':'/markets/'}>{personal?'理财罗盘':'大盘走势'} →</a></nav>
@@ -38,10 +46,21 @@ import {cnStep,review,names} from '../scripts/strategy.mjs';
 document.querySelectorAll<HTMLElement>('[data-plan]').forEach(root=>{
   const y=root.querySelector<HTMLFormElement>('.calc-year')!;
   const fields=y.querySelectorAll('input');
+  const selector=root.querySelector<HTMLSelectElement>('[data-budget]')!;
+  selector.onchange=()=>{
+    const four=selector.value==='4';
+    const example=root.querySelector<HTMLElement>('[data-example]')!;
+    example.textContent=(four?example.dataset.alt:example.dataset.main)!;
+    fields[4].disabled=four;
+    fields[4].closest('label')!.hidden=four;
+    root.querySelector('[data-split]')!.textContent=four?'A 股 35%（17.5% / 8.75% / 8.75%）· 中债 30% · 美股 20% · 黄金 15%。中债最多划转 30%，归位后 A 股上限 65%。':'A 股 30%（15% / 7.5% / 7.5%）· 中债 30% · 美股 20% · 黄金 15% · BTC 5%';
+    y.querySelector('output')!.value='';
+  };
   y.onsubmit=e=>{
     e.preventDefault();
-    const r=review([...fields].map(x=>x.valueAsNumber));
-    y.querySelector('output')!.value=!r?'请填写有效的净值，合计须大于零。':'最大偏离 '+r.max.toFixed(2)+' 个百分点。'+(r.trigger?'若为年末，预算归位。'+r.changes.map((v,i)=>names[i]+(v>=0?' +':' ')+v.toFixed(2)+' 元').join(' · '):'未触发年末调整。');
+    const four=selector.value==='4';
+    const r=review([...fields].map(x=>x.disabled?0:x.valueAsNumber),four);
+    y.querySelector('output')!.value=!r?'请填写有效的净值，合计须大于零。':'最大偏离 '+r.max.toFixed(2)+' 个百分点。'+(r.trigger?'若为年末，预算归位。'+r.changes.slice(0,four?4:5).map((v,i)=>names[i]+(v>=0?' +':' ')+v.toFixed(2)+' 元').join(' · '):'未触发年末调整。');
   };
   const c=root.querySelector<HTMLFormElement>('.calc-cn')!;
   c.onsubmit=e=>{e.preventDefault();const d=new FormData(c);c.querySelector('output')!.value=cnStep(d.get('position'),Number(d.get('rank')),Number(d.get('temp')))};

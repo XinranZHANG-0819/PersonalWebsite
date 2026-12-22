@@ -2,6 +2,18 @@
 export const ids=['cn-stock','cn-bond','us-stock','gold','btc'];
 export const budgets=(four=false)=>four?[35,30,20,15,0]:[30,30,20,15,5];
 export const names=['A 股','中债','美股','黄金','比特币'];
+// Normalized illustration after a reset only. Never rebalance a drifting account here.
+export function landing(wide,growth,us,btc,four=false){
+  const [a,b,u,g,c]=budgets(four);
+  const allocation={empty:[0,0],locked:[0,0],half:[.5,0],sold:[.5,0],full:[1,0],borrow:[1,.5],all:[1,1]};
+  if(!Object.hasOwn(allocation,wide)||!Object.hasOwn(allocation,growth)||!['QQQ','SPY','中债'].includes(us)||(!four&&typeof btc!=='boolean'))return null;
+  const cn=[wide,wide,growth].map((k,i)=>{
+    const [base,loan]=allocation[k];
+    return (a*base+b*loan)*[.5,.25,.25][i];
+  });
+  const stock=cn.reduce((x,y)=>x+y,0),usa=us==='中债'?0:u,coin=btc?c:0;
+  return {cn,weights:[stock,100-stock-usa-g-coin,usa,g,coin]};
+}
 export function review(amounts,four=false){
   if(amounts.length!==5||amounts.some(x=>!Number.isFinite(x)||x<0))return null;
   const sum=amounts.reduce((a,b)=>a+b,0);
@@ -10,24 +22,33 @@ export function review(amounts,four=false){
   const max=Math.max(...changes.map(x=>Math.abs(x)))*100/sum;
   return {max,changes,trigger:max>=10-1e-9};
 }
-export function cnStep(prev,p,t){
-  if(!Number.isFinite(p)||p<0||p>100||!Number.isFinite(t))return '缺少有效读数';
-  if(t>=90)return '清仓转中债';
-  if(prev==='sold')return p<70||t<70?'清仓转中债':'保持减半后仓位';
-  if(p>=70&&t>=70&&prev!=='empty')return '首次减半';
-  if(t<=0)return '满仓并划入对应中债份额的 100%';
-  if(prev==='all'||prev==='borrow')return p>=35?'归还划转，恢复满仓':'保留原划转';
-  if(p<=5)return '满仓并划入对应中债份额的 50%';
-  if(p<=10)return '满仓';
-  if(p<=20&&prev==='empty')return '建半仓';
-  return '保持原仓位';
+// Use a distinct exit state so a cold Friday cannot reopen a locked position.
+export function signal(prev,p,t){
+  const hold=action=>({next:prev,action});
+  const sell={next:'locked',action:'清仓转中债，锁仓至 PB ≤20%'};
+  if(!Number.isFinite(t))return hold('缺少有效读数');
+  if(t>=90)return prev==='empty'||prev==='locked'?hold('保持空仓'):sell;
+  if(!Number.isFinite(p)||p<0||p>100)return hold('缺少有效读数');
+  if(prev==='sold')return p<70||t<70?sell:hold('保持减半后仓位');
+  if(prev==='locked'&&p>20)return hold('保持锁仓，等待 PB ≤20%');
+  if(p>=70&&t>=70&&prev!=='empty')return {next:'sold',action:'首次减半至 50%，其余转中债'};
+  if(prev==='all'||prev==='borrow'){
+    if(p>=35)return {next:'full',action:'归还划转，恢复满仓'};
+    if(prev==='all'||t>0)return hold('保留原划转');
+  }
+  if(t<=0)return {next:'all',action:'满仓并划入对应中债份额的 100%'};
+  if(p<=5)return {next:'borrow',action:'满仓并划入对应中债份额的 50%'};
+  if(p<=10&&prev!=='full')return {next:'full',action:'满仓'};
+  if(p<=20&&(prev==='empty'||prev==='locked'))return {next:'half',action:'建半仓'};
+  return hold('保持原仓位');
 }
+export function cnStep(prev,p,t){return signal(prev,p,t).action}
 export function rotate(prev,s,q){
   if(![s,q].every(Number.isFinite))return null;
   if(s<=0&&q<=0)return '中债';
   if(prev==='中债')return q>=s?'QQQ':'SPY';
-  if(prev==='SPY'&&q-s>5+1e-9)return 'QQQ';
-  if(prev==='QQQ'&&s-q>5+1e-9)return 'SPY';
+  if(prev==='SPY'&&((s<0&&q>0)||q-s>5+1e-9))return 'QQQ';
+  if(prev==='QQQ'&&((q<0&&s>0)||s-q>5+1e-9))return 'SPY';
   return prev;
 }
 export function momentum(series,asof){
@@ -59,14 +80,12 @@ export function medianRanks(samples){
 // Model starts from the confirmed 2026-12-18 report; never infer positions from market weights.
 const anchor='2026-12-18';
 const friday=([d])=>new Date(d+'T00:00:00Z').getUTCDay()===5;
-const label={empty:'空仓',half:'半仓',full:'满仓',borrow:'满仓＋划入一半',all:'满仓＋全部划入',sold:'已减半'};
+const label={locked:'空仓锁定',empty:'空仓',half:'半仓',full:'满仓',borrow:'150%',all:'200%',sold:'止盈后 50%'};
 export function replay(history,calendar,monthEnd,until){
   const wide=new Map(history.wide),temp=new Map(history.temp);
   const state={wide:'half',growth:'empty',date:anchor};
   function apply(key,p,t){
-    const action=cnStep(state[key],p,t);
-    const next={'清仓转中债':'empty','首次减半':'sold','满仓并划入对应中债份额的 100%':'all','归还划转，恢复满仓':'full','满仓并划入对应中债份额的 50%':'borrow','满仓':'full','建半仓':'half'};
-    state[key]=next[action]||state[key];
+    state[key]=signal(state[key],p,t).next;
   }
   for(const d of calendar.filter(d=>d>anchor&&d<=until)){
     const weekly=friday([d]),monthly=monthEnd.has(d);
@@ -74,11 +93,11 @@ export function replay(history,calendar,monthEnd,until){
     const f=calendar.findLast(t=>t<=d&&friday([t]));
     const validTemp=f&&Number.isFinite(temp.get(f))&&Date.parse(d)-Date.parse(f)<=6*864e5;
     if(weekly&&!state.wideGap){
-      if(validTemp&&Number.isFinite(wide.get(d)))apply('wide',wide.get(d),temp.get(d));
+      if(validTemp&&(temp.get(d)>=90||Number.isFinite(wide.get(d))))apply('wide',wide.get(d),temp.get(d));
       else state.wideGap=d;
     }
     if(monthly&&!state.growthGap){
-      if(validTemp&&Number.isFinite(monthEnd.get(d)))apply('growth',monthEnd.get(d),temp.get(f));
+      if(validTemp&&(temp.get(f)>=90||Number.isFinite(monthEnd.get(d))))apply('growth',monthEnd.get(d),temp.get(f));
       else state.growthGap=d;
     }
     state.missing ||= state.wideGap||state.growthGap;
@@ -119,7 +138,7 @@ export function snapshot(markets,history){
     ['A 股宽基','周五收盘','沪深 300 / 双创 50','000985 总市值加权 PB · 六年分位',wideText+' · '+targets[0].split(' / ')[0]+(state.wideGap||tempNote?'（待复核）':'')],
     ['好买温度计','周五收盘','市场温度','仅取周五收盘值',tempText+tempNote],
     ['A 股成长','月末收盘','财通成长优选 A · 001480','399006 非加权 PB 中位数 · 六年分位',monthText+' · '+label[state.growth]+(state.growthGap?'（待复核）':'')],
-    ['美股','月末收盘','SPY / QQQ','12 个月美元含息全收益 · 5 个百分点缓冲',us],
+    ['美股','月末收盘','SPY / QQQ','12 个月美元含息全收益 · 领先 >5 个百分点或持仓转负且对方为正时切换',us],
     ['比特币','减半周期','BTC / IBIT','减半前 12 个月至后 18 个月',btc]
   ]};
 }

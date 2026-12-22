@@ -54,3 +54,43 @@ test('日线不改变周五或月末持仓，缺周五温度时暂停',()=>{
  assert.equal(run(dates[1]).growth,'empty');
  assert.equal(run(dates[2]).growth,'half');
 });
+import {signal} from '../src/scripts/strategy.mjs';
+test('两种退出均锁仓，极冷不得越过重启门槛',()=>{
+ for(const exit of [signal('sold',69,75),signal('full',undefined,90)]){
+   assert.equal(exit.next,'locked');
+   assert.equal(signal(exit.next,20.01,0).next,'locked');
+   assert.equal(signal(exit.next,20,1).next,'half');
+   assert.equal(signal(exit.next,5,0).next,'all');
+ }
+ assert.equal(signal('borrow',12,0).next,'all');
+ assert.equal(signal('all',35,0).next,'full');
+ assert.equal(signal('all',70,70).next,'sold');
+ assert.equal(signal('sold',70,70).next,'sold');
+ assert.equal(signal('full',15,25).next,'full');
+});
+test('持仓转负且另一只为正时忽略缓冲',()=>{
+ assert.equal(rotate('QQQ',1,-1),'SPY');
+ assert.equal(rotate('SPY',-1,1),'QQQ');
+ assert.equal(rotate('SPY',0,1),'SPY');
+ assert.equal(rotate('QQQ',0,-1),'中债');
+});
+test('回放清仓后保持锁定，成长独立按月末计算',()=>{
+ const d=['2026-12-25','2026-12-31','2027-01-01','2027-01-08'];
+ const history={wide:[[d[0],70],[d[2],69],[d[3],21]],temp:[[d[0],70],[d[2],70],[d[3],0]]};
+ const r=replay(history,d,new Map([[d[1],10]]),d[3]);
+ assert.equal(r.wide,'locked');assert.equal(r.growth,'full');
+});
+import {landing} from '../src/scripts/strategy.mjs';
+test('归位后仅用自有底仓，各种信号合计均为 100%',()=>{
+ assert.deepEqual(landing('half','empty','QQQ',false).weights,[11.25,53.75,20,15,0]);
+ for(const four of [true,false]){
+   assert.deepEqual(landing('all','all','中债',false,four).weights,[four?65:60,four?20:25,0,15,0]);
+   for(const a of ['empty','locked','sold','half','full','borrow','all'])
+    for(const b of ['empty','locked','sold','half','full','borrow','all']){
+     const r=landing(a,b,'SPY',true,four);
+     assert.equal(r.weights.reduce((x,y)=>x+y),100);
+     assert.ok(r.weights[1]>=0);
+     assert.equal(r.cn[0],2*r.cn[1]);
+    }
+ }
+});
