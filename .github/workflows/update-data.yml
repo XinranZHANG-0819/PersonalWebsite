@@ -2,10 +2,11 @@ name: 更新行情数据
 on:
   schedule:
     - cron: '30 8 * * 1-5'   # 北京时间工作日 16:30（A 股收盘后）
-    - cron: '30 21 * * *'  # 北京时间 05:30（美股收盘后）
+    - cron: '30 14 * * 1-5'  # 北京时间 22:30 补抓晚发数据
+    - cron: '30 22 * * *'  # 北京时间 06:30 美股收盘后
   push:
     branches: [claude/nifty-einstein-12pt6v]
-    paths: ['scripts/fetch_cn.py', '.github/workflows/update-data.yml']
+    paths: ['scripts/research_feed.py', 'scripts/fetch-data.mjs', 'scripts/fetch_cn.py', '.github/workflows/update-data.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -20,17 +21,21 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: node scripts/fetch-data.mjs
+        continue-on-error: true
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - name: 抓取 PB 分位与国内债净值（失败不影响其他数据）
-        env:
-          LIXINGER_TOKEN: ${{ secrets.LIXINGER_TOKEN }}
-          HAOMAI_CSV_URL: ${{ secrets.HAOMAI_CSV_URL }}
         continue-on-error: true
         run: |
           pip install akshare pandas lxml
           python scripts/fetch_cn.py
+      - name: 更新全指加权 PB、创业板中位数和好买温度，报告各项日期
+        env:
+          LIXINGER_TOKEN: ${{ secrets.LIXINGER_TOKEN }}
+          HAOMAI_CSV_URL: ${{ secrets.HAOMAI_CSV_URL }}
+        run: python scripts/research_feed.py
       - name: 提交有变化的数据
+        if: always() && !cancelled()
         run: |
           if [ -n "$(git status --porcelain src/data)" ]; then
             git config user.name "data-bot"

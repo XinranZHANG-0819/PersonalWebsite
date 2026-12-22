@@ -19,22 +19,40 @@ def lx(code, start, end, key):
     return {row['date'][:10]:float(row[key]) for row in obj['data']
             if row['stockCode']==code and row.get(key) is not None}
 
-def public_pb(code):
-    symbol=code+('.SH' if code=='000985' else '.SZ')
-    obj=read_json(Request('https://ai2.jiucaishuo.com/api/index-valuation/history?code='+symbol+'&metric=pb&years2=10',
-                          headers={'Referer':'https://www.jiucaishuo.com/','User-Agent':'Mozilla/5.0'}))
-    if obj['code']!=symbol or obj['metric']!='pb':
-        raise ValueError('wrong metric')
-    return {x['date']:float(x['value']) for x in obj['series']}
+def public_table(code):
+    from lxml import html
+    url,title={
+        '399006':('sz/399006/399006/fundamental/valuation/pb?metrics-type=median','历史市净率(中位数)'),
+        '000985':('sh/000985/985/fundamental/valuation/pb','历史市净率(总市值加权)')
+    }[code]
+    req=Request('https://www.lixinger.com/equity/index/detail/'+url,
+                headers={'User-Agent':'Mozilla/5.0 (personal investment tracker)','Accept-Language':'zh-CN'})
+    with urlopen(req,timeout=25) as f:
+        doc=html.fromstring(f.read().decode('utf-8'))
+    text=''.join(doc.text_content().split()).replace('（','(').replace('）',')')
+    if title not in text or code not in text:raise ValueError('unconfirmed metric')
+    values={}
+    for tr in doc.xpath('//table//tr'):
+        cells=[''.join(e.text_content().split()) for e in tr.xpath('./td|./th')]
+        if len(cells)<4:continue
+        try:
+            day=date.fromisoformat(cells[0]).isoformat()
+            val=float(cells[2])
+        except ValueError:continue
+        if 0<val<100 and '%' in cells[3]:values[day]=val
+    if len(values)<3:raise ValueError('empty PB table')
+    print(code,'Lixinger public rows',len(values),max(values),values[max(values)])
+    return values
 
 def extend(window, fresh, calendar, through):
     old=dict(window)
     last=window[-1][0]
     overlap=sorted(set(old)&set(fresh))[-20:]
-    if len(overlap)<20 or overlap[-1]!=last or any(abs(old[d]-fresh[d])>.00051 for d in overlap):
+    if len(overlap)<min(20,len(fresh)-1) or len(overlap)<5 or overlap[-1]!=last or any(abs(old[d]-fresh[d])>.00051 for d in overlap):
         raise ValueError('weighted PB source mismatch')
     sessions=sorted(d for d in calendar if last<d<=min(through,max(fresh)))
-    if not sessions or any(d not in fresh for d in sessions):
+    if not sessions:return window,[]
+    if any(d not in fresh for d in sessions):
         raise ValueError('missing trading day')
     tail=window.copy()
     ranks=[]
@@ -53,18 +71,26 @@ def update(calendar):
     seed=ROOT/'pb-window.json'
     data=json.loads(path.read_text())
     windows=json.loads(seed.read_text())
+    try:
+        fresh=public_table('399006')
+        existing=dict(data.get('medianPb',[]))
+        if any(abs(existing[d]-fresh[d])>.0011 for d in set(existing)&set(fresh)):
+            raise ValueError('median series changed')
+        existing.update({d:v for d,v in fresh.items() if d in days and d<=today.isoformat()})
+        data['medianPb']=[list(x) for x in sorted(existing.items())]
+    except Exception as e:print('::warning::399006',type(e).__name__,str(e)[:80])
     for k,code in [('wide','000985')]:
         for source in (['lx','public'] if os.getenv('LIXINGER_TOKEN') else ['public']):
             try:
                 window=windows[k]
                 assert len(window)==N and window[-1][0]==data[k][-1][0]
-                fresh=lx(code,window[-30][0],today.isoformat(),'pb.mcw') if source=='lx' else public_pb(code)
+                fresh=lx(code,window[-30][0],today.isoformat(),'pb.mcw') if source=='lx' else public_table(code)
                 windows[k],extra=extend(window,fresh,days,today.isoformat())
                 data[k].extend(extra)
-                print(k,source,extra[-1])
+                print(k,source,data[k][-1],len(extra),"new sessions")
                 break
             except Exception as exc:
-                print('::warning::',k,source,type(exc).__name__,'retained through',data[k][-1][0])
+                print('::warning::',k,source,type(exc).__name__,str(exc)[:65] if isinstance(exc,ValueError) else '', 'retained through',data[k][-1][0])
     # A separate daily median history must span the full six-year lookback.
     if os.getenv('LIXINGER_TOKEN'):
         try:
@@ -75,6 +101,7 @@ def update(calendar):
             vals=[med[d] for d in seq]
             if len(seq)<N+30 or not all(math.isfinite(v) and v>0 for v in vals): raise ValueError()
             if seq[-1]>data.get('medianDaily', [['',0]])[-1][0]:
+                data['medianPb']=[[d,med[d]] for d in seq]
                 data['medianDaily']=[[seq[j],round(sum(v<=vals[j] for v in vals[j-N+1:j+1])*100/N,2)] for j in range(N-1,len(seq))]
         except Exception as exc: print('::warning::median unavailable',type(exc).__name__)
     link=os.getenv('HAOMAI_CSV_URL','')
@@ -91,3 +118,25 @@ def update(calendar):
     else: print('No temperature feed; last observation',data['temp'][-1][0])
     for file,obj in ((seed,windows),(path,data)):
         file.write_text(json.dumps(obj,separators=(',',':'),allow_nan=False))
+
+if __name__=='__main__':
+    m=json.loads((ROOT/'markets.json').read_text())['series']
+    calendar=[d for d,v in m['sh000300']['points']]
+    update(calendar)
+    values=json.loads((ROOT/'strategy-ranks.json').read_text())
+    today=datetime.now(timezone(timedelta(hours=8)))
+    cutoff=(today.date()-timedelta(days=int(today.hour<15))).isoformat()
+    sessions=[d for d in calendar if d<=cutoff]
+    expected=sessions[-1]
+    latest={k:values.get(k,[['—']])[-1][0] for k in ['wide','medianPb','temp','medianDaily']}
+    lines=['### Daily close check','China session '+expected]
+    for k,d in latest.items():
+        lines.append('- '+k+' '+d)
+        if d<expected:print('::warning::'+k+' stale through '+d+' (expected '+expected+')')
+    for k in ('sh000300','sz399006','spyTR','qqqTR','btc','gold'):
+        last=m.get(k,{}).get('points',[['—']])[-1][0]
+        lines.append('- '+k+' '+last)
+        if last=='—' or (today.date()-date.fromisoformat(last)).days>4:print('::warning::'+k+' stale '+last)
+    print(' | '.join(lines))
+    if os.getenv('GITHUB_STEP_SUMMARY'):
+        with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:print(chr(10).join(lines),file=f)

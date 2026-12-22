@@ -27,16 +27,7 @@ import akshare as ak
 
 
 def to_points(s: pd.Series, nd: int):
-    """保留近 10 年；日度数据里，近 3 年留日线，更早的按周取最后一个点。月度数据原样保留。"""
     s = s[s.index >= s.index[-1] - KEEP]
-    gap = s.index.to_series().diff().dt.days.median()
-    if gap is not None and gap < 15:
-        cut = s.index[-1] - DAILY_KEEP
-        old, new = s[s.index < cut], s[s.index >= cut]
-        if len(old):
-            wk = old.index.to_series().dt.to_period("W")
-            old = old[~wk.duplicated(keep="last")]   # 每周只留最后一个交易日，日期保持真实
-        s = pd.concat([old, new])
     return [[d.strftime("%Y-%m-%d"), round(float(v), nd)] for d, v in s.items()]
 
 
@@ -322,11 +313,7 @@ def main():
     except Exception as e:
         print(f"FAIL patch_markets: {e}", file=sys.stderr)
 
-    try:
-        from research_feed import update
-        update(trading_days)
-    except Exception as exc:
-        print("Research series retained:", type(exc).__name__, file=sys.stderr)
+
     previous = store["series"].get("pb3005y", {})
     if previous.get("source") != PB_DAILY_SOURCE:
         store["series"].pop("pb3005y", None)

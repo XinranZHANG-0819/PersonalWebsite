@@ -17,24 +17,7 @@ try { previous = JSON.parse(await readFile(outPath, 'utf8')); } catch {}
 
 const fmtDate = (ts) => new Date(ts * 1000).toISOString().slice(0, 10);
 
-// 近 3 年保留日线，更早的按周取最后一个点，页面不用背太多数据
-function thin(points) {
-  const cut = new Date(Date.now() - 3 * 366 * 86400000).toISOString().slice(0, 10);
-  const out = [];
-  let lastWeek = '';
-  for (let i = 0; i < points.length; i++) {
-    const [d] = points[i];
-    if (d >= cut) { out.push(points[i]); continue; }
-    const dt = new Date(d + 'T00:00:00Z');
-    const wk = `${dt.getUTCFullYear()}-${Math.floor((dt - new Date(Date.UTC(dt.getUTCFullYear(), 0, 1))) / 604800000)}`;
-    const next = points[i + 1];
-    const nextWk = next && next[0] < cut ? (() => { const n = new Date(next[0] + 'T00:00:00Z'); return `${n.getUTCFullYear()}-${Math.floor((n - new Date(Date.UTC(n.getUTCFullYear(), 0, 1))) / 604800000)}`; })() : null;
-    if (nextWk !== wk) out.push(points[i]);
-  }
-  return out;
-}
-
-async function fromYahoo(symbol, adjusted = false, daily = false) {
+async function fromYahoo(symbol, adjusted = false) {
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=10y&interval=1d`;
   const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (personal-website data fetcher)' } });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -50,7 +33,7 @@ async function fromYahoo(symbol, adjusted = false, daily = false) {
     if (typeof v === 'number' && Number.isFinite(v)) points.push([fmtDate(ts), Math.round(v * 1e4) / 1e4]);
   });
   if (points.length < 20) throw new Error('too few points');
-  return daily ? points : thin(points);
+  return points;
 }
 
 // 确定性的伪随机，让示例数据每次生成都一样
@@ -66,7 +49,7 @@ function demoSeries(seed, start, drift, vol) {
     v = Math.max(start * 0.2, v * (1 + drift + (rnd() - 0.5) * vol));
     pts.push([d.toISOString().slice(0, 10), Math.round(v * 1e4) / 1e4]);
   }
-  return thin(pts);
+  return pts;
 }
 const demoParams = {
   spyTR:[51,200,.0002,.012],qqqTR:[52,120,.0003,.015],
@@ -85,11 +68,13 @@ for (const s of config.series) {
       // Yahoo 偶尔对个别指数只返回很少的点，重试几次
       let lastErr;
       for (let attempt = 1; attempt <= 3; attempt++) {
-        try { points = await fromYahoo(s.symbol, !!s.adjusted, ["spx","spyTR","qqqTR"].includes(s.id)); break; }
+        try { points = await fromYahoo(s.symbol, !!s.adjusted); break; }
         catch (e) { lastErr = e; await new Promise((r) => setTimeout(r, 1500 * attempt)); }
       }
       if (!points) throw lastErr;
     }
+    const last=previous.series[s.id]?.points?.at(-1);
+    if(!demo && last && points.at(-1)[0]<last[0])throw new Error('source regressed');
     out.series[s.id] = { points };
     console.log(`ok   ${s.id} (${points.length} points)`);
   } catch (e) {
