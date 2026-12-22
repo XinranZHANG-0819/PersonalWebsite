@@ -105,6 +105,24 @@
       "decimals": 2,
       "kind": "price",
       "adjusted": true
+    },
+    {
+      "id": "spyTR",
+      "category": "us-stock",
+      "name": "SPY · 美元复权",
+      "symbol": "SPY",
+      "decimals": 2,
+      "kind": "price",
+      "adjusted": true
+    },
+    {
+      "id": "qqqTR",
+      "category": "us-stock",
+      "name": "QQQ · 美元复权",
+      "symbol": "QQQ",
+      "decimals": 2,
+      "kind": "price",
+      "adjusted": true
     }
   ]
 }

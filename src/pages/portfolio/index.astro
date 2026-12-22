@@ -1,6 +1,8 @@
 ---
 import markets from '../../data/markets.json';
-import { marketPlan } from '../../scripts/me-weekly.mjs';
+import history from '../../data/strategy-ranks.json';
+import Strategy from '../../components/Strategy.astro';
+import {snapshot} from '../../scripts/strategy.mjs';
 import Base from '../../layouts/Base.astro';
 import P from '../../data/portfolio.json';
 import { quotes, arrow, fmt, isDemo, updatedAt, fetchedAtBeijing } from '../../lib-markets';
@@ -17,33 +19,24 @@ const nowIdx = mi(fetchedAtBeijing.slice(0, 10) || P.report.readingsAsOf);
 
 const all = quotes();
 type Indicator = { points: [string, number][] };
-type DailyPb = Indicator & {
-  source: string;
-  cached: boolean;
-  latest: { date: string; pb: number; pct5y: number };
-};
 const indicatorData = (await import('../../data/indicators.json')).default as unknown as {
   series: Record<string, Indicator>;
 };
-// Public targets only. No account data is needed to build the compass.
-const plan = marketPlan(markets, indicatorData, P, updatedAt);
-const targets = new Map<string, number | null>(plan.rows.map(([id, weight]) => [id, weight]));
-function advice(id: string) {
-  const weight = targets.get(id);
-  if (id === 'usdcny') return { state: 'track', label: '观察' };
-  if (weight == null) return { state: 'wait', label: '待复核' };
-  if (id === 'us-bond') return { state: 'wait', label: '暂缓配置' };
-  if (id === 'gold') return { state: 'plan', label: '分季建仓' };
-  if (id === 'cn-stock' && weight === 0 && plan.previous > 0) return { state: 'wait', label: '清仓' };
-  if (!weight) return { state: 'wait', label: id === 'us-stock' ? '不配置' : '等待' };
-  return { state: 'plan', label: '配置 ' + weight + '%' };
-}
-const indicators = indicatorData.series;
-const pb = indicators.pb3005y as DailyPb | undefined;
-const dailyPb = pb?.source === 'jiucaishuo-daily' ? pb : undefined;
+const indicators=indicatorData.series;
+const plan=snapshot(markets);
+const rank=(id:string,label:string)=>({id,label:label+' PB 六年分位',decimals:2,suffix:'%',domain:[0,100],ticks:[0,35,70,100],refs:[5,10,20,35,70]});
+const cards=(P.signals as any[]).map(s=>{
+  if(s.id==='cn-stock')return {...s,metric:'中证全指 PB · 6 年分位至 '+history.wide.at(-1)[0],reading:'周五检查',gauge:null,chart:{main:'sh000300',indicator:rank('wide','中证全指')}};
+  if(s.id==='us-stock')return {...s,metric:'SPY / QQQ · 12 个月美元全收益',reading:'月末检查',gauge:null,chart:{main:'ndx'}};
+  if(s.id==='gold')return {...s,metric:'长期预算',reading:'15%',chart:{main:'gold'}};
+  if(s.id==='btc')return {...s,reading:plan.btc.startsWith('窗口外')?'窗口外':'待复核'};
+  return s;
+});
+cards.splice(1,0,{id:'growth',asset:'成长',metric:'创业板 PB 中位数 · 6 年分位至 '+history.growth.at(-1)[0],reading:'月末检查',chart:{main:'sz399006',indicator:rank('growth','创业板中位数')}});
+const tags:Record<string,string>={growth:'001480 参考','cn-stock':'宽基','us-stock':'双动量','cn-bond':'底仓','us-bond':'观察',gold:'长期持有',btc:'周期',usdcny:'观察'};
 const live = (id?: string) => (id ? all.find((q) => q.id === id) : undefined);
 const mk: Record<string, any> = {};
-for (const x of P.signals as any[]) {
+for (const x of cards) {
   if (!x.chart) continue;
   const id = x.chart.main; const q = live(id);
   if (q) mk[id] = { name: q.name, decimals: q.decimals, prefix: q.prefix, suffix: q.suffix, kind: q.kind, points: q.points };
@@ -52,7 +45,7 @@ for (const x of P.signals as any[]) {
 const indLast = (id: string) => { const pts = indicators[id]?.points; return pts && pts.length ? pts[pts.length - 1][1] : null; };
 const fmtN = (v: number, d: number) => v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 const heads: Record<string, { value: string; dir: 'up' | 'down' | 'flat'; text: string }> = {};
-for (const x of P.signals as any[]) {
+for (const x of cards) {
   if (!x.chart) continue;
   const m = mk[x.chart.main];
   if (!m || m.points.length < 2) continue;
@@ -66,26 +59,14 @@ for (const x of P.signals as any[]) {
     text: isY ? `${Math.abs(diff).toFixed(1)} bp` : `${Math.abs(diff).toFixed(2)}%`,
   };
 }
-const groups = [{ title: '', note: '', cards: P.signals as any[] }];
-// 24 个月动量：每个点对比两年前最近一个点的涨幅（%）
-const momentum = (pts: [string, number][]) => {
-  const out: [string, number][] = [];
-  let j = 0;
-  for (let i = 0; i < pts.length; i++) {
-    const t = new Date(pts[i][0] + 'T00:00:00Z').getTime() - 730 * 86400000;
-    while (j + 1 < i && new Date(pts[j + 1][0] + 'T00:00:00Z').getTime() <= t) j++;
-    if (new Date(pts[j][0] + 'T00:00:00Z').getTime() <= t) out.push([pts[i][0], Math.round(((pts[i][1] / pts[j][1]) - 1) * 1000) / 10]);
-  }
-  return out;
-};
+const groups = [{ title: '', note: '', cards }];
 const indicatorPoints = (spec: any) => {
   if (!spec) return null;
-  if (spec.id === 'pb3005y') return dailyPb?.points ?? null;
+  if(spec.id==='wide'||spec.id==='growth')return history[spec.id as 'wide'|'growth'];
   if (spec.source === 'markets') return live(spec.id)?.points ?? null;
-  if (spec.derived === 'mom24') { const q = live(spec.from); return q ? momentum(q.points) : null; }
   return indicators[spec.id]?.points ?? null;
 };
-const charts = Object.fromEntries((P.signals as any[]).filter((x) => x.chart).map((x) => [x.id, {
+const charts = Object.fromEntries(cards.filter((x) => x.chart).map((x) => [x.id, {
   main: x.chart.main,
   spec: x.chart.indicator ?? null,
   ind: indicatorPoints(x.chart.indicator),
@@ -95,7 +76,7 @@ const charts = Object.fromEntries((P.signals as any[]).filter((x) => x.chart).ma
 <Base size="wide" title="理财罗盘" description="各类资产的走势、观测指标和当前读数。">
   <div slot="hero" class="page-hero"><div class="wrap wide"><h1 class="page-title">理财罗盘</h1></div></div>
 
-  <!-- 2. 买卖信号 -->
+  <Strategy />
   <section class="block" aria-label="理财走势与观测指标" style="padding-top: 36px">
     <div class="bar2">
       <div class="ranges" role="group" aria-label="时间范围">
@@ -114,9 +95,7 @@ const charts = Object.fromEntries((P.signals as any[]).filter((x) => x.chart).ma
     <div class="signals">
       {g.cards.map((sig) => {
         const s: any = sig;
-        const readingDate = s.id === 'cn-stock' ? dailyPb?.latest.date : s.readingAsOf;
-        const { state, label } = advice(s.id);
-        const reading = s.id === 'btc' ? (targets.get('btc') == null ? '待复核' : targets.get('btc') ? '窗口内' : '窗口外') : s.id === 'cn-stock' ? (dailyPb ? dailyPb.latest.pct5y.toFixed(2) + '%' : '暂缺数据') : s.reading;
+        const state='track', label=tags[s.id]||'观察', reading=s.reading;
         return (
         <article class="sig card" data-id={sig.id}>
           <header>
@@ -136,41 +115,11 @@ const charts = Object.fromEntries((P.signals as any[]).filter((x) => x.chart).ma
           )}
           {!s.chart && <p class="nodata">暂无免费数据源，待接入</p>}
           <div class="bottom">
-          {(s.metric || s.id === 'usdcny') && <div class="metric">{s.metric || '策略建议'}</div>}
+          {(s.metric || s.id === 'usdcny') && <div class="metric">{s.metric || '跟踪方式'}</div>}
           <div class="rd">
             <div class="reading mono">{s.live ? (s.showLive && live(s.live) ? `${fmt(live(s.live)!.last, live(s.live)!.decimals)}${live(s.live)!.suffix}` : '') : s.readIndicator ? (indLast(s.readIndicator) != null ? `${indLast(s.readIndicator)!.toFixed(2)}%` : '') : reading}</div>
-            <span class={`pill ${states[state].cls}`} aria-label={`策略建议：${label}`}><i aria-hidden="true">{states[state].glyph}</i>{label}</span>
+            <span class={`pill ${states[state].cls}`} aria-label={`跟踪方式：${label}`}><i aria-hidden="true">{states[state].glyph}</i>{label}</span>
           </div>
-          {s.gauge?.type === 'range' && readingDate && (
-            <div class="gauge" role="img" aria-label={`${s.metric} ${s.gauge.value}${s.gauge.unit}，阈值 ${s.gauge.marks.join('、')}`}>
-              <div class="track">
-                <span class="zone z1" style={`width:${s.gauge.marks[0]}%`}></span>
-                <span class="zone z2" style={`left:${s.gauge.marks[0]}%;width:${s.gauge.marks[1] - s.gauge.marks[0]}%`}></span>
-                <span class="zone z3" style={`left:${s.gauge.marks[1]}%;right:0`}></span>
-                <span class="mk" style={`left:${s.gauge.value}%`}></span>
-              </div>
-              <div class="ticks mono">
-                <span style="left:0">0</span>
-                <span style={`left:${s.gauge.marks[0]}%`}>{s.gauge.marks[0]}</span>
-                <span style={`left:${s.gauge.marks[1]}%`}>{s.gauge.marks[1]}</span>
-                <span style="left:100%">100</span>
-              </div>
-            </div>
-          )}
-          {s.gauge?.type === 'zero' && (
-            <div class="gauge" role="img" aria-label={`${s.metric} ${s.gauge.value}${s.gauge.unit}，零线为分界`}>
-              <div class="track">
-                <span class="zone z-neg" style={`width:${(0 - s.gauge.min) / (s.gauge.max - s.gauge.min) * 100}%`}></span>
-                <span class="zone z-pos" style={`left:${(0 - s.gauge.min) / (s.gauge.max - s.gauge.min) * 100}%;right:0`}></span>
-                <span class="mk" style={`left:${(s.gauge.value - s.gauge.min) / (s.gauge.max - s.gauge.min) * 100}%`}></span>
-              </div>
-              <div class="ticks mono">
-                <span style="left:0">{s.gauge.min}%</span>
-                <span style={`left:${(0 - s.gauge.min) / (s.gauge.max - s.gauge.min) * 100}%`}>0</span>
-                <span style="left:100%">+{s.gauge.max}%</span>
-              </div>
-            </div>
-          )}
           {s.gauge?.type === 'window' && (
             <div class="gauge" role="img" aria-label={`减半窗口 ${P.btcWindow.start} 至 ${P.btcWindow.end}，目前${reading}`}>
               <div class="track tl">
@@ -192,7 +141,7 @@ const charts = Object.fromEntries((P.signals as any[]).filter((x) => x.chart).ma
     ))}
   </section>
 
-  <p class="fine disclaimer">超额 CAPE 收益率采用标普 500 估值和美国 10 年期 TIPS 实际利率计算。个人记录，不构成投资建议。</p>
+  <p class="fine disclaimer">曲线采用理杏仁全指 1,458 个交易日和创业板 72 个月的滚动分位，独立复算的分位可能与研究快照不同。图中指数为行情参考，策略读数以各自标注日期为准。个人记录，不构成投资建议。</p>
   <script type="application/json" id="pf-data" set:html={JSON.stringify({ mk, charts })} />
 </Base>
 

@@ -6,7 +6,7 @@ import Sparkline from '../components/Sparkline.astro';
 import { quotes, arrow, fmt, updatedAt, isDemo } from '../lib-markets';
 
 const posts = (await getCollection('blog', (p) => !p.data.draft)).sort((a, b) => +b.data.date - +a.data.date).slice(0, 5);
-const featured = ['sh000300', 'us10y', 'spx', 'gold'];
+const featured = ['sh000300', 'sz399006', 'ndx', 'gold'];
 const all = quotes();
 const tiles = featured.map((id) => all.find((q) => q.id === id)).filter(Boolean) as ReturnType<typeof quotes>;
 const stamp = updatedAt ? updatedAt.slice(0, 16).replace('T', ' ') + ' UTC' : '';

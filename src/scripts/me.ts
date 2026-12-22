@@ -1,4 +1,4 @@
-import {decision,exposure,goldPlan} from './me-weekly.mjs';
+import {budgets, ids as strategyIds} from './strategy.mjs';
 import { combine, keyFor, labels, annualBudget, annualDeposits, displayedTrades } from './me-allocation.mjs';
 
 // 私人资产页：登录、导入数据、计算收益、绘图。
@@ -335,7 +335,7 @@ function renderHero(C: any, data: any) {
   });
   wrap.appendChild(seg); wrap.appendChild(leg); box.appendChild(wrap);
   const toc = el('nav', 'toc'); toc.setAttribute('aria-label', '本页目录');
-  [['#weekly', '本周建议'], ['#perf', '收益走势'], ['#acct-invest', '大类资产'], ['#funds','持仓基金']].forEach(([h, t]) => { const a = el('a', null, t); a.href = h; toc.appendChild(a); });
+  [['#weekly', '策略对照'], ['#perf', '收益走势'], ['#acct-invest', '大类资产'], ['#funds','持仓基金']].forEach(([h, t]) => { const a = el('a', null, t); a.href = h; toc.appendChild(a); });
   box.appendChild(toc);
 }
 
@@ -478,66 +478,16 @@ function renderPerf(data: any) {
   }
 }
 
-function renderWeekly(report: any) {
-  const box=$('weekly');
-  box.replaceChildren();
-  const head=el('div','head');
-  head.append(el('h2',null,'本周投资建议'),el('time','week-date',report?.issue||''));
-  box.append(head);
-  if (![4,5].includes(report?.schema)||!report.items?.length) {box.append(el('p','note','等待本周数据'));return;}
-  const live=JSON.parse(box.dataset.signals||'{}');
-  const expired=Date.now()>=Date.parse(report.issue)+7*864e5;
-  const grid=el('table','week-list'),thead=el('thead'),tbody=el('tbody'),header=el('tr');
-  grid.setAttribute('aria-label','本周投资建议');
-  for (const label of ['类别','投资标的','买入策略','卖出策略','跟踪指标','交易建议','持仓 / 策略目标']) header.append(el('th',null,label));
-  thead.append(header); grid.append(thead,tbody);
-  const instruments: Record<string,string[]> = {
-    'cn-stock':['红利低波 ETF 563020','国证价值100 ETF 159263','双创50 ETF 159781','财通成长优选 A 001480','养老金双创50联接 Y 022910'],
-    'us-stock':['纳指100 QQQon'],
-    'cn-bond':['易方达中债新综合指数（LOF）A 161119'],
-    'us-bond':['7–10 年期美国国债 ETF IEF'],
-    gold:['华夏黄金 ETF 518850'],
-    btc:['比特币 BTC'],
-    cash:['账户现金','天弘余额宝 000198']
-  };
-  const fmtShare=(v:number|null)=>v==null?'—':Number(v.toFixed(1))+'%';
-  for(const id of Object.keys(labels)) {
-    const i=report.items.find((r:any)=>r.id===id);
-    if(!i) continue;
-    const action=expired?'已过期':decision(i);
-    const [buy,sell,signal]=({
-      'cn-stock':['5 年 PB 分位 ≤30% 建 15%，<20% 加至 30%，≤10% 加至 45%','45% 仓位遇分位 ≥35% 降至 30%，>70% 清仓',live[id]??i.signal],
-      'us-stock':['月末 ECY 在 0% 至 3.5% 之间且站上 10 月线，或 ≥3.5% 且排除恶性滞胀','ECY <0%，或 0% 至不足 3.5% 且跌破 10 月线时清仓',live[id]??i.signal],
-      'cn-bond':['配置 30%，中股归还资金后补回','中股升至 45% 时借出 15 个百分点',live[id]??i.signal],
-      'us-bond':['暂无，等待美联储降息且美元进入升值周期','暂无',live[id]??i.signal],
-      gold:['分 4 季买入，每季按总资产的 3.75% 预算整手买入，合计 15%','长期持有，超配逾 5 个百分点时再平衡','黄金占比 '+fmtShare(i.actual)],
-      btc:['减半前 12 个月进入窗口，配置 5%','减半后 18 个月退出',i.target==null?i.signal:(i.target?'窗口内，':'窗口外，')+i.signal.replace(/^(窗口期 |窗口外 · |减半窗口内 · )/,'')],
-      cash:['无','无','无']
-    } as Record<string,string[]>)[id];
-    const line=el('tr');
-    const asset=el('th',null,(labels as Record<string,string>)[id]);
-    asset.scope='row';
-    const actionCell=el('td','week-action');
-    actionCell.append(el('span',!expired&&/^(补仓|减仓|清仓|买入|仅减可售部分)/.test(action)?'review':'',action));
-    if(id==='gold'&&!expired&&i.amount!=null&&i.target>i.actual) {
-      actionCell.append(el('small',null,'本周 '+yuan(action==='买入'?i.amount:0,2)));
-    }
-    const weight=el('td','week-weight',fmtShare(i.actual)+' / '+fmtShare(i.target));
-    const instrument=el('td','week-instrument');
-    const products=el('div');
-    for(const name of instruments[id]||['—']) products.append(el('div',null,name));
-    instrument.append(products);
-    line.append(asset,instrument,el('td','week-buy',buy),el('td','week-sell',sell),el('td','week-info',signal),actionCell,
-      weight);
-    tbody.append(line);
-  }
-  box.append(grid,el('p','week-caption','指标随大盘每日更新。中股周五判断、T+2 执行，美股月末判断。每年 12 月复核，各类偏差不超过 5 个百分点均不提示调整。策略目标仅供对照，赎回以平台可售份额为准。'));
-}
-
 const holdingLabel=(h:any)=>h.class==='btc'||/比特币|\bBTC\b/i.test(h.name)?'比特币':h.liquid?'可用现金':
   h.name?.replace(/\s*[·•]\s*[\d,，.]+\s*股\s*$/, '');
+let compareFour=false;
+let stopCompare:AbortController|undefined;
 function renderAccount(data: any, C: any, byFund=false) {
   const a = combine(data), box = $(byFund?'funds':'acct-invest');
+  for(const c of a.classes){
+    const j=strategyIds.indexOf(c.id);
+    if(j>=0)c.target=budgets(compareFour)[j];
+  }
   if(byFund){
     a.name='持仓基金';
     const audit=data.attribution?.date===data.asOf?data.attribution:null;
@@ -573,7 +523,7 @@ function renderAccount(data: any, C: any, byFund=false) {
   const years=PERF.C.years.map((y:any)=>y.y).reverse();
   const gt = el('div', 'gt'); gt.style.setProperty('--years',String(years.length)); gt.setAttribute('role', 'table'); gt.setAttribute('aria-label', a.name + '持仓');
   const hd = el('div', 'row hd'); hd.setAttribute('role', 'row');
-  [byFund?'标的':'资产', withTarget ? '占比 · 长期目标' : '占比', '金额', '收益', '收益率', '近 1 月', '年化', ...years].forEach((h, i) => { const c = el('div', i >= 2 ? 'r' : '', h); c.setAttribute('role', 'columnheader'); hd.appendChild(c); });
+  [byFund?'标的':'资产', withTarget ? (compareFour?'占比 · 无币预算':'占比 · 五资产预算') : '占比', '金额', '收益', '收益率', '近 1 月', '年化', ...years].forEach((h, i) => { const c = el('div', i >= 2 ? 'r' : '', h); c.setAttribute('role', 'columnheader'); hd.appendChild(c); });
   gt.appendChild(hd);
   const row = (o: any) => {
     const r = el('div', 'row ' + o.t); r.setAttribute('role', 'row');
@@ -697,14 +647,17 @@ function render(data: any, meta: any) {
   renderPerf(data);
   renderAccount(data, C);
   renderAccount(data,C,true);
-  if(data.weeklyReview?.items) {
-    const {classes,total,trades}=combine(data);
-    renderWeekly({...data.weeklyReview,items:data.weeklyReview.items.map((item:any)=>{
-      const g=classes.find((c:any)=>c.id===item.id);
-      return {...item,actual:g?.act??item.actual,...exposure(g,total,data.asOf),
-        ...(item.id==='gold'?goldPlan(data,trades,total,g,data.weeklyReview.issue):{})};
-    })});
-  } else renderWeekly(null);
+  const compare=(event:Event)=>{
+    compareFour=(event as CustomEvent).detail;
+    renderAccount(data,C);
+  };
+  stopCompare?.abort();stopCompare=new AbortController();
+  $('weekly').addEventListener('budget-change',compare,{signal:stopCompare.signal});
+  const allocation=combine(data);
+  $('weekly').querySelectorAll('[data-actual]').forEach((node,j)=>{
+    const g=allocation.classes.find((c:any)=>c.id===strategyIds[j]);
+    node.textContent=allocation.total>0?'实际 '+(g?.act??0).toFixed(2)+'%':'暂无持仓';
+  });
   spotlight();
   // 页面数据会被粒子层读取位置，渲染完通知一次尺寸变化
   window.dispatchEvent(new Event('resize'));
@@ -713,6 +666,8 @@ function render(data: any, meta: any) {
 /* ===== 登录与导入 ===== */
 function gate(state: 'login' | 'empty' | 'off' | 'error', text?: string) {
   $('owner-tools').hidden = state !== 'empty';
+  $('weekly').querySelectorAll('[data-actual],output').forEach(node=>node.textContent='');
+  $('weekly').querySelectorAll('form').forEach(f=>f.reset());
   $('app').hidden = true; $('gate').hidden = false;
   const form = $('login-form'), imp = $('import-box');
   form.hidden = state !== 'login'; imp.hidden = state !== 'empty';

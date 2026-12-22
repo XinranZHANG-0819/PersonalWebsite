@@ -171,3 +171,7 @@ html[data-theme="light"] .astro-code, html[data-theme="light"] .astro-code span 
   .top nav { gap: 18px; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+
+.prose a[href^="/research/"] img { display:block; width:100%; background:white; cursor:zoom-in; }
+.prose table th, .prose table td:not(:first-child) { white-space: nowrap; }
+@media(max-width:600px){.prose table :is(th,td){padding:8px 7px;font-size:13px}.prose td:first-child{min-width:7em}}

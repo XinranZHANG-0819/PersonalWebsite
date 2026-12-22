@@ -42,6 +42,7 @@ async function fromYahoo(symbol, adjusted = false, daily = false) {
   const r = json?.chart?.result?.[0];
   if (!r) throw new Error(json?.chart?.error?.description || 'empty result');
   const adj = adjusted ? r.indicators.adjclose?.[0]?.adjclose : null;
+  if (adjusted && ['SPY','QQQ'].includes(symbol) && !adj?.length) throw new Error('adjusted data unavailable');
   const closes = adj ?? r.indicators.quote[0].close;
   const points = [];
   r.timestamp.forEach((ts, i) => {
@@ -68,6 +69,7 @@ function demoSeries(seed, start, drift, vol) {
   return thin(pts);
 }
 const demoParams = {
+  spyTR:[51,200,.0002,.012],qqqTR:[52,120,.0003,.015],
   sh000001: [11, 3000, 0.0004, 0.016], sh000300: [13, 3500, 0.0004, 0.018], sz399006: [17, 1900, 0.0003, 0.026],
   us10y: [19, 4.2, 0.0001, 0.02], spx: [23, 4500, 0.0006, 0.014], ndx: [29, 15500, 0.0007, 0.018],
   gold: [31, 2000, 0.0007, 0.012], usdcny: [37, 7.1, 0.00002, 0.003], btc: [41, 9000, 0.0016, 0.04], ief: [43, 90, 0.0001, 0.004],
@@ -83,7 +85,7 @@ for (const s of config.series) {
       // Yahoo 偶尔对个别指数只返回很少的点，重试几次
       let lastErr;
       for (let attempt = 1; attempt <= 3; attempt++) {
-        try { points = await fromYahoo(s.symbol, !!s.adjusted, s.id === "spx"); break; }
+        try { points = await fromYahoo(s.symbol, !!s.adjusted, ["spx","spyTR","qqqTR"].includes(s.id)); break; }
         catch (e) { lastErr = e; await new Promise((r) => setTimeout(r, 1500 * attempt)); }
       }
       if (!points) throw lastErr;

@@ -1,9 +1,6 @@
 ---
 // 私人资产页。页面本身不含任何个人数据：登录后由 /api/me/data 取数据，在浏览器里计算和绘制。
-import {tracking} from '../../scripts/me-weekly.mjs';
-import markets from '../../data/markets.json';
-import indicators from '../../data/indicators.json';
-const signals=tracking(markets,indicators);
+import Strategy from '../../components/Strategy.astro';
 import Base from '../../layouts/Base.astro';
 import '../../styles/me.css';
 ---
@@ -47,7 +44,7 @@ import '../../styles/me.css';
 
   <div id="app" hidden>
     <div class="stack">
-      <section class="card" id="weekly" data-signals={JSON.stringify(signals)} aria-label="本周投资建议"></section>
+      <div id="weekly"><Strategy personal /></div>
       <section class="card" id="perf" aria-labelledby="h-perf">
         <div class="head"><h2 id="h-perf">收益走势</h2></div>
         <div class="perf-grid">

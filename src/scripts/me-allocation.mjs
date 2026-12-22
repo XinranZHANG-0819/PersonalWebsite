@@ -30,7 +30,7 @@ export function weights(h) {
     if(h.class==='intl-bond'||/美债|美国国债|外债|美元债|境外债/.test(h.name)) return [['us-bond',1]];
     const direct = {'518850':'gold','563020':'cn-stock','159263':'cn-stock','159781':'cn-stock','000198':'cash'};
     const id = direct[h.code] || (Object.hasOwn(labels,h.class) ? h.class :
-      /债券|中债|纯债/.test(h.name)?'cn-bond':/黄金/.test(h.name)?'gold':/纳指|QQQ/i.test(h.name)?'us-stock':/货币|存款/.test(h.name)?'cash':'cn-stock');
+      /债券|中债|纯债/.test(h.name)?'cn-bond':/黄金/.test(h.name)?'gold':/纳指|纳斯达克|标普\s*500|QQQ|SPY/i.test(h.name)?'us-stock':/货币|存款/.test(h.name)?'cash':'cn-stock');
     return [[id,1]];
   }
   const w = info.weights;

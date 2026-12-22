@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -10 740 360"  role="img" aria-label="美股双动量27年防乒乓缓冲带对比"><rect x="-10" y="-10" width="740" height="360" fill="#fff"/><style>svg{font:13px sans-serif;fill:#233754}.tick{font-size:12px;fill:#526077}.axtitle{font-weight:600}.grid line{stroke:#e2e8f0}</style>
+<line x1="178.0" y1="22" x2="178.0" y2="306" stroke="#E5E7EB" stroke-width="1"/>
+<text x="178.0" y="330" text-anchor="middle" font-size="13" fill="#52525B" font-family="IBM Plex Mono, monospace">0×</text>
+<line x1="272.1" y1="22" x2="272.1" y2="306" stroke="#E5E7EB" stroke-width="1"/>
+<text x="272.1" y="330" text-anchor="middle" font-size="13" fill="#52525B" font-family="IBM Plex Mono, monospace">5×</text>
+<line x1="366.2" y1="22" x2="366.2" y2="306" stroke="#E5E7EB" stroke-width="1"/>
+<text x="366.2" y="330" text-anchor="middle" font-size="13" fill="#52525B" font-family="IBM Plex Mono, monospace">10×</text>
+<line x1="460.3" y1="22" x2="460.3" y2="306" stroke="#E5E7EB" stroke-width="1"/>
+<text x="460.3" y="330" text-anchor="middle" font-size="13" fill="#52525B" font-family="IBM Plex Mono, monospace">15×</text>
+<line x1="554.4" y1="22" x2="554.4" y2="306" stroke="#E5E7EB" stroke-width="1"/>
+<text x="554.4" y="330" text-anchor="middle" font-size="13" fill="#52525B" font-family="IBM Plex Mono, monospace">20×</text>
+<text x="166" y="55.4" text-anchor="end" font-size="13.5" font-weight="500" fill="#27272A">50/50 买持基线</text>
+<rect class="bar" x="178" y="35.1" width="171.2" height="30.7" fill="#94A3B8" rx="2"><title>50/50 买持基线: 9.10× (0次 · −68.6%)</title></rect>
+<text x="357.2" y="55.4" font-size="13" font-weight="500" fill="#27272A" font-family="IBM Plex Mono, monospace">9.10× · 0次 · −68.6%</text>
+<text x="166" y="112.2" text-anchor="end" font-size="13.5" font-weight="500" fill="#27272A">双动量 · 无缓冲</text>
+<rect class="bar" x="178" y="91.9" width="321.8" height="30.7" fill="#64748B" rx="2"><title>双动量 · 无缓冲: 17.10× (40次 (乒乓10次))</title></rect>
+<text x="507.8" y="112.2" font-size="13" font-weight="500" fill="#27272A" font-family="IBM Plex Mono, monospace">17.10× · 40次 (乒乓10次)</text>
+<text x="166" y="169.0" text-anchor="end" font-size="13.5" font-weight="500" fill="#27272A">双动量 · 2% 缓冲</text>
+<rect class="bar" x="178" y="148.7" width="359.4" height="30.7" fill="#3B82F6" rx="2"><title>双动量 · 2% 缓冲: 19.10× (22次 (乒乓3次))</title></rect>
+<text x="545.4" y="169.0" font-size="13" font-weight="500" fill="#27272A" font-family="IBM Plex Mono, monospace">19.10× · 22次 (乒乓3次)</text>
+<text x="166" y="225.8" text-anchor="end" font-size="13.5" font-weight="500" fill="#27272A">双动量 · 3% 缓冲</text>
+<rect class="bar" x="178" y="205.5" width="374.3" height="30.7" fill="#1D4ED8" rx="2"><title>双动量 · 3% 缓冲: 19.89× (18次 (乒乓2次))</title></rect>
+<text x="560.3" y="225.8" font-size="13" font-weight="500" fill="#27272A" font-family="IBM Plex Mono, monospace">19.89× · 18次 (乒乓2次)</text>
+<text x="166" y="282.6" text-anchor="end" font-size="13.5" font-weight="700" fill="#0C3B66">双动量 · 5% 缓冲</text>
+<rect class="bar" x="178" y="262.3" width="386.9" height="30.7" fill="#0F4C81" rx="2"><title>双动量 · 5% 缓冲: 20.56× (14次 (乒乓2次))</title></rect>
+<text x="572.9" y="282.6" font-size="13" font-weight="700" fill="#0C3B66" font-family="IBM Plex Mono, monospace">20.56× · 14次 (乒乓2次)</text>
+</svg>
