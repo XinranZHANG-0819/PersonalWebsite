@@ -25,18 +25,30 @@ const indicatorData = (await import('../../data/indicators.json')).default as un
 };
 const indicators=indicatorData.series;
 const plan=snapshot(markets,history);
-const latest=(key:keyof typeof history)=>history[key].at(-1)!;
+const rawMedian=!plan.daily&&history.medianPb?.length>1;
+function rolling(id:string){
+  const prices=(markets.series as any)[id]?.points||[];
+  let i=-1;
+  const out=[];
+  for(const [d,v] of prices){
+    const t=Date.parse((Number(d.slice(0,4))-1)+d.slice(4));
+    while(i+1<prices.length&&Date.parse(prices[i+1][0])<=t)i++;
+    if(i>=0&&t-Date.parse(prices[i][0])<=6*86400000&&prices[i][1]>0)out.push([d,(v/prices[i][1]-1)*100]);
+  }
+  return out;
+}
+const returns=[rolling('spyTR'),rolling('qqqTR')];
 const rank=(id:string,label:string)=>({id,label,decimals:2,suffix:'%',domain:[0,100],ticks:[5,10,20,35,70,100],refs:[5,10,20,35,70]});
 
 const cards=(P.signals as any[]).map(s=>{
-  if(s.id==='cn-stock')return {...s,metric:'中证全指 · 总市值加权 PB · '+latest('wide')[0],reading:latest('wide')[1]+'%',gauge:null,chart:{main:'sh000300',indicator:rank('wide','全指 PB 分位')}};
-  if(s.id==='us-stock')return {...s,metric:'SPY / QQQ · 12 个月美元全收益',reading:plan.us.split(' →')[0],gauge:null,chart:{main:'ndx'}};
-  if(s.id==='gold'||s.id==='btc')return {...s,metric:'',reading:'',gauge:null,chart:{main:s.chart.main}};
+  if(s.id==='cn-stock')return {...s,metric:'中证全指 · 总市值加权 PB 六年分位 · 周五',reading:plan.rows[0][4],gauge:null,chart:{main:'sh000300',indicator:rank('wide','全指 PB 分位')}};
+  if(s.id==='us-stock')return {...s,metric:'SPY / QQQ · 12 个月美元全收益',reading:plan.us,gauge:null,chart:{main:'ndx'}};
+  if(s.id==='gold'||s.id==='btc')return {...s,metric:s.id==='btc'?'减半周期':'长期配置',reading:s.id==='btc'?plan.btc:'持有',gauge:null,chart:{main:s.chart.main}};
   return s;
 });
 cards.splice(1,0,
-  {id:'growth',asset:'创业板',metric:'001480 · PB 中位数 · '+(plan.daily?'日频':'月度采样')+' · 月末检查',reading:plan.growthText+'（参考）',chart:{main:'sz399006',indicator:rank('growth','中位数 PB 分位')}},
-  {id:'temp',asset:'好买温度计',metric:'仅周五收盘用于判断 · 最新观测 '+latest('temp')[0],reading:latest('temp')[1]+'℃',chart:{main:'sh000300',indicator:{id:'temp',label:'好买温度',decimals:1,suffix:'℃',domain:[-15,105],ticks:[-10,0,35,70,90,100],refs:[0,70,90]}}});
+  {id:'growth',asset:'创业板',metric:'001480 · PB 中位数 · '+(plan.daily?'日频':'月度采样')+' · 月末检查',reading:plan.rows[2][4],chart:{main:'sz399006',indicator:rawMedian?{id:'medianPb',label:'中位数 PB',decimals:3}:rank('growth','中位数 PB 分位')}},
+  {id:'temp',asset:'好买温度计',metric:'仅取周五收盘 · 缺值暂停更新信号',reading:plan.rows[1][4],chart:{main:'sh000300',indicator:{id:'temp',label:'好买温度',decimals:1,suffix:'℃',domain:[-15,105],ticks:[-10,0,35,70,90,100],refs:[0,70,90]}}});
 const live = (id?: string) => (id ? all.find((q) => q.id === id) : undefined);
 const mk: Record<string, any> = {};
 for (const x of cards) {
@@ -120,10 +132,14 @@ const charts = Object.fromEntries(cards.filter((x) => x.chart).map((x) => [x.id,
           )}
           {!s.chart && <p class="nodata">暂无免费数据源，待接入</p>}
           <div class="bottom">
-          {s.id==='growth' && <p class="fine">{plan.monthText}</p>}
+          {mk[s.chart.main] && <div class="fine">行情至 {mk[s.chart.main].points.at(-1)?.[0]}
+            {charts[s.id]?.ind?.length>0 && <span data-asof> · {charts[s.id].spec.label}至 {charts[s.id].ind.at(-1)[0]}</span>}
+            {s.id==='us-stock' && returns.map((points,i)=>points.length>0 && <span> · {i?'QQQ':'SPY'} 至 {points.at(-1)?.[0]}</span>)}
+          </div>}
+          {s.id==='growth' && rawMedian && <div class="fine">理杏仁日值与策略月样本有差异，分开显示。 <button type="button" data-switch>查看月度六年分位</button></div>}
           {s.metric && <div class="metric">{s.metric}</div>}
           <div class="rd">
-            <div class="reading mono">{s.live ? (s.showLive && live(s.live) ? `${fmt(live(s.live)!.last, live(s.live)!.decimals)}${live(s.live)!.suffix}` : '') : s.readIndicator ? (indLast(s.readIndicator) != null ? `${indLast(s.readIndicator)!.toFixed(2)}%` : '') : reading}</div>
+            <div class="reading mono">{s.live && !['cn-stock','us-stock','btc','gold'].includes(s.id) ? (s.showLive && live(s.live) ? `${fmt(live(s.live)!.last, live(s.live)!.decimals)}${live(s.live)!.suffix}` : '') : s.readIndicator ? (indLast(s.readIndicator) != null ? `${indLast(s.readIndicator)!.toFixed(2)}%` : '') : reading}</div>
 
           </div>
           {s.gauge?.type === 'window' && (
@@ -148,7 +164,7 @@ const charts = Object.fromEntries(cards.filter((x) => x.chart).map((x) => [x.id,
   </section>
 
   <p class="fine disclaimer">全指总市值加权 PB 取 1,458 个交易日。创业板只用 PB 中位数，月度样本按近六年日期范围计算，月中点仅供参考。虚线标记分位 5%、10%、20%、35%、70% 和温度 0、70、90℃。各指标截至各自标注日期。</p>
-  <script type="application/json" id="pf-data" set:html={JSON.stringify({ mk, charts })} />
+  <script type="application/json" id="pf-data" set:html={JSON.stringify({ mk, charts, returns, monthly:plan.growth, rankSpec:rank("growth","中位数 PB 分位") })} />
 </Base>
 
 <style>
@@ -183,7 +199,7 @@ const charts = Object.fromEntries(cards.filter((x) => x.chart).map((x) => [x.id,
   .pill.buy { color: var(--link); border-color: color-mix(in srgb, var(--accent) 55%, var(--card-line)); box-shadow: 0 0 14px -5px var(--accent); }
   .pill.half { color: var(--ink); }
   .metric { font-size: 13px; color: var(--ink-3); margin-top: 6px; }
-  .reading { font-size: 18px; font-weight: 500; letter-spacing: -0.01em; }
+  [data-switch]{color:var(--accent);cursor:pointer;background:none;border:0;padding:0;font:inherit;text-decoration:underline} .reading { min-width:0;font-size: 16px; font-weight: 500; letter-spacing: -0.01em; }
 
   .bar2 { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 18px; }
   .ranges { display: flex; gap: 4px; }
@@ -246,6 +262,12 @@ const charts = Object.fromEntries(cards.filter((x) => x.chart).map((x) => [x.id,
       const panels: any[] = [{ label: m.name, points: m.points, decimals: m.decimals, prefix: m.prefix, suffix: m.suffix, color: 'var(--accent)', height: ['growth','cn-stock','temp'].includes(id)?288:210, area: true, caption: false }];
       if (c.bands) { panels[0].bands = c.bands.halvings.map((h: string) => [addMonths(h, -c.bands.before), addMonths(h, c.bands.after)]); panels[0].bandLabel = c.bands.label; }
       if (c.ind && c.spec) panels.push({ label: c.spec.label, points: c.ind, decimals: c.spec.decimals, suffix: c.spec.suffix, color: 'var(--series2)', height: 210, overlay: true, domain: c.spec.domain, ticks: c.spec.ticks, refs: c.spec.refs });
+      if(id==='us-stock'&&raw.returns.every((ps:any[])=>ps.length>1)){
+        const end=Date.parse(m.points.at(-1)[0]);
+        const vs=raw.returns.flatMap((ps:any[])=>ps.filter(([d])=>Date.parse(d)>=end-days*86400000&&Date.parse(d)<=end).map(([,v])=>v));
+        const domain=[Math.floor(Math.min(0,...vs))-1,Math.ceil(Math.max(0,...vs))+1];
+        raw.returns.forEach((points:any[],i:number)=>panels.push({label:i?'QQQ 12M':'SPY 12M',points,domain,overlay:i===1,decimals:2,suffix:'%',color:i?'var(--series2)':'var(--accent)',height:180}));
+      }
       const note = box.querySelector('.nodata');
       box.textContent = '';
       if (note) box.appendChild(note);
@@ -257,6 +279,15 @@ const charts = Object.fromEntries(cards.filter((x) => x.chart).map((x) => [x.id,
     });
   }
   renderAll();
+  const toggle=document.querySelector<HTMLButtonElement>('[data-switch]');
+  const original=charts.growth;
+  toggle?.addEventListener('click',()=>{
+    const monthly=charts.growth===original;
+    const c=charts.growth=monthly?{...original,ind:raw.monthly,spec:raw.rankSpec}:original;
+    toggle.textContent=monthly?'查看日度 PB':'查看月度六年分位';
+    toggle.closest('.sig')!.querySelector('[data-asof]')!.textContent=' · '+c.spec.label+'至 '+c.ind!.at(-1)![0];
+    renderAll();
+  });
   let t: number;
   window.addEventListener('resize', () => { clearTimeout(t); t = window.setTimeout(renderAll, 120); });
   new MutationObserver(renderAll).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });

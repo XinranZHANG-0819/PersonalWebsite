@@ -8,8 +8,8 @@ const plan=snapshot(markets,history);
 <section class="strategy card" data-plan>
   <div class="s-head"><h2>{personal?'我的策略对照':'配置与择时'}</h2>
   </div>
-  <div class="weights">{names.map((n,i)=><div><span>{n}</span><strong data-weight>{budgets()[i]}%</strong><small data-actual></small></div>)}</div>
-  <p data-parts>沪深 300 15%　双创 50 7.5%　001480 7.5%</p>
+  <div class="weights">{names.map((n,i)=><div><span>{n}</span><strong data-weight>{budgets()[i]}%</strong><small data-actual>{plan.targets[i]}</small></div>)}</div>
+  <p data-parts>百分比为长期预算，下面标注策略仓位。A 股最近完整记录截至 {plan.state.date}，宽基预算 22.5%，成长预算 7.5%。</p>
   {personal&&<p>上方为长期预算与实际穿透占比。中股含港股，现金、外债单列在下方持仓表。切换方案仅作对照，不改持仓。</p>}
   {plan.rows.map(([n,c,product,metric,reading],i)=><div class="s-row" data-btc={i===4?'yes':'no'}>
     <div><strong>{n}</strong><small>{c}</small></div>

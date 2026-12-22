@@ -55,31 +55,71 @@ export function medianRanks(samples){
     return [[d,Number((100*window.filter(([,v])=>v<=p).length/window.length).toFixed(2))]];
   });
 }
+
+// Model starts from the confirmed 2026-12-18 report; never infer positions from market weights.
+const anchor='2026-12-18';
+const friday=([d])=>new Date(d+'T00:00:00Z').getUTCDay()===5;
+const label={empty:'空仓',half:'半仓',full:'满仓',borrow:'满仓＋划入一半',all:'满仓＋全部划入',sold:'已减半'};
+export function replay(history,calendar,monthEnd,until){
+  const wide=new Map(history.wide),temp=new Map(history.temp);
+  const state={wide:'half',growth:'empty',date:anchor};
+  function apply(key,p,t){
+    const action=cnStep(state[key],p,t);
+    const next={'清仓转中债':'empty','首次减半':'sold','满仓并划入对应中债份额的 100%':'all','归还划转，恢复满仓':'full','满仓并划入对应中债份额的 50%':'borrow','满仓':'full','建半仓':'half'};
+    state[key]=next[action]||state[key];
+  }
+  for(const d of calendar.filter(d=>d>anchor&&d<=until)){
+    const weekly=friday([d]),monthly=monthEnd.has(d);
+    if(!weekly&&!monthly)continue;
+    const f=calendar.findLast(t=>t<=d&&friday([t]));
+    const validTemp=f&&Number.isFinite(temp.get(f))&&Date.parse(d)-Date.parse(f)<=6*864e5;
+    if(weekly&&!state.wideGap){
+      if(validTemp&&Number.isFinite(wide.get(d)))apply('wide',wide.get(d),temp.get(d));
+      else state.wideGap=d;
+    }
+    if(monthly&&!state.growthGap){
+      if(validTemp&&Number.isFinite(monthEnd.get(d)))apply('growth',monthEnd.get(d),temp.get(f));
+      else state.growthGap=d;
+    }
+    state.missing ||= state.wideGap||state.growthGap;
+    if(!state.missing)state.date=d;
+  }
+  return state;
+}
 export function snapshot(markets,history){
-  const date=markets.updatedAt?.slice(0,10)||'2026-12-18';
-  const m=markets.demo?null:momentum(markets.series,date);
+  const date=markets.updatedAt?.slice(0,10)||anchor;
+  const series=markets.series||{};
+  const m=markets.demo?null:momentum(series,date);
   const us=m?m.date+' · SPY '+m.s.toFixed(2)+'% / QQQ '+m.q.toFixed(2)+'% → '+m.prev:
-    date<'2027-01-01'?'2026-11 月末 · SPY +8.40% / QQQ +6.78%':'完整月末复权数据待核对';
-  const rolling=m?'':'12-18 滚动参考 · SPY +9.87% / QQQ +13.44%';
+    date<'2027-01-01'?'2026-11 月末 · SPY +8.40% / QQQ +6.78% → QQQ':'完整月末复权数据待核对';
   const btc=date<'2027-04-01'?'窗口外 · 预计 2027 年 4 月进入':'预计减半月为 2028 年 4 月，需核实窗口日期';
   const monthly=medianRanks(history.medianSamples);
-  const daily=history.medianDaily?.at(-1)?.[0]>=monthly.at(-1)[0];
+  const daily=!!history.medianDaily?.length;
   const growth=daily?history.medianDaily:monthly;
-  const [gd,gp]=growth.at(-1);
-  const growthText=gd+' · '+(!daily?'PB '+history.medianSamples.at(-1)[1].toFixed(2)+' · ':'')+gp.toFixed(1)+'%';
-  // Only a later observation can confirm that the preceding month has closed.
-  const closed=growth.findLast(([d])=>d.slice(0,7)<gd.slice(0,7));
-  const monthText=closed?closed[0]+' 月末 · '+closed[1].toFixed(1)+'%':'月末待核对';
-  const friday=([d])=>new Date(d+'T00:00:00Z').getUTCDay()===5;
+  const cn=series.sh000300?.points||history.wide;
+  const calendar=cn.map(([d])=>d).filter(d=>d<=date);
+  const monthEnd=new Map(),byDay=new Map(growth);
+  for(const [i,d] of calendar.entries()){
+    const next=calendar[i+1]||date;
+    if(d.slice(0,7)<next.slice(0,7)&&new Date(d).getUTCDate()>=21)monthEnd.set(d,byDay.get(d));
+  }
+  const lastMonth=[...monthEnd.keys()].at(-1);
+  const closed=lastMonth?[lastMonth,monthEnd.get(lastMonth)]:growth.findLast(([d])=>d.slice(0,7)<date.slice(0,7));
+  const monthText=Number.isFinite(closed?.[1])?closed[0]+' 月末 · '+closed[1].toFixed(1)+'%':'月末中位数分位待更新';
   const wf=history.wide.findLast(friday),tf=history.temp.findLast(friday);
-  const [td,tv]=history.temp.at(-1);
   const tempText=tf?tf[0]+' 周五 · '+tf[1]+'℃':'缺周五读数';
-  const wideText=wf?wf[0]+' · '+(wf[0]==='2026-12-18'?'PB 1.5496 · ':'')+wf[1].toFixed(1)+'%':'缺周五读数';
-  return {us,btc,rolling,wideText,tempText,growthText,monthText,growth,daily,aligned:!!wf&&wf[0]===tf?.[0],rows:[
-    ['A 股宽基','周五收盘','沪深 300 / 双创 50','000985 总市值加权 PB · 六年分位',wideText],
-    ['好买温度计','周五收盘','市场温度','仅取周五收盘值',tempText+(td!==tf?.[0]?' ｜ '+td+' 参考 '+tv+'℃':'')],
-    ['A 股成长','月末收盘','财通成长优选 A · 001480','399006 非加权 PB 中位数 · 六年分位',monthText+' ｜ '+growthText+'（参考）'],
-    ['美股','月末收盘','SPY / QQQ','12 个月美元含息全收益 · 5 个百分点缓冲',us+(rolling?' ｜ '+rolling:'')],
+  const wideText=wf?wf[0]+' · '+wf[1].toFixed(1)+'%':'缺周五读数';
+  const state=replay(history,calendar,monthEnd,date);
+  const aligned=!!wf&&wf[0]===tf?.[0]&&wf[0]===calendar.findLast(d=>friday([d]))&&!state.missing;
+  const note=aligned?'':(' · '+(state.missing||wf?.[0]||'')+' 信号不全，待复核');
+  const tempNote=wf?.[0]===tf?.[0]?'':' · 缺本期周五温度';
+  const cnAction='宽基'+label[state.wide]+'，成长'+label[state.growth]+note;
+  const targets=[label[state.wide]+' / '+label[state.growth],'底仓＋暂存',us.split(' → ')[1]||'待核对','持有',btc.startsWith('窗口外')?'空仓':'待核对'];
+  return {us,btc,wideText,tempText,monthText,growth,daily,aligned,cnAction,targets,state,rows:[
+    ['A 股宽基','周五收盘','沪深 300 / 双创 50','000985 总市值加权 PB · 六年分位',wideText+' · '+targets[0].split(' / ')[0]+(state.wideGap||tempNote?'（待复核）':'')],
+    ['好买温度计','周五收盘','市场温度','仅取周五收盘值',tempText+tempNote],
+    ['A 股成长','月末收盘','财通成长优选 A · 001480','399006 非加权 PB 中位数 · 六年分位',monthText+' · '+label[state.growth]+(state.growthGap?'（待复核）':'')],
+    ['美股','月末收盘','SPY / QQQ','12 个月美元含息全收益 · 5 个百分点缓冲',us],
     ['比特币','减半周期','BTC / IBIT','减半前 12 个月至后 18 个月',btc]
   ]};
 }

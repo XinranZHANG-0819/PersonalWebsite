@@ -42,3 +42,15 @@ test('五个实盘指标分开取值，周中温度和月中 PB 不能覆盖检�
   assert.equal(plan.aligned,false);
   assert.match(plan.us,/8.40%.*6.78%/);
 });
+import {replay} from '../src/scripts/strategy.mjs';
+test('日线不改变周五或月末持仓，缺周五温度时暂停',()=>{
+ const dates=['2026-12-22','2026-12-25','2026-12-31'];
+ const h={wide:[[dates[0],2],[dates[1],9]],temp:[[dates[0],92]]};
+ const run=d=>replay(h,dates,new Map([[dates[2],18]]),d);
+ assert.equal(run(dates[0]).wide,'half');
+ assert.equal(run(dates[2]).missing,dates[1]);
+ h.temp.push([dates[1],32]);
+ assert.equal(run(dates[1]).wide,'full');
+ assert.equal(run(dates[1]).growth,'empty');
+ assert.equal(run(dates[2]).growth,'half');
+});

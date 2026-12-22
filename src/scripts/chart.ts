@@ -52,6 +52,7 @@ export function mountChart(box: HTMLElement, panels: Panel[], days: number, opts
   const tEnd = tm(main.points[main.points.length - 1][0]);
   const tStart = tEnd - days * 86400000;
 
+  panels=panels.filter((p,i)=>!i||p.points.some(([d])=>tm(d)>=tStart&&tm(d)<=tEnd));
   const sliced = panels.map((p, i) => {
     const idx = p.points.findIndex((q) => tm(q[0]) >= tStart);
     // 主面板严格取窗口内的点；其他线（可能是月度数据）多取窗口前的一个点，让线从左边缘起笔
@@ -196,7 +197,8 @@ export function mountChart(box: HTMLElement, panels: Panel[], days: number, opts
     const t = tStart + frac * (tEnd - tStart);
     let px = 0; const rows: string[] = []; let date = '';
     panels.forEach((p, i) => {
-      const pts = sliced[i]; const q = pts[nearest(pts, t)];
+      const pts = sliced[i]; const q = pts[nearest(pts, i?tm(date):t)];
+      if(i&&date!==q[0]){dots[i].setAttribute('visibility','hidden');return;}
       const cx = Math.max(L, x(tm(q[0]))); if (i === 0) { px = cx; date = q[0]; }
       dots[i].setAttribute('cx', String(cx)); dots[i].setAttribute('cy', String((dots[i] as any)._y(q[1]))); dots[i].setAttribute('visibility', 'visible');
       const far = i > 0 && Math.abs(tm(q[0]) - tm(date)) > 0;

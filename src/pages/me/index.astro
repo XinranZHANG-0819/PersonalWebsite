@@ -3,12 +3,12 @@
 import {snapshot} from '../../scripts/strategy.mjs';
 import market from '../../data/markets.json';
 import ranks from '../../data/strategy-ranks.json';
-const {us,btc,wideText,tempText,monthText,growthText,aligned}=snapshot(market,ranks);
+const {us,btc,wideText,tempText,monthText,cnAction,targets}=snapshot(market,ranks);
 const advice=[
  ['A 股','沪深300 15% · 双创50 7.5% · 财通成长优选 A（001480）7.5%',
   '周五看全指总市值加权 PB，月末看创业板 PB 中位数，均取六年分位。温度仅看周五收盘。≤20% 建半仓，≤10% 满仓，≤5% 再划入对应中债底仓的 50%，温度 ≤0℃ 划入 100%。',
   '分位回升至 35% 归还划转。分位 ≥70% 且温度 ≥70℃ 减半，随后任一跌破门槛清仓。温度 ≥90℃ 直接清仓。',
-  '全指 '+wideText+' ｜ 创业板中位数 '+monthText+' ｜ '+growthText+'（参考） ｜ 好买 '+tempText],
+  '全指 '+wideText+' ｜ 创业板中位数 '+monthText+' ｜ 好买 '+tempText],
  ['中债','中债新综合（161119）','持有底仓，承接其他资产退出的资金。','原资产重新入场时转回暂存款。A 股加仓仅划转自有底仓。','底仓按 2∶1∶1 对应三项 A 股标的'],
  ['美股','标普500（SPY）· 纳指100（QQQ）','月末比较近 12 个月美元全收益。空仓时，至少一只为正就买入较强者。','另一只领先超过 5 个百分点才换仓。两只收益均 ≤0% 时清仓转中债。',us.split(' →')[0]],
  ['黄金','黄金 ETF（518850）','按长期预算买入并持有。','仅在年末触发再平衡时减持超配部分。','年末任一大类偏离预算 ≥10 个百分点'],
@@ -57,10 +57,10 @@ import '../../styles/me.css';
 
   <div id="app" hidden>
     <div class="stack">
-      <section class="card" id="weekly" aria-label="本周交易建议" data-cn={!aligned?'待更新温度 · 暂不操作':'核对前次仓位后试算'} data-btc={btc} data-us={us}>
+      <section class="card" id="weekly" aria-label="本周交易建议" data-cn={cnAction} data-btc={btc} data-us={us}>
         <div class="head"><h2>本周交易建议</h2><span class="week-date" id="week-date"></span></div>
-        <table class="week-list"><thead><tr>{['资产','交易标的','买入策略','卖出策略','跟踪指标','交易建议','持仓 / 长期预算'].map(t=><th>{t}</th>)}</tr></thead>
-        <tbody>{advice.map(([asset,instrument,buy,sell,info])=><tr><th scope="row">{asset}</th><td class="week-instrument">{instrument}</td><td class="week-buy">{buy}</td><td class="week-sell">{sell}</td><td class="week-info">{info}</td><td class="week-action" data-action></td><td class="week-weight" data-actual></td></tr>)}</tbody></table>
+        <table class="week-list"><thead><tr>{['资产','交易标的','买入策略','卖出策略','跟踪指标','交易建议','持仓 / 预算 · 策略仓位'].map(t=><th>{t}</th>)}</tr></thead>
+        <tbody>{advice.map(([asset,instrument,buy,sell,info])=><tr><th scope="row">{asset}</th><td class="week-instrument">{instrument}</td><td class="week-buy">{buy}</td><td class="week-sell">{sell}</td><td class="week-info">{info}</td><td class="week-action" data-action></td><td class="week-weight"><span data-actual></span><br/><small>{targets[advice.findIndex(item=>item[0]===asset)]}</small></td></tr>)}</tbody></table>
         <details class="trial"><summary>仓位试算</summary>
           <form id="cn-trial">
             <label>标的<select name="kind"><option>宽基</option><option>成长</option></select></label>

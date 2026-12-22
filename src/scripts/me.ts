@@ -705,7 +705,9 @@ function render(data: any, meta: any) {
     node.textContent=(allocation.total>0?actual.toFixed(1)+'%':'—')+' / '+budgets()[j]+'%';
     const exit=actual<=0?'不操作':sellable(g)?'清仓可售部分':'核对可售份额';
     const state=us.split(' → ')[1];
-    const usAction=state==='中债'?exit:state?actual?'核对持仓 · '+state:'建仓 · '+state:'待月末确认';
+    const matched=g?.holdings?.some((h:any)=>h.ratio===1&&h.amount>0&&
+      (state==='QQQ'?/QQQ|纳斯达克|纳指/i:/SPY|标普500/i).test(h.name));
+    const usAction=state==='中债'?exit:state?actual?matched?'持有 '+state:'核对持仓 · '+state:'策略持有 '+state:'待月末确认';
     actions[j].textContent=allocation.total<=0?'待核对':[
       weekly.dataset.cn||'待核对','不操作',usAction,'不操作',
       btc.startsWith('窗口外')?exit:'待核对窗口'
