@@ -46,18 +46,40 @@ export function momentum(series,asof){
   }
   return result;
 }
-export function snapshot(markets){
+// Six calendar years, including the observation date. A partial month is only a preview.
+export function medianRanks(samples){
+  return samples.flatMap(([d,p],i)=>{
+    const start=(Number(d.slice(0,4))-6)+d.slice(4);
+    const window=samples.slice(0,i+1).filter(([t])=>t>=start);
+    if(window.length<72)return [];
+    return [[d,Number((100*window.filter(([,v])=>v<=p).length/window.length).toFixed(2))]];
+  });
+}
+export function snapshot(markets,history){
   const date=markets.updatedAt?.slice(0,10)||'2026-12-18';
   const m=markets.demo?null:momentum(markets.series,date);
   const us=m?m.date+' · SPY '+m.s.toFixed(2)+'% / QQQ '+m.q.toFixed(2)+'% → '+m.prev:
-    date<'2027-01-01'?'研究快照 2026-12-18 · SPY +7.85% / QQQ +10.73% · 持有 QQQ':'完整月末复权数据待核对';
+    date<'2027-01-01'?'2026-11 月末 · SPY +8.40% / QQQ +6.78%':'完整月末复权数据待核对';
+  const rolling=m?'':'12-18 滚动参考 · SPY +9.87% / QQQ +13.44%';
   const btc=date<'2027-04-01'?'窗口外 · 预计 2027 年 4 月进入':'预计减半月为 2028 年 4 月，需核实窗口日期';
-  return {us,btc,rows:[
-    ['A 股宽基','周五','沪深 300 / 双创 50','中证全指 6 年 PB 分位','2026-12-18 · 28.3% · 半仓'],
-    ['A 股成长','月末','财通成长优选 A · 001480','创业板 PB 中位数的 6 年分位','2026-12-18 · 43.7% · 空仓'],
-    ['中债','随信号','中债新综合财富指数','自有底仓与暂存资金分账','只划转自有底仓，对应份额按 2∶1∶1 分配'],
-    ['美股','月末','SPY / QQQ','12 个月美元全收益 · 5 个百分点缓冲',us],
-    ['黄金','年末','实物黄金 ETF','长期持有','只随大类再平衡调整'],
+  const monthly=medianRanks(history.medianSamples);
+  const daily=history.medianDaily?.at(-1)?.[0]>=monthly.at(-1)[0];
+  const growth=daily?history.medianDaily:monthly;
+  const [gd,gp]=growth.at(-1);
+  const growthText=gd+' · '+(!daily?'PB '+history.medianSamples.at(-1)[1].toFixed(2)+' · ':'')+gp.toFixed(1)+'%';
+  // Only a later observation can confirm that the preceding month has closed.
+  const closed=growth.findLast(([d])=>d.slice(0,7)<gd.slice(0,7));
+  const monthText=closed?closed[0]+' 月末 · '+closed[1].toFixed(1)+'%':'月末待核对';
+  const friday=([d])=>new Date(d+'T00:00:00Z').getUTCDay()===5;
+  const wf=history.wide.findLast(friday),tf=history.temp.findLast(friday);
+  const [td,tv]=history.temp.at(-1);
+  const tempText=tf?tf[0]+' 周五 · '+tf[1]+'℃':'缺周五读数';
+  const wideText=wf?wf[0]+' · '+(wf[0]==='2026-12-18'?'PB 1.5496 · ':'')+wf[1].toFixed(1)+'%':'缺周五读数';
+  return {us,btc,rolling,wideText,tempText,growthText,monthText,growth,daily,aligned:!!wf&&wf[0]===tf?.[0],rows:[
+    ['A 股宽基','周五收盘','沪深 300 / 双创 50','000985 总市值加权 PB · 六年分位',wideText],
+    ['好买温度计','周五收盘','市场温度','仅取周五收盘值',tempText+(td!==tf?.[0]?' ｜ '+td+' 参考 '+tv+'℃':'')],
+    ['A 股成长','月末收盘','财通成长优选 A · 001480','399006 非加权 PB 中位数 · 六年分位',monthText+' ｜ '+growthText+'（参考）'],
+    ['美股','月末收盘','SPY / QQQ','12 个月美元含息全收益 · 5 个百分点缓冲',us+(rolling?' ｜ '+rolling:'')],
     ['比特币','减半周期','BTC / IBIT','减半前 12 个月至后 18 个月',btc]
   ]};
 }

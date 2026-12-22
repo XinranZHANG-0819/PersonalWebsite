@@ -24,24 +24,19 @@ const indicatorData = (await import('../../data/indicators.json')).default as un
   series: Record<string, Indicator>;
 };
 const indicators=indicatorData.series;
-const plan=snapshot(markets);
+const plan=snapshot(markets,history);
 const latest=(key:keyof typeof history)=>history[key].at(-1)!;
 const rank=(id:string,label:string)=>({id,label,decimals:2,suffix:'%',domain:[0,100],ticks:[5,10,20,35,70,100],refs:[5,10,20,35,70]});
-const median=(history as any).medianDaily?.at(-1);
+
 const cards=(P.signals as any[]).map(s=>{
-  if(s.id==='cn-stock')return {...s,metric:'中证全指 · 日频加权 PB · '+latest('wide')[0],reading:latest('wide')[1]+'%',gauge:null,chart:{main:'sh000300',indicator:rank('wide','全指 PB 分位')}};
-  if(s.id==='us-stock')return {...s,metric:'SPY / QQQ · 12 个月美元全收益',reading:plan.us.split(' →')[0].split(' · 持有')[0].replace('研究快照 ',''),gauge:null,chart:{main:'ndx'}};
+  if(s.id==='cn-stock')return {...s,metric:'中证全指 · 总市值加权 PB · '+latest('wide')[0],reading:latest('wide')[1]+'%',gauge:null,chart:{main:'sh000300',indicator:rank('wide','全指 PB 分位')}};
+  if(s.id==='us-stock')return {...s,metric:'SPY / QQQ · 12 个月美元全收益',reading:plan.us.split(' →')[0],gauge:null,chart:{main:'ndx'}};
   if(s.id==='gold'||s.id==='btc')return {...s,metric:'',reading:'',gauge:null,chart:{main:s.chart.main}};
   return s;
 });
 cards.splice(1,0,
-  {id:'growth',asset:'创业板',metric:'创业板指 · 日频加权 PB · '+latest('growthDay')[0],reading:latest('growthDay')[1]+'%',chart:{main:'sz399006',indicator:rank('growthDay','加权 PB 分位')}},
-  {id:'temp',asset:'好买温度计',metric:'日频 · '+latest('temp')[0],reading:latest('temp')[1]+'℃',chart:{main:'sh000300',indicator:{id:'temp',label:'好买温度',decimals:1,suffix:'℃',domain:[-15,105],ticks:[-10,0,35,70,90,100],refs:[0,70,90]}}});
-if(median){
-  cards[1].metric='创业板指 · 日频中位数 PB · '+median[0];
-  cards[1].reading=median[1]+'%';
-  cards[1].chart.indicator=rank('medianDaily','中位数 PB 分位');
-}
+  {id:'growth',asset:'创业板',metric:'001480 · PB 中位数 · '+(plan.daily?'日频':'月度采样')+' · 月末检查',reading:plan.growthText+'（参考）',chart:{main:'sz399006',indicator:rank('growth','中位数 PB 分位')}},
+  {id:'temp',asset:'好买温度计',metric:'仅周五收盘用于判断 · 最新观测 '+latest('temp')[0],reading:latest('temp')[1]+'℃',chart:{main:'sh000300',indicator:{id:'temp',label:'好买温度',decimals:1,suffix:'℃',domain:[-15,105],ticks:[-10,0,35,70,90,100],refs:[0,70,90]}}});
 const live = (id?: string) => (id ? all.find((q) => q.id === id) : undefined);
 const mk: Record<string, any> = {};
 for (const x of cards) {
@@ -70,6 +65,7 @@ for (const x of cards) {
 const groups = [{ title: '', note: '', cards }];
 const indicatorPoints = (spec: any) => {
   if (!spec) return null;
+  if(spec.id==='growth')return plan.growth;
   if(spec.id in history)return history[spec.id as keyof typeof history];
   if (spec.source === 'markets') return live(spec.id)?.points ?? null;
   return indicators[spec.id]?.points ?? null;
@@ -124,7 +120,7 @@ const charts = Object.fromEntries(cards.filter((x) => x.chart).map((x) => [x.id,
           )}
           {!s.chart && <p class="nodata">暂无免费数据源，待接入</p>}
           <div class="bottom">
-          {s.id==='growth' && !median && <p class="fine">月度 PB 中位数分位 {latest('growth')[1]}% · {latest('growth')[0]}</p>}
+          {s.id==='growth' && <p class="fine">{plan.monthText}</p>}
           {s.metric && <div class="metric">{s.metric}</div>}
           <div class="rd">
             <div class="reading mono">{s.live ? (s.showLive && live(s.live) ? `${fmt(live(s.live)!.last, live(s.live)!.decimals)}${live(s.live)!.suffix}` : '') : s.readIndicator ? (indLast(s.readIndicator) != null ? `${indLast(s.readIndicator)!.toFixed(2)}%` : '') : reading}</div>
@@ -151,7 +147,7 @@ const charts = Object.fromEntries(cards.filter((x) => x.chart).map((x) => [x.id,
     ))}
   </section>
 
-  <p class="fine disclaimer">PB 分位按近 6 年计算，日频取 1,458 个交易日，月度中位数单列。虚线标记分位 5%、10%、20%、35%、70% 和温度 0、70、90℃。各指标截至各自标注日期。</p>
+  <p class="fine disclaimer">全指总市值加权 PB 取 1,458 个交易日。创业板只用 PB 中位数，月度样本按近六年日期范围计算，月中点仅供参考。虚线标记分位 5%、10%、20%、35%、70% 和温度 0、70、90℃。各指标截至各自标注日期。</p>
   <script type="application/json" id="pf-data" set:html={JSON.stringify({ mk, charts })} />
 </Base>
 

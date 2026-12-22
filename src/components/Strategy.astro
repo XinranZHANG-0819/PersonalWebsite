@@ -2,7 +2,8 @@
 import {snapshot,budgets,names} from '../scripts/strategy.mjs';
 import markets from '../data/markets.json';
 const {personal=false}=Astro.props;
-const plan=snapshot(markets);
+import history from '../data/strategy-ranks.json';
+const plan=snapshot(markets,history);
 ---
 <section class="strategy card" data-plan>
   <div class="s-head"><h2>{personal?'我的策略对照':'配置与择时'}</h2>
@@ -10,18 +11,18 @@ const plan=snapshot(markets);
   <div class="weights">{names.map((n,i)=><div><span>{n}</span><strong data-weight>{budgets()[i]}%</strong><small data-actual></small></div>)}</div>
   <p data-parts>沪深 300 15%　双创 50 7.5%　001480 7.5%</p>
   {personal&&<p>上方为长期预算与实际穿透占比。中股含港股，现金、外债单列在下方持仓表。切换方案仅作对照，不改持仓。</p>}
-  {plan.rows.map(([n,c,product,metric,reading],i)=><div class="s-row" data-btc={i===5?'yes':'no'}>
+  {plan.rows.map(([n,c,product,metric,reading],i)=><div class="s-row" data-btc={i===4?'yes':'no'}>
     <div><strong>{n}</strong><small>{c}</small></div>
     <div>{product}<small>{metric}</small></div>
     <div>{reading}</div>
   </div>)}
-  <p>上表宽基和成长仓位取自报告快照。下方图表标注各自的数据日期，创业板日频加权 PB 不能替代成长仓的中位数分位。收盘确认，次一交易日执行，单项退出资金转中债。</p>
+  <p>黄金和中债不设择时指标。月中读数仅供参考。收盘确认，次一交易日执行，单项退出资金转中债。</p>
   <details><summary>核对 A 股信号</summary>
-    <p>宽基取周五全指分位，001480 取月末创业板中位数分位。分别输入同一检查日的数据。分位 20% / 10% / 5% 分批进入，0℃ 划满对应份额，35% 还款，双 70 减半，90℃ 独立退出。</p>
+    <p>宽基取周五全指分位，001480 取月末创业板中位数分位。好买温度仅用已确认的周五收盘值，周中极值不触发交易。分位 20% / 10% / 5% 分批进入，0℃ 划满对应份额，35% 还款，双 70 减半，90℃ 独立退出。</p>
     <form class="calc-cn">
       <label>此前仓位<select name="position"><option value="empty">空仓</option><option value="half">半仓</option><option value="full">满仓</option><option value="borrow">已划入一半</option><option value="all">已全部划入</option><option value="sold">高位已减半</option></select></label>
       <label>六年分位 %<input name="rank" type="number" step="any" min="0" max="100" required /></label>
-      <label>好买温度 ℃<input name="temp" type="number" step="any" required /></label>
+      <label>周五好买温度 ℃<input name="temp" type="number" step="any" required /></label>
       <button>核对规则</button>
       <output aria-live="polite"></output>
     </form>

@@ -53,7 +53,7 @@ def update(calendar):
     seed=ROOT/'pb-window.json'
     data=json.loads(path.read_text())
     windows=json.loads(seed.read_text())
-    for k,code in [('wide','000985'),('growthDay','399006')]:
+    for k,code in [('wide','000985')]:
         for source in (['lx','public'] if os.getenv('LIXINGER_TOKEN') else ['public']):
             try:
                 window=windows[k]

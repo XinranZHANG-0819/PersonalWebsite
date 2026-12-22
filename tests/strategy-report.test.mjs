@@ -27,3 +27,18 @@ test('月末双动量、严格大于五个百分点、缺失与月中读数',()=
  assert.equal(momentum(data,'2027-01-25').prev,'SPY');
  assert.equal(momentum(data,'2027-02-01'),null);
 });
+
+import {snapshot} from '../src/scripts/strategy.mjs';
+import {readFileSync} from 'node:fs';
+test('五个实盘指标分开取值，周中温度和月中 PB 不能覆盖检查日',()=>{
+  const r=JSON.parse(readFileSync(new URL('../src/data/strategy-ranks.json',import.meta.url),'utf8'));
+  const trim=key=>r[key].filter(([d])=>d<='2026-12-18');
+  const plan=snapshot({updatedAt:'2026-12-23',demo:true},{medianSamples:trim('medianSamples'),wide:trim('wide'),temp:trim('temp').filter(([d])=>d<='2026-12-08'),growthDay:[['2026-12-18',19.82]]});
+  assert.equal(plan.rows.length,5);
+  assert.equal(plan.growth.at(-1)[1],43.84);
+  assert.match(plan.monthText,/11-30.*49.3%/);
+  assert.match(plan.wideText,/28.4%/);
+  assert.match(plan.tempText,/12-04.*31.6/);
+  assert.equal(plan.aligned,false);
+  assert.match(plan.us,/8.40%.*6.78%/);
+});
