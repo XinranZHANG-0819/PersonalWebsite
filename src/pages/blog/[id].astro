@@ -11,17 +11,35 @@ const { post } = Astro.props;
 // Keep standalone research reports independent of the blog typography.
 const reports = import.meta.glob<string>('../../reports/*.html', { query: '?raw', import: 'default' });
 const report = reports[`../../reports/${post.id}.html`];
-if (report) {
-  const html = await report();
-  const back = '<footer style="text-align:center;padding:24px;font-size:14px"><a href="/blog/">← 返回文章</a></footer>';
-  return new Response(html.replace('</body>', back + '</body>'), {
-    headers: { 'Content-Type': 'text/html; charset=utf-8' }
-  });
-}
+const html = report ? await report() : '';
+const css = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(m=>m[1]).join('\n')
+  .replace(/:root/g, ':host').replace(/\bhtml\b/g,':host').replace(/(?<![\w-])body\b/g,'.paper')
+  .replace(/--(ink|accent|accent-2):[^;]+;/g,'')
+  .replace(/#(F8FAFC|FFFFFF|F1F5F9|EFF6FF|F4F6F8)\b/gi,'var(--band)')
+  .replace(/#(334155|475569|0B192C|1E293B|0F172A)\b/gi,'var(--ink-2)')
+  .replace(/#(1D4ED8|0F766E|B45309)\b/gi,'var(--link)');
+const body = html.split('<body>')[1]?.split('</body>')[0].replace('<main>','<div>').replace('</main>','</div>');
+const skin = `
+:host{display:block;--paper:transparent;--band:var(--code-bg);--hair:var(--card-line);--ink2:var(--ink-2);--mute:var(--ink-2);--accent-text:var(--link);--accent-2-text:var(--series2);--font-sans:var(--sans);--font-mono:var(--mono);--pos:var(--down);--neg:var(--up)}
+.paper{padding:0;font:16px/1.75 var(--sans);overflow-wrap:anywhere}
+h1{font-weight:650;letter-spacing:-.025em;text-wrap:balance}
+figure{max-width:100%;overflow-x:auto}
+svg[role=img]{background:white;border-radius:10px;display:block}
+table{font-variant-numeric:tabular-nums}
+@media(max-width:600px){.paper{font-size:15px}h1{font-size:28px}figure{margin-inline:0}}
+@media print{:host{--ink:black;--ink-2:#333;--link:#164785;--code-bg:white}}
+`;
+const standalone = `<template shadowrootmode="open"><style>${css}\n${skin}</style><div class="paper">${body}</div></template>`;
 const { Content } = await render(post);
 const d = post.data.date.toISOString().slice(0, 10);
 ---
-<Base title={post.data.title} description={post.data.description} type="article" size="read">
+{report ? <Base title={post.data.title} description={post.data.description} type="article" size="wide">
+  <div style="max-width:1100px;margin:auto">
+    <p class="meta" style="margin:32px 0 22px"><a href="/blog/">← 文章</a>　/　投资研究　·　{d}</p>
+    <article aria-label={post.data.title} set:html={standalone} />
+    <p class="meta" style="margin-top:40px"><a href="/blog/">← 返回文章</a>　·　<a href="/portfolio/">理财罗盘 →</a></p>
+  </div>
+</Base> : <Base title={post.data.title} description={post.data.description} type="article" size="read">
   <div slot="hero" class="page-hero"><div class="wrap read">
     <h1 class="page-title">{post.data.title}</h1>
     <p class="meta">植屿　·　<time datetime={d}>{d}</time>{post.data.updated && <span> · 更新于 <time datetime={post.data.updated.toISOString().slice(0, 10)}>{post.data.updated.toISOString().slice(0, 10)}</time></span>}</p>
@@ -32,4 +50,4 @@ const d = post.data.date.toISOString().slice(0, 10);
   </article>
   <Annotations />
   <p class="meta" style="margin-top: 56px"><a href="/blog/">← 返回文章</a></p>
-</Base>
+</Base>}

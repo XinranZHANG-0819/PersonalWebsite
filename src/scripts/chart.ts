@@ -104,7 +104,7 @@ export function mountChart(box: HTMLElement, panels: Panel[], days: number, opts
     }
     const top0 = bandTop;
     const H0 = bandH;
-    const TOP = !over && !bandHasOverlay && p.caption !== false ? 22 : 8;
+    const TOP = bandHasOverlay ? 30 : !over && !bandHasOverlay && p.caption !== false ? 22 : 8;
     const y = (v: number) => top0 + TOP + (1 - (v - sc.lo) / (sc.hi - sc.lo)) * (H0 - TOP - BOT);
     const g = el('g', {});
 
@@ -127,7 +127,7 @@ export function mountChart(box: HTMLElement, panels: Panel[], days: number, opts
     sc.ticks.forEach((tv) => {
       const isRef = (p.refs ?? []).includes(tv);
       if (!over || isRef) {
-        g.appendChild(el('line', { x1: String(L), x2: String(W - R), y1: String(y(tv)), y2: String(y(tv)), stroke: over ? p.color : (isRef ? 'var(--ink-3)' : 'var(--line)'), 'stroke-opacity': over ? '0.4' : (isRef ? '0.55' : '1'), 'stroke-width': '1', 'stroke-dasharray': over ? '3 3' : '' }));
+        g.appendChild(el('line', { x1: String(L), x2: String(W - R), y1: String(y(tv)), y2: String(y(tv)), stroke: over ? p.color : (isRef ? 'var(--ink-3)' : 'var(--line)'), 'stroke-opacity': over ? '0.68' : (isRef ? '0.55' : '1'), 'stroke-width': '1', 'stroke-dasharray': isRef ? '4 3' : '' }));
       }
       const t = el('text', over
         ? { x: String(W - R + 8), y: String(y(tv) + 3.5), 'text-anchor': 'start', fill: p.color, 'font-size': '10.5', 'font-family': 'var(--mono)' }
@@ -167,7 +167,7 @@ export function mountChart(box: HTMLElement, panels: Panel[], days: number, opts
     const g = el('g', {});
     const widths = lg.items.map((it) => 14 + it.label.length * 11.5 + 14);
     const total = widths.reduce((a, b) => a + b, 0) + 6;
-    const x0 = L + Math.max(6, ((W - L - R) - total) / 2);   // 水平居中于绘图区
+    const x0 = Math.max(0,(W-total)/2);   // 水平居中于绘图区
     g.appendChild(el('rect', { x: String(x0), y: String(lg.top + 4), width: String(total), height: '20', rx: '5', fill: 'var(--bg)', 'fill-opacity': '0.88' }));
     let lx = x0 + 6;
     lg.items.forEach((it, k) => {
@@ -199,8 +199,8 @@ export function mountChart(box: HTMLElement, panels: Panel[], days: number, opts
       const pts = sliced[i]; const q = pts[nearest(pts, t)];
       const cx = Math.max(L, x(tm(q[0]))); if (i === 0) { px = cx; date = q[0]; }
       dots[i].setAttribute('cx', String(cx)); dots[i].setAttribute('cy', String((dots[i] as any)._y(q[1]))); dots[i].setAttribute('visibility', 'visible');
-      const far = i > 0 && Math.abs(tm(q[0]) - tm(date)) > 6 * 86400000;
-      rows.push(`${p.label}  ${p.prefix ?? ''}${fmt(q[1], p.decimals)}${p.suffix ?? ''}${far ? `  (${q[0].slice(0, 7)})` : ''}`);
+      const far = i > 0 && Math.abs(tm(q[0]) - tm(date)) > 0;
+      rows.push(`${p.label}  ${p.prefix ?? ''}${fmt(q[1], p.decimals)}${p.suffix ?? ''}${far ? `  (${q[0]})` : ''}`);
     });
     cross.setAttribute('x1', String(px)); cross.setAttribute('x2', String(px)); cross.setAttribute('visibility', 'visible');
     tip.textContent = '';

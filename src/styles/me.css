@@ -385,3 +385,8 @@ details.more summary:hover { color: var(--ink); }
 }
 
 .week-action small {white-space:nowrap;display:block;font:12px var(--sans);color:var(--ink-2);margin-top:4px}
+
+.readout i.theory{background:var(--series2)}
+#weekly .head,.perf-main .ctl,.perf-main .seg-ctl{flex-wrap:wrap}
+#weekly .week-action{color:var(--link)}
+#theory-note{line-height:1.7;margin-top:12px}

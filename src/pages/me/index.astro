@@ -1,6 +1,18 @@
 ---
 // 私人资产页。页面本身不含任何个人数据：登录后由 /api/me/data 取数据，在浏览器里计算和绘制。
-import Strategy from '../../components/Strategy.astro';
+import {snapshot} from '../../scripts/strategy.mjs';
+import market from '../../data/markets.json';
+import ranks from '../../data/strategy-ranks.json';
+const {us,btc}=snapshot(market);
+const point=(a:any[],u='%')=>a.at(-1)[1]+u+' · '+a.at(-1)[0];
+const median=(ranks as any).medianDaily;
+const advice=[
+ ['A 股','沪深300、双创50、财通成长优选 A（001480）','PB 分位 ≤20% 半仓，≤10% 满仓，≤5% 划入对应中债的 50%，温度 ≤0℃ 划入 100%','分位 ≥35% 归还划转。分位、温度均达 70 时减半，随后任一跌破 70 或温度达 90℃ 清仓','全指 '+point(ranks.wide)+(median?' / 创业板日频中位数 ':' / 创业板月度中位数 ')+point(median||ranks.growth)+' / 好买 '+point(ranks.temp,'℃'),'待复核'],
+ ['中债','中债新综合 · 161119','承接退出资金','按信号转回，划转限自有底仓','自有底仓与暂存款分开','承接闲置'],
+ ['美股','SPY / QQQ','月末比较 12 个月美元全收益，领先超过 5 个百分点换仓','两者均非正时转中债',us,us.includes('快照')?'待月末':us.includes('→')?us.split('→ ').pop():'待复核'],
+ ['黄金','黄金 ETF · 518850','长期持有','年末按组合偏离调整','年末检查','标配'],
+ ['比特币','BTC / IBIT','预计减半前 12 个月进入','减半后 18 个月退出',btc,btc.startsWith('窗口外')?'不配':'待复核']
+];
 import Base from '../../layouts/Base.astro';
 import '../../styles/me.css';
 ---
@@ -44,7 +56,12 @@ import '../../styles/me.css';
 
   <div id="app" hidden>
     <div class="stack">
-      <div id="weekly"><Strategy personal /></div>
+      <section class="card" id="weekly" aria-label="本周投资建议">
+        <div class="head"><h2>本周投资建议</h2><div class="seg-ctl"><button type="button" aria-pressed="true">五资产</button><button type="button" aria-pressed="false">无比特币</button></div></div>
+        <table class="week-list"><thead><tr>{['类别','投资标的','买入策略','卖出策略','跟踪指标','交易建议','持仓 / 策略目标'].map(t=><th>{t}</th>)}</tr></thead>
+        <tbody>{advice.map(row=><tr><th>{row[0]}</th>{row.slice(1).map((x,i)=><td class={'week-'+['instrument','buy','sell','info','action'][i]}>{x}</td>)}<td class="week-weight" data-actual></td></tr>)}</tbody></table>
+        <p class="week-caption">每周五看宽基，月末看成长和美股。右列为穿透占比和长期预算。年末检查大类偏离，达到 10 个百分点才再平衡。A 股读数日期不齐，暂不生成买卖信号。</p>
+      </section>
       <section class="card" id="perf" aria-labelledby="h-perf">
         <div class="head"><h2 id="h-perf">收益走势</h2></div>
         <div class="perf-grid">
@@ -52,21 +69,23 @@ import '../../styles/me.css';
             <div class="panel-h"><b id="perf-view-title">累计收益率</b>
               <div class="ctl">
                 <div class="seg-ctl" role="group" aria-label="指标" id="mode">
-                  <button type="button" data-mode="ret" aria-pressed="true">收益率</button>
+                  <button type="button" data-mode="compare" aria-pressed="true">策略对比</button>
+                  <button type="button" data-mode="ret" aria-pressed="false">收益率</button>
                   <button type="button" data-mode="dd" aria-pressed="false">回撤</button>
                   <button type="button" data-mode="val" aria-pressed="false">总值</button>
                 </div>
                 <div class="seg-ctl" role="group" aria-label="时间范围" id="range">
-                  <button type="button" data-range="30" aria-pressed="true">近 1 月</button>
+                  <button type="button" data-range="30" aria-pressed="false">近 1 月</button>
                   <button type="button" data-range="182" aria-pressed="false">近半年</button>
                   <button type="button" data-range="365" aria-pressed="false">1 年</button>
                   <button type="button" data-range="1095" aria-pressed="false">3 年</button>
-                  <button type="button" data-range="0" aria-pressed="false">全部</button>
+                  <button type="button" data-range="0" aria-pressed="true">全部</button>
                 </div>
               </div>
             </div>
             <div class="readout" id="readout" aria-live="polite"></div>
             <div class="chart" id="ch"></div>
+            <p class="note" id="theory-note">五资产理论净值由<a href="/blog/timing-rules/">终稿对数净值图</a>按月估读，截至 2026-12-18。每月取当月最后可用账户快照，三条线从共同首期归零，月末日期可能相差数日。切换预算只影响持仓对照。</p>
 
           </div>
           <div class="panel">

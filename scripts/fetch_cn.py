@@ -322,6 +322,11 @@ def main():
     except Exception as e:
         print(f"FAIL patch_markets: {e}", file=sys.stderr)
 
+    try:
+        from research_feed import update
+        update(trading_days)
+    except Exception as exc:
+        print("Research series retained:", type(exc).__name__, file=sys.stderr)
     previous = store["series"].get("pb3005y", {})
     if previous.get("source") != PB_DAILY_SOURCE:
         store["series"].pop("pb3005y", None)
