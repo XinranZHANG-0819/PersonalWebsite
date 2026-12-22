@@ -1,5 +1,5 @@
 import theory from '../data/theory.json';
-import {budgets, ids as strategyIds} from './strategy.mjs';
+import {review,cnStep,names,budgets, ids as strategyIds} from './strategy.mjs';
 import { combine, keyFor, labels, annualBudget, annualDeposits, displayedTrades } from './me-allocation.mjs';
 
 // 私人资产页：登录、导入数据、计算收益、绘图。
@@ -157,6 +157,7 @@ function lineChart(box: HTMLElement, xs: string[], series: any[], o: any) {
   if (W < 120) return;
   const all: number[] = [];
   series.forEach((s) => all.push(...s.v));
+  if(o.model)all.push(...o.model.map((p:any)=>p.value));
   let mn = Math.min(...all), mx = Math.max(...all);
   if (o.zero) { mn = Math.min(mn, 0); mx = Math.max(mx, 0); }
   const sc = nice(mn, mx, 4);
@@ -178,11 +179,12 @@ function lineChart(box: HTMLElement, xs: string[], series: any[], o: any) {
   const labelCount = Math.min(n, Math.max(2, Math.floor((W - L - R) / 90) + 1));
   const labelIndices = Array.from({ length: labelCount }, (_, i) =>
     labelCount === 1 ? 0 : Math.round(i * (n - 1) / (labelCount - 1)));
-  let lastLabel = '';
+  let lastLabel = '', labelX=-100;
   for (const i of labelIndices) {
     const date = xs[i];
     const label = o.shortDates ? date.slice(5) : date.slice(0, 7);
-    if (label === lastLabel) continue;
+    if (label === lastLabel || X(i)-labelX<54 || (i<n-1 && X(n-1)-X(i)<54)) continue;
+    labelX=X(i);
     lastLabel = label;
     S('text', { x: X(i), y: H - 6, 'text-anchor': 'middle', class: 'ax' }, svg).textContent = label;
   }
@@ -223,19 +225,33 @@ function lineChart(box: HTMLElement, xs: string[], series: any[], o: any) {
     S('circle', { cx: X(n - 1), cy: e.y, r: 4, style: 'fill:' + (e.s.main ? mainEnd : e.s.color || 'var(--bench)') }, svg);
     S('text', { x: X(n - 1) + 11, y: (e.ly ?? e.y) + 4, class: 'endlab' + (e.s.main ? '' : ' bm') }, svg).textContent = o.fmt(e.s.v[n - 1]);
   });
+  const model=o.model||[];
+  const modelX=(d:string)=>L+(day(d)-times[0])/(times[n-1]-times[0])*(W-L-R);
+  if(model.length>1 && n>1){
+    const path=model.map((p:any,i:number)=>(i?'L':'M')+modelX(p.plot)+' '+Y(p.value)).join(' ');
+    S('path',{d:path,class:'ln theory-line',style:'stroke:var(--series2);stroke-dasharray:5 3'},svg);
+    model.forEach((p:any,i:number)=>S('circle',{cx:modelX(p.plot),cy:Y(p.value),r:i===model.length-1?3.5:2,style:'fill:var(--series2)'},svg));
+    svg.setAttribute('aria-label',svg.getAttribute('aria-label')+' 理论组合截至 '+model.at(-1).date+' 约 '+o.fmt(model.at(-1).value));
+  }
   const hv = S('line', { y1: T, y2: H - B, class: 'hv', visibility: 'hidden' }, svg);
   const dots = series.map((s) => { const g = S('g', { visibility: 'hidden' }, svg); S('circle', { r: 6, style: 'fill:var(--card-solid)' }, g); S('circle', { r: 4, style: 'fill:' + (s.main ? mainEnd : s.color || 'var(--bench)') }, g); return g; });
   const tip = el('div', 'tip'), td = el('div', 'd'); tip.appendChild(td);
   const trs = series.map((s) => { const r = el('div', 'row'), i = el('i'); i.style.background = s.main ? mainEnd : s.color || 'var(--bench)'; r.appendChild(i); const b = el('b'); r.appendChild(b); r.appendChild(el('span', null, s.name)); tip.appendChild(r); return b; });
+  const modelTip=el('div','d');
+  if(model.length)tip.appendChild(modelTip);
   box.appendChild(tip);
   let cur = n - 1;
   const show = (i: number) => {
     cur = i; const x = X(i);
     hv.setAttribute('visibility', 'visible'); hv.setAttribute('x1', x); hv.setAttribute('x2', x);
     series.forEach((s, k) => { dots[k].setAttribute('visibility', 'visible'); dots[k].setAttribute('transform', `translate(${x},${Y(s.v[i])})`); trs[k].textContent = o.fmt(s.v[i]); });
+    if(model.length){
+      const q=model.findLast((v:any)=>v.plot<=xs[i]);
+      modelTip.textContent=q?'理论组合 ≈ '+o.fmt(q.value)+' · '+q.date:'';
+    }
     td.textContent = xs[i]; tip.style.opacity = '1';
     const tw = tip.offsetWidth; let left = x + 14; if (left + tw > W) left = x - tw - 14;
-    tip.style.left = left + 'px'; tip.style.top = T + 'px';
+    tip.style.left = Math.max(0,left) + 'px'; tip.style.top = T + 'px';
   };
   const hide = () => { hv.setAttribute('visibility', 'hidden'); dots.forEach((d) => d.setAttribute('visibility', 'hidden')); tip.style.opacity = '0'; };
   const hit = S('rect', { x: L, y: 0, width: Math.max(0, W - L - R), height: H, fill: 'transparent' }, svg);
@@ -257,12 +273,12 @@ function yearChart(box: HTMLElement, YEARS: any[]) {
   box.textContent = '';
   const W = box.clientWidth, H = box.clientHeight, L = 42, R = 6, T = 20, B = 46, n = YEARS.length;
   if (!n || W < 50) return;
-  const all = [0]; YEARS.forEach((d) => all.push(d.me, d.bm));
+  const all = [0]; YEARS.forEach((d) => all.push(d.me, d.bm, d.model??0));
   const amn = Math.min(...all), amx = Math.max(...all), pad = (amx - amn) * 0.14;
   const sc = nice(amn < 0 ? amn - pad : amn, amx > 0 ? amx + pad : amx, 4);
   const Y = (v: number) => T + (1 - (v - sc.lo) / (sc.hi - sc.lo)) * (H - T - B);
-  const band = (W - L - R) / n, bw = Math.min(24, band * 0.22), gap = Math.max(16, Math.min(20, band * 0.2));
-  const svg = S('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': '年度收益对比：' + YEARS.map((d) => `${d.y}${d.ytd ? '（年初至今）' : ''} 我的 ${signed(d.me, 2, '%')}，沪深300 ${signed(d.bm, 2, '%')}`).join('；') }, box);
+  const band = (W - L - R) / n, bw = Math.min(22, band * .23), gap = Math.min(9, band * .05);
+  const svg = S('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': '年度收益对比：' + YEARS.map((d) => `${d.y}${d.ytd ? '（年初至今）' : ''} 我的 ${signed(d.me, 2, '%')}，沪深300 ${signed(d.bm, 2, '%')}，理论组合 ${d.model==null?'暂无':signed(d.model,1,'%')}`).join('；') }, box);
   const g = S('linearGradient', { id: 'yrg', x1: 0, x2: 0, y1: 0, y2: 1 }, S('defs', {}, svg));
   S('stop', { offset: 0, style: 'stop-color:var(--accent-2)' }, g); S('stop', { offset: 1, style: 'stop-color:var(--accent)' }, g);
   sc.ticks.forEach((t) => {
@@ -270,23 +286,26 @@ function yearChart(box: HTMLElement, YEARS: any[]) {
     S('text', { x: L - 10, y: Y(t) + 3.5, 'text-anchor': 'end', class: 'ax' }, svg).textContent = pct(t);
   });
   const tip = el('div', 'tip'), td = el('div', 'd'); tip.appendChild(td);
-  const rows = [['var(--accent-2)', '我的'], ['var(--bench)', '沪深300']].map((k) => { const r = el('div', 'row'), i = el('i'); i.style.background = k[0]; r.appendChild(i); const b = el('b'); r.appendChild(b); r.appendChild(el('span', null, k[1])); tip.appendChild(r); return b; });
+  const rows = [['var(--accent-2)', '我的'], ['var(--bench)', '沪深300'], ['var(--series2)','理论组合']].map((k) => { const r = el('div', 'row'), i = el('i'); i.style.background = k[0]; r.appendChild(i); const b = el('b'); r.appendChild(b); r.appendChild(el('span', null, k[1])); tip.appendChild(r); return b; });
   const diff = el('div', 'd'); tip.appendChild(diff); box.appendChild(tip);
   YEARS.forEach((d, i) => {
-    const cx = L + band * (i + 0.5), x1 = cx - bw - gap / 2, x2 = cx + gap / 2;
+    const cx = L + band * (i + 0.5), x2 = cx - bw/2, x1 = x2-bw-gap, x3=x2+bw+gap;
     const grp = S('g', { class: 'yb', tabindex: 0 }, svg);
     S('rect', { x: L + band * i, y: T, width: band, height: H - T, fill: 'transparent' }, grp);
     S('path', { d: barPath(x1, bw, Y(0), Y(d.me), 4), fill: 'url(#yrg)' }, grp);
     S('path', { d: barPath(x2, bw, Y(0), Y(d.bm), 4), style: 'fill:var(--bench)' }, grp);
-    const ly = [d.me, d.bm].map((v: number) => (v >= 0 ? Y(v) - 6 : Y(v) + 14));
-    if ((d.me >= 0) === (d.bm >= 0) && Math.abs(ly[0] - ly[1]) < 13 && bw + gap < 36) { const far = Math.abs(d.bm) >= Math.abs(d.me) ? 1 : 0; ly[far] += d.me >= 0 ? -12 : 12; }
-    [[x1, d.me], [x2, d.bm]].forEach((b, k) => { S('text', { x: b[0] + bw / 2, y: ly[k], 'text-anchor': 'middle', class: 'vlab' + (k ? ' bm' : '') }, grp).textContent = signed(b[1], 1); });
+    if(d.model!=null)S('path',{d:barPath(x3,bw,Y(0),Y(d.model),4),style:'fill:var(--series2)'},grp);
+    if(band>=124) [d.me,d.bm,d.model].forEach((v,k)=>{
+      if(v!=null)S('text',{x:[x1,x2,x3][k]+bw/2,y:Y(v)+(v>=0?-6:14),'text-anchor':'middle',class:'vlab'},grp).textContent=signed(v,1);
+    });
     S('text', { x: cx, y: H - 24, 'text-anchor': 'middle', class: 'ylab' }, grp).textContent = d.y + (d.ytd ? '*' : '');
     const ex = d.me - d.bm;
     S('text', { x: cx, y: H - 7, 'text-anchor': 'middle', class: 'dlab ' + (ex >= 0 ? 'win' : 'lose') }, grp).textContent = (ex >= 0 ? '跑赢 ' : '跑输 ') + Math.abs(ex).toFixed(1);
     const show = () => {
       td.textContent = d.y + (d.ytd ? ' 年初至今' : ' 年');
       rows[0].textContent = signed(d.me, 2, '%'); rows[1].textContent = signed(d.bm, 2, '%');
+      rows[2].textContent=d.model==null?'—':'≈ '+signed(d.model,1,'%');
+      if(d.model!=null) td.textContent+=' · 理论 '+d.modelFrom.slice(2)+' 至 '+d.modelTo.slice(2);
       diff.textContent = (ex >= 0 ? '跑赢 ' : '跑输 ') + Math.abs(ex).toFixed(2) + ' 个百分点';
       tip.style.opacity = '1'; const tw = tip.offsetWidth; let left = cx + bw + 10; if (left + tw > W) left = cx - bw - tw - 10;
       tip.style.left = Math.max(0, left) + 'px'; tip.style.top = T + 'px'; grp.classList.add('on');
@@ -390,14 +409,28 @@ function accountPerformance(data: any) {
     const rows = series.filter(s => s.date.startsWith(y));
     const i = series.indexOf(rows[0]);
     const from = series[Math.max(0, i - 1)].date, to = rows[rows.length - 1].date;
-    return { y, me: (rows.reduce((acc, s) => acc * (1 + s.r), 1) - 1) * 100,
+    const samples=modelWindow(from,to), last=samples.at(-1);
+    return { y, model:last?.ret, modelFrom:samples[0]?.date, modelTo:last?.date, me: (rows.reduce((acc, s) => acc * (1 + s.r), 1) - 1) * 100,
       bm: (px(to) / px(from) - 1) * 100, ytd: to !== y + '-12-31' };
   }).filter(y => Number.isFinite(y.bm));
   return { series, bmSeries, years, first, issues: keys.flatMap(k => data.historyDiagnostics?.[k] || []), opened: flows[0]?.date, asOf: data.asOf, dailyDates: new Set(series.map(s => s.date)) };
 }
 
+// Report observations are sparse. Keep daily account data and chart dates intact.
+function modelWindow(from:string,to:string){
+  const data=theory as Pt[];
+  const start=data.findLastIndex(([d])=>d<=from);
+  if(start<0||day(from)-day(data[start][0])>35*864e5)return [];
+  const pts=data.slice(start).filter(([d])=>d<=to);
+  if(pts.length<2)return [];
+  let peak=pts[0][1];
+  return pts.map(([date,nav],i)=>{
+    peak=Math.max(peak,nav);
+    return {date,plot:i?date:from,ret:100*(nav/pts[0][1]-1),dd:100*(nav/peak-1)};
+  });
+}
 let PERF: any = null, perfBound = false;
-const perfState = { mode: 'compare', range: 0 };
+const perfState = { mode: 'ret', range: 0 };
 function drawPerf() {
   if (!PERF) return;
   const { xs, val, C } = PERF;
@@ -428,32 +461,14 @@ function drawPerf() {
   const shortDates = ranges.length > 0 && day(ranges.at(-1)) - day(ranges[0]) <= 182 * 864e5;
   const opts = { zero: true, left: 48, dailyDates: C.dailyDates, shortDates, fmt: (v: number) => signed(v, 1, '%'), tick: pct };
   ro.textContent = '';
-  $('theory-note').hidden=perfState.mode!=='compare';
-  if(perfState.mode==='compare'){
-    title.textContent='月度累计收益';
-    const dates:string[]=[],me:number[]=[],index:number[]=[],model:number[]=[];
-    const end=theory.at(-1)![0] as string;
-    const start=day(C.asOf<end?C.asOf:end)-perfState.range*864e5;
-    let i=-1;
-    for(const [dt,v] of theory as Pt[]){
-      if(dt>C.asOf)break;
-      while(i+1<xs.length && xs[i+1]<=dt)i++;
-      if(i<0 || day(dt)-day(xs[i])>6*864e5 || !Number.isFinite(PERF.ret[i]))continue;
-      dates.push(dt);me.push(100+PERF.ret[i]);index.push(px(xs[i]));model.push(v);
-    }
-    const first=perfState.range?Math.max(0,dates.findLastIndex(d=>day(d)<=start)):0;
-    const periods=dates.slice(first);
-    if(periods.length<2){box.replaceChildren(el('p','note','此区间缺少两个共同月末快照，请选择更长区间。'));return}
-    const lines:any[]=[];
-    for(const [name,cls,values,color] of [['我的','me',me,''],['沪深300（含分红）','bm',index,'var(--bench)'],['理论组合 ≈','theory',model,'var(--series2)']] as const){
-      if(!(values[first]>0)||!values.slice(first).every(Number.isFinite))continue;
-      const v=values.slice(first).map(x=>100*(x/values[first]-1));
-      key(ro,cls,name,signed(v.at(-1)!,1,'%'));
-      lines.push({name,v,main:cls==='me',color});
-    }
-    lineChart(box,periods,lines,{...opts,label:'月度累计收益',dailyDates:new Set(periods)});
-    return;
-  }
+  $('theory-note').hidden=perfState.mode==='val';
+  const model=ranges.length>1?modelWindow(ranges[0],ranges[last]):[];
+  const modelLine=(field:'ret'|'dd')=>{
+    const end=model.at(-1);
+    key(ro,'theory',field==='dd'?'理论回撤':'理论组合',end?'≈'+signed(end[field],1,'%'):'—');
+    $('model-dates').textContent=end?'本区间理论数据 '+model[0].date+' 至 '+end.date+'。':'本区间月度点不足。';
+    return model.map(p=>({...p,value:p[field]}));
+  };
   if (!ranges.length) {
     const labels: Record<string, string> = { ret: '累计收益率', val: '账户总值', dd: '区间回撤' };
     title.textContent = labels[perfState.mode];
@@ -464,7 +479,7 @@ function drawPerf() {
     title.textContent = '累计收益率';
     key(ro, 'me', '我的', signed(ret[last], 1, '%'));
     if (Number.isFinite(bm[last])) key(ro, 'bm', '沪深300（含分红）', signed(bm[last], 1, '%'));
-    lineChart(box, ranges, series(ret, bm), { ...opts, label: '累计收益（时间加权）' });
+    lineChart(box, ranges, series(ret, bm), { ...opts, model:modelLine('ret'), label: '累计收益（时间加权）' });
   } else if (perfState.mode === 'val') {
     title.textContent = '账户总值';
     key(ro, 'me', '账户总值', yuan(cut(val)[last],2));
@@ -476,7 +491,7 @@ function drawPerf() {
     key(ro, 'me', '当前回撤', signed(dd[last], 1, '%'));
     key(ro, 'trough', '区间最深回撤', signed(min, 1, '%'));
     if (Number.isFinite(bmDd[last])) key(ro, 'bm', '沪深300（含分红）回撤', signed(bmDd[last], 1, '%'));
-    lineChart(box, ranges, series(dd, bmDd), { ...opts, area: true, drawdown: true, label: '区间回撤' });
+    lineChart(box, ranges, series(dd, bmDd), { ...opts, model:modelLine('dd'), area: true, drawdown: true, label: '区间回撤' });
   }
 }
 function renderPerf(data: any) {
@@ -501,6 +516,7 @@ function renderPerf(data: any) {
   const wins = C.years.filter((d: any) => d.me >= d.bm).length;
   $('yr-readout').textContent = '';
   const d = el('div'); d.appendChild(el('b', null, `${wins} / ${C.years.length}`)); d.appendChild(document.createTextNode('年跑赢沪深300')); $('yr-readout').appendChild(d);
+  $('yr-readout').appendChild(el('small','note','跑赢 / 跑输均相对沪深300，点柱查看三项收益。'));
   const tb = $('curve-table').querySelector('tbody')!; tb.textContent = '';
   for (let i = xs.length - 1; i >= 0; i--) {
     const m = xs[i];
@@ -512,13 +528,12 @@ function renderPerf(data: any) {
 
 const holdingLabel=(h:any)=>h.class==='btc'||/比特币|\bBTC\b/i.test(h.name)?'比特币':h.liquid?'可用现金':
   h.name?.replace(/\s*[·•]\s*[\d,，.]+\s*股\s*$/, '');
-let compareFour=false;
-let stopCompare:AbortController|undefined;
+
 function renderAccount(data: any, C: any, byFund=false) {
   const a = combine(data), box = $(byFund?'funds':'acct-invest');
   for(const c of a.classes){
     const j=strategyIds.indexOf(c.id);
-    if(j>=0)c.target=budgets(compareFour)[j];
+    if(j>=0)c.target=budgets()[j];
   }
   if(byFund){
     a.name='持仓基金';
@@ -555,7 +570,7 @@ function renderAccount(data: any, C: any, byFund=false) {
   const years=PERF.C.years.map((y:any)=>y.y).reverse();
   const gt = el('div', 'gt'); gt.style.setProperty('--years',String(years.length)); gt.setAttribute('role', 'table'); gt.setAttribute('aria-label', a.name + '持仓');
   const hd = el('div', 'row hd'); hd.setAttribute('role', 'row');
-  [byFund?'标的':'资产', withTarget ? (compareFour?'占比 · 无币预算':'占比 · 五资产预算') : '占比', '金额', '收益', '收益率', '近 1 月', '年化', ...years].forEach((h, i) => { const c = el('div', i >= 2 ? 'r' : '', h); c.setAttribute('role', 'columnheader'); hd.appendChild(c); });
+  [byFund?'标的':'资产', withTarget ? '占比 · 五资产预算' : '占比', '金额', '收益', '收益率', '近 1 月', '年化', ...years].forEach((h, i) => { const c = el('div', i >= 2 ? 'r' : '', h); c.setAttribute('role', 'columnheader'); hd.appendChild(c); });
   gt.appendChild(hd);
   const row = (o: any) => {
     const r = el('div', 'row ' + o.t); r.setAttribute('role', 'row');
@@ -679,21 +694,51 @@ function render(data: any, meta: any) {
   renderPerf(data);
   renderAccount(data, C);
   renderAccount(data,C,true);
-  stopCompare?.abort();stopCompare=new AbortController();
   const allocation=combine(data);
-  const controls=$('weekly').querySelectorAll('button');
-  function updateBudget(four:boolean){
-    compareFour=four;
-    controls.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===Number(four))));
-    $('weekly').querySelectorAll('[data-actual]').forEach((node,j)=>{
-      const g=allocation.classes.find((c:any)=>c.id===strategyIds[j]);
-      node.textContent=(allocation.total>0?(g?.act??0).toFixed(1)+'%':'—')+' / '+budgets(four)[j]+'%';
-      if(j===4&&four)node.parentElement!.querySelector('.week-action')!.textContent='不配';
+  const weekly=$('weekly'), {btc='',us=''}=weekly.dataset;
+  $('week-date').textContent='持仓 '+data.asOf;
+  const sellable=(g:any)=>g?.holdings?.some((h:any)=>h.ratio===1&&h.source==='理财'&&h.amount>0);
+  const actions=weekly.querySelectorAll('[data-action]');
+  weekly.querySelectorAll('[data-actual]').forEach((node,j)=>{
+    const g=allocation.classes.find((c:any)=>c.id===strategyIds[j]);
+    const actual=g?.act??0;
+    node.textContent=(allocation.total>0?actual.toFixed(1)+'%':'—')+' / '+budgets()[j]+'%';
+    const exit=actual<=0?'不操作':sellable(g)?'清仓可售部分':'核对可售份额';
+    const state=us.split(' → ')[1];
+    const usAction=state==='中债'?exit:state?actual?'核对持仓 · '+state:'建仓 · '+state:'待月末确认';
+    actions[j].textContent=allocation.total<=0?'待核对':[
+      weekly.dataset.cn||'待核对','不操作',usAction,'不操作',
+      btc.startsWith('窗口外')?exit:'待核对窗口'
+    ][j];
+  });
+  const saved=Array.from(actions,a=>a.textContent);
+  const forms=weekly.querySelectorAll('form');
+  const showTrials=()=>{
+    const [cn,yr]=[...forms].map(f=>f.querySelector('output')!.value);
+    actions.forEach((cell,j)=>{
+      cell.textContent=saved[j];
+      const change=yr.split(' ｜ ').find(t=>t.startsWith(names[j]+' '));
+      if(change)cell.append(el('small','scenario','年末试算 · '+change.slice(names[j].length+1)));
+      if(!j&&cn)cell.append(el('small','scenario','试算 · '+cn));
     });
-    renderAccount(data,C);
-  }
-  controls.forEach((b,i)=>b.addEventListener('click',()=>updateBudget(i===1),{signal:stopCompare!.signal}));
-  updateBudget(compareFour);
+  };
+  forms.forEach((form,index)=>{
+    const output=form.querySelector('output')!;
+    form.oninput=()=>{output.value='';showTrials()};
+    form.onsubmit=e=>{
+      e.preventDefault();
+      const f=new FormData(form);
+      if(!index){
+        const result=cnStep(f.get('position'),Number(f.get('pb')),Number(f.get('temp')));
+        output.value=String(f.get('kind'))+' · '+(result==='保持原仓位'?'不操作':result);
+      }else{
+        const r=review(names.map((_,i)=>Number(f.get('v'+i))));
+        output.value=!r?'请输入有效余额':!r.trigger?'不操作 · 最大偏离 '+r.max.toFixed(1)+' 个百分点':
+          r.changes.map((x:number,j:number)=>Math.abs(x)<.005?'':names[j]+(x>0?' 补仓 ':' 减仓 ')+yuan(Math.abs(x),2)).filter(Boolean).join(' ｜ ');
+      }
+      showTrials();
+    };
+  });
   spotlight();
   // 页面数据会被粒子层读取位置，渲染完通知一次尺寸变化
   window.dispatchEvent(new Event('resize'));
@@ -702,8 +747,9 @@ function render(data: any, meta: any) {
 /* ===== 登录与导入 ===== */
 function gate(state: 'login' | 'empty' | 'off' | 'error', text?: string) {
   $('owner-tools').hidden = state !== 'empty';
-  $('weekly').querySelectorAll('[data-actual],output').forEach(node=>node.textContent='');
+  $('weekly').querySelectorAll('[data-actual],[data-action],#week-date,output').forEach(node=>node.textContent='');
   $('weekly').querySelectorAll('form').forEach(f=>f.reset());
+  $('weekly').querySelectorAll('details').forEach(d=>d.open=false);
   $('app').hidden = true; $('gate').hidden = false;
   const form = $('login-form'), imp = $('import-box');
   form.hidden = state !== 'login'; imp.hidden = state !== 'empty';
