@@ -1,0 +1,26 @@
+name: 对照 AKShare 指标口径
+on:
+  push:
+    branches: [check/pb-sources-20261223]
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q -U akshare
+      - run: |
+          python -u - <<'PY'
+          import akshare as ak,inspect
+          print('CHECK version',ak.__version__)
+          for fn,symbol in [('stock_market_pb_lg','创业板'),('stock_index_pb_lg','创业板50'),('stock_index_pb_lg','创业板指'),('stock_index_pb_lg','399006')]:
+              try:
+                  f=getattr(ak,fn)
+                  print('CHECK',fn,symbol,[x.strip() for x in inspect.getsource(f).splitlines() if '创业板' in x or '399006' in x or '中位数' in x])
+                  df=f(symbol=symbol)
+                  print('CHECK',symbol,len(df),list(df.columns),df.tail(1).to_string(index=False,header=False)[:220])
+              except Exception as e:
+                  print('CHECK',symbol,type(e).__name__,str(e)[:60] if isinstance(e,KeyError) else '')
+          PY
