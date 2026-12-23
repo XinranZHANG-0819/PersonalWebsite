@@ -1,4 +1,4 @@
-name: 对照 AKShare 指标口径
+name: 核对公开温度曲线
 on:
   push:
     branches: [check/pb-sources-20261223]
@@ -8,31 +8,32 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.12' }
-      - run: pip install -q -U akshare
+      - run: pip install -q playwright
       - run: |
           python -u - <<'PY'
-          import akshare as ak,inspect
-          print('CHECK version',ak.__version__)
-          for fn,symbol in [('stock_market_pb_lg','创业板'),('stock_index_pb_lg','创业板50'),('stock_index_pb_lg','创业板指'),('stock_index_pb_lg','399006')]:
-              try:
-                  f=getattr(ak,fn)
-                  print('CHECK',fn,symbol,[x.strip() for x in inspect.getsource(f).splitlines() if '创业板' in x or '399006' in x or '中位数' in x])
-                  df=f(symbol=symbol)
-                  print('CHECK',symbol,len(df),list(df.columns),df.tail(1).to_string(index=False,header=False)[:220])
-              except Exception as e:
-                  print('CHECK',symbol,type(e).__name__,str(e)[:60] if isinstance(e,KeyError) else '')
-          import types
-          def replace(c):
-              if isinstance(c,tuple):return tuple(map(replace,c))
-              return '399006.SZ' if c=='399673.SZ' else c
-          # Local test only: ask the same public index function for 399006.SZ instead of 399673.SZ.
-          f=ak.stock_index_pb_lg
-          code=f.__code__
-          if '399673.SZ' in code.co_consts:
-              alt=types.FunctionType(code.replace(co_consts=replace(code.co_consts)),f.__globals__)
-              df=alt(symbol='创业板50')
-              print('CHECK 399006 trial',len(df),df.head(1).to_string(index=False,header=False))
-              for row in df.tail(15).values:print('CHECK 399006',*row)
+          from playwright.sync_api import sync_playwright
+          from urllib.parse import urlparse
+          def check(response):
+              u=urlparse(response.url)
+              if response.request.resource_type not in ('xhr','fetch') or not u.hostname.endswith('.ehowbuy.com'):return
+              print('CHECK',response.status,response.request.method,u.path)
+              try:obj=response.json()
+              except Exception:return
+              def visit(x,depth=0):
+                  if depth>5:return
+                  if isinstance(x,dict):
+                      print('CHECK keys',list(x)[:25])
+                      for v in list(x.values())[:25]:visit(v,depth+1)
+                  if isinstance(x,list) and x:
+                      print('CHECK array',len(x),list(x[0])[:12] if isinstance(x[0],dict) else str(type(x[0])))
+                      if len(x)>100 and 'thermo' in u.path.lower():print('CHECK first last',str(x[0])[:115],str(x[-1])[:115])
+              visit(obj)
+          with sync_playwright() as pl:
+              b=pl.chromium.launch(channel='chrome',headless=True)
+              p=b.new_page(**pl.devices['iPhone 13'])
+              p.on('response',check)
+              p.goto('https://trade.ehowbuy.com/vue-newpig/tool/thermometerDetail',wait_until='domcontentloaded',timeout=45000)
+              p.wait_for_timeout(8000)
+              print('CHECK page',p.locator('body').inner_text()[:350].replace(chr(10),' '))
+              b.close()
           PY
