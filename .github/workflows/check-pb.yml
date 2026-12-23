@@ -23,4 +23,16 @@ jobs:
                   print('CHECK',symbol,len(df),list(df.columns),df.tail(1).to_string(index=False,header=False)[:220])
               except Exception as e:
                   print('CHECK',symbol,type(e).__name__,str(e)[:60] if isinstance(e,KeyError) else '')
+          import types
+          def replace(c):
+              if isinstance(c,tuple):return tuple(map(replace,c))
+              return '399006.SZ' if c=='399673.SZ' else c
+          # Local test only: ask the same public index function for 399006.SZ instead of 399673.SZ.
+          f=ak.stock_index_pb_lg
+          code=f.__code__
+          if '399673.SZ' in code.co_consts:
+              alt=types.FunctionType(code.replace(co_consts=replace(code.co_consts)),f.__globals__)
+              df=alt(symbol='创业板50')
+              print('CHECK 399006 trial',len(df),df.head(1).to_string(index=False,header=False))
+              for row in df.tail(15).values:print('CHECK 399006',*row)
           PY
