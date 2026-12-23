@@ -222,12 +222,31 @@ def patch_markets():
     for sid, sym in (("sh000300", "sh000300"), ("sz399006", "sz399006"), ("sh000001", "sh000001"), ("sh000985", "sh000985")):
         try:
             if sid == "sh000985":
-                for source in ("sina","eastmoney"):
+                archive=m["series"].get(sid,{}).get("points",[])
+                kept=[[d,v] for d,v in archive if d<=cutoff]
+                if len(kept)!=len(archive):
+                    m["series"][sid]["points"]=kept
+                    changed+=1
+                known=dict(kept)
+                if known and max(known)==cutoff:
+                    print("000985 confirmed through",max(known),known[max(known)])
+                    continue
+                for source in ("csindex","eastmoney"):
                     try:
-                        df = ak.index_zh_daily_sina(symbol=sym) if source=="sina" else ak.index_zh_daily_em(symbol=sym)
+                        if source=="csindex":
+                            start=(now.date()-timedelta(days=60)).strftime("%Y%m%d")
+                            df=ak.stock_zh_index_hist_csindex(symbol="000985",start_date=start,end_date=cutoff.replace("-",""))
+                            df=df.rename(columns={"日期":"date","收盘":"close","收盘点位":"close"})
+                        else:
+                            df=ak.index_zh_daily_em(symbol=sym)
                         dates=pd.to_datetime(df["date"]).dt.strftime("%Y-%m-%d")
                         index=dict(zip(dates,df["close"].astype(float)))
-                        if len(index)<2300 or abs(index.get("2026-12-18",0)-4965.43)>.02 or max(index)<"2026-12-22":
+                        index={d:v for d,v in index.items() if d<=cutoff}
+                        common=sorted(known.keys() & index.keys())[-10:]
+                        if len(common)>=5:
+                            if any(abs(index[d]-known[d])>.02 for d in common):
+                                raise ValueError("index level mismatch")
+                        elif len(index)<2300 or abs(index.get("2026-12-18",0)-4965.43)>.02 or max(index)<"2026-12-22":
                             raise ValueError("incomplete or wrong index")
                         if max(index)<max((d for d,v in m["series"].get(sid,{}).get("points",[]) if d<=cutoff),default=""):
                             raise ValueError("regressed")
