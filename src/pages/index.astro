@@ -2,14 +2,7 @@
 import { getCollection } from 'astro:content';
 import Base from '../layouts/Base.astro';
 import PostRow from '../components/PostRow.astro';
-import Sparkline from '../components/Sparkline.astro';
-import { quotes, arrow, fmt, updatedAt, isDemo } from '../lib-markets';
-
 const posts = (await getCollection('blog', (p) => !p.data.draft)).sort((a, b) => +b.data.date - +a.data.date).slice(0, 5);
-const featured = ['sh000985', 'sz399006', 'ndx', 'gold'];
-const all = quotes();
-const tiles = featured.map((id) => all.find((q) => q.id === id)).filter(Boolean) as ReturnType<typeof quotes>;
-const stamp = updatedAt ? updatedAt.slice(0, 16).replace('T', ' ') + ' UTC' : '';
 ---
 <Base size="home">
   <div slot="hero" class="hero" id="hero">
@@ -26,33 +19,7 @@ const stamp = updatedAt ? updatedAt.slice(0, 16).replace('T', ' ') + ' UTC' : ''
     <p class="meta" id="feed-error" hidden></p>
   </section>
 
-  {tiles.length > 0 && (
-    <section class="block">
-      <div class="head"><h2>市场</h2><a href="/portfolio/">{isDemo ? '示例数据 · ' : ''}{stamp} · 理财罗盘 →</a></div>
-      <div class="tiles">
-        {tiles.map((q) => (
-          <a class="tile card" href="/portfolio/">
-            <span class="n">{q.name}</span>
-            <span class="v">{q.prefix}{fmt(q.last, q.decimals)}{q.suffix}</span>
-            <span class={`c ${q.dir}`}>{q.dir === 'flat' ? '' : `${arrow(q.dir)} `}{q.changeText}</span>
-            <Sparkline values={q.points.slice(-60).map((p) => p[1])} />
-          </a>
-        ))}
-      </div>
-    </section>
-  )}
-
 </Base>
-
-<style>
-  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); gap: 16px; margin-top: 24px; }
-  .tile { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 16px 18px 14px; }
-  .tile:hover { border-color: var(--accent); }
-  .n { font-size: 13px; color: var(--ink-2); }
-  .v { font-family: var(--mono); font-size: 20px; font-weight: 500; letter-spacing: -0.02em; }
-  .c { font-family: var(--mono); font-size: 13px; margin-bottom: 8px; }
-  .up { color: var(--up); } .down { color: var(--down); } .flat { color: var(--ink-3); }
-</style>
 
 <script>
   import {api,postLink,watchPosts} from '../scripts/posts.js';

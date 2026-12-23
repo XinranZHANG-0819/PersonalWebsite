@@ -55,17 +55,20 @@ jobs:
       - name: 核对线上行情抓取时间和数据日期
         run: |
           market_stamp=$(node -p "new Date(Date.parse(require('./src/data/markets.json').updatedAt) + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' ')")
-          csi_date=$(node -p "require('./src/data/markets.json').series.sh000300.points.at(-1)[0]")
+          csi_date=$(node -p "require('./src/data/markets.json').series.sh000985.points.at(-1)[0]")
           for attempt in {1..6}; do
             query="deployment=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${attempt}"
-            if curl --fail --silent --show-error --max-time 15 "https://xinran.wiki/markets/?${query}" -o "${RUNNER_TEMP}/markets.html" &&
+            if curl --fail --silent --show-error --max-time 15 "https://xinran.wiki/?${query}" -o "${RUNNER_TEMP}/home.html" &&
                curl --fail --silent --show-error --max-time 15 "https://xinran.wiki/portfolio/?${query}" -o "${RUNNER_TEMP}/portfolio.html" &&
-               grep -Fq "${market_stamp} 北京时间</time>" "${RUNNER_TEMP}/markets.html" &&
+               grep -Fq "最近文章" "${RUNNER_TEMP}/home.html" &&
+               ! grep -Fq 'class="tiles"' "${RUNNER_TEMP}/home.html" &&
                grep -Fq "${market_stamp} 北京时间</time>" "${RUNNER_TEMP}/portfolio.html" &&
-               grep -Eq "<time datetime=\"${csi_date}\"[^>]*>${csi_date}</time>" "${RUNNER_TEMP}/markets.html"; then
+               grep -Fq "行情至 ${csi_date}" "${RUNNER_TEMP}/portfolio.html" &&
+               ! grep -Fq 'href="/markets/"' "${RUNNER_TEMP}/portfolio.html" &&
+               [[ "$(curl --silent --max-time 15 -o /dev/null -w '%{http_code}' "https://xinran.wiki/markets/?${query}")" == "404" ]]; then
               exit 0
             fi
             sleep 10
           done
-          echo "::error::线上页面尚未显示本次构建的抓取时间或沪深300数据日期。"
+          echo "::error::请检查首页、已移除的大盘路径和理财罗盘行情日期。"
           exit 1

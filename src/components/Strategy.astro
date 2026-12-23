@@ -39,7 +39,7 @@ const examples=[false,true].map(four=>{
     <p data-example data-alt={examples[1]} data-main={examples[0]}>{examples[0]}</p>
     <form class="calc-year">{names.map(n=><label>{n}<input type="number" min="0" step="any" required /></label>)}<button>试算偏离</button><output aria-live="polite"></output></form>
   </details>
-  <nav><a href="/blog/asset-allocation/">长期配置</a><a href="/blog/timing-rules/">择时规则</a><a href={personal?'/portfolio/':'/markets/'}>{personal?'理财罗盘':'大盘走势'} →</a></nav>
+  <nav><a href="/blog/asset-allocation/">长期配置</a><a href="/blog/timing-rules/">择时规则</a>{personal && <a href="/portfolio/">理财罗盘 →</a>}</nav>
 </section>
 <script>
 import {cnStep,review,names} from '../scripts/strategy.mjs';

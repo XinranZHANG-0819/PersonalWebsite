@@ -20,7 +20,7 @@ const nav = [
   { href: '/portfolio/', label: '理财' },
   { href: '/about/', label: '关于' },
 ];
-const here = (href: string) => path.startsWith(href) || (href === '/portfolio/' && path.startsWith('/markets/'));
+const here = (href: string) => path.startsWith(href);
 const wrapCls = size === 'list' ? 'wrap' : `wrap ${size}`;
 ---
 <!doctype html>
