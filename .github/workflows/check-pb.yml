@@ -1,4 +1,4 @@
-name: 核对公开温度曲线
+name: 核对全收益指数
 on:
   push:
     branches: [check/pb-sources-20261223]
@@ -6,49 +6,20 @@ permissions: {}
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 4
     steps:
-      - run: pip install -q playwright
+      - run: pip install -q akshare
       - run: |
           python -u - <<'PY'
-          from playwright.sync_api import sync_playwright
-          from urllib.parse import urlparse
-          def check(response):
-              u=urlparse(response.url)
-              if response.request.resource_type not in ('xhr','fetch') or not u.hostname.endswith('.ehowbuy.com'):return
-              print('CHECK',response.status,response.request.method,u.path)
-              try:obj=response.json()
-              except Exception:return
-              def visit(x,depth=0):
-                  if depth>5:return
-                  if isinstance(x,dict):
-                      print('CHECK keys',list(x)[:25])
-                      for v in list(x.values())[:25]:visit(v,depth+1)
-                  if isinstance(x,list) and x:
-                      print('CHECK array',len(x),list(x[0])[:12] if isinstance(x[0],dict) else str(type(x[0])))
-                      if len(x)>100 and 'thermo' in u.path.lower():print('CHECK first last',str(x[0])[:115],str(x[-1])[:115])
-              if 'historytemperatureperformance' in u.path:
-                  def show(j):
-                      print('CHECK date',j['body']['marketTemperature']['marketTemperatureDate'])
-                      for k,v in j['body']['historyTemperaturePerformance'].items():
-                          if k in ('dateStr','marketTemperatureStr'):print('CHECK',k,len(v),str(v)[:46],str(v)[-155:])
-                  show(obj)
-                  print('CHECK params',list(response.request.post_data_json or {})[:20])
-                  import urllib.request,json
-                  try:
-                      req=urllib.request.Request(response.url,data=b'',headers={'Referer':'https://trade.ehowbuy.com/vue-newpig/tool/thermometerDetail','User-Agent':'Mozilla/5.0'})
-                      result=json.load(urllib.request.urlopen(req,timeout=15))
-                      print('CHECK simple',result.get('code'))
-                      show(result)
-                  except Exception as e:print('CHECK simple failed',type(e).__name__)
-          with sync_playwright() as pl:
-              b=pl.chromium.launch(channel='chrome',headless=True)
-              p=b.new_page(**pl.devices['iPhone 13'])
-              p.on('response',check)
-              p.goto('https://trade.ehowbuy.com/vue-newpig/tool/thermometerDetail',wait_until='domcontentloaded',timeout=45000)
-              p.wait_for_timeout(8000)
-              p.get_by_text('全部',exact=True).first.click(timeout=4000)
-              p.wait_for_timeout(5500)
-              print('CHECK page',p.locator('body').inner_text()[:350].replace(chr(10),' '))
-              b.close()
+          import akshare as ak,requests
+          for s in ('H00300','931877','H31877','H01877'):
+              try:
+                  f=ak.stock_zh_index_hist_csindex(symbol=s,start_date='20261215',end_date='20261222')
+                  print('CHECK',s,list(f.columns),f.tail(3).to_string(index=False,header=False).replace(chr(10),'|')[:360])
+              except Exception as e:print('CHECK',s,type(e).__name__)
+          for s in ('GLD','510300.SS','588400.SS','159781.SZ'):
+              try:
+                  j=requests.get('https://query1.finance.yahoo.com/v8/finance/chart/'+s+'?range=1mo&interval=1d',headers={'User-Agent':'Mozilla/5.0'},timeout=10).json()['chart']['result'][0]
+                  print('CHECK',s,j['indicators']['adjclose'][0]['adjclose'][-4:])
+              except Exception as e:print('CHECK',s,type(e).__name__)
           PY
