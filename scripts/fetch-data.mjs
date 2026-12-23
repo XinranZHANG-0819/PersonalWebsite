@@ -53,7 +53,7 @@ function demoSeries(seed, start, drift, vol) {
 }
 const demoParams = {
   spyTR:[51,200,.0002,.012],qqqTR:[52,120,.0003,.015],
-  sh000001: [11, 3000, 0.0004, 0.016], sh000300: [13, 3500, 0.0004, 0.018], sz399006: [17, 1900, 0.0003, 0.026],
+  sh000985: [91, 4900, 0.0004, 0.016], sh000001: [11, 3000, 0.0004, 0.016], sh000300: [13, 3500, 0.0004, 0.018], sz399006: [17, 1900, 0.0003, 0.026],
   us10y: [19, 4.2, 0.0001, 0.02], spx: [23, 4500, 0.0006, 0.014], ndx: [29, 15500, 0.0007, 0.018],
   gold: [31, 2000, 0.0007, 0.012], usdcny: [37, 7.1, 0.00002, 0.003], btc: [41, 9000, 0.0016, 0.04], ief: [43, 90, 0.0001, 0.004],
 };
@@ -61,6 +61,10 @@ const demoParams = {
 const out = { updatedAt: new Date().toISOString(), demo, series: {} };
 let failed = 0;
 for (const s of config.series) {
+  if (!demo && s.id==="sh000985") {
+    if(previous.series[s.id])out.series[s.id]=previous.series[s.id];
+    continue; // Verified against the 000985 reference close in fetch_cn.py
+  }
   try {
     let points;
     if (demo) { const [seed, st, dr, vo] = demoParams[s.id]; points = demoSeries(seed, st, dr, vo); }

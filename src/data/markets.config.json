@@ -23,6 +23,14 @@
   ],
   "series": [
     {
+      "id": "sh000985",
+      "category": "a-share",
+      "name": "中证全指",
+      "symbol": "000985.SS",
+      "decimals": 2,
+      "kind": "index"
+    },
+    {
       "id": "sh000001",
       "category": "a-share",
       "name": "上证指数",
