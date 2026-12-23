@@ -94,3 +94,12 @@ test('归位后仅用自有底仓，各种信号合计均为 100%',()=>{
     }
  }
 });
+test('月末用乐咕 399006，排除月中预览和理杏仁日值',()=>{
+ const r=JSON.parse(readFileSync(new URL('../src/data/strategy-ranks.json',import.meta.url),'utf8'));
+ r.leguMonthEnds=[['2026-12-31',4.46]];
+ r.medianDaily=[['2026-12-31',1]];
+ const s=snapshot({updatedAt:'2027-01-04',demo:true,series:{sh000300:{points:[['2026-12-31',1],['2027-01-04',1]]}}},r);
+ assert.equal(s.growth.some(([d])=>d==='2026-12-18'),false);
+ assert.match(s.monthText,/2026-12-31/);
+ assert.ok(s.growth.at(-1)[1]>1);
+});

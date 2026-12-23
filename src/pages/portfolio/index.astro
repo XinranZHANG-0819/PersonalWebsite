@@ -25,6 +25,7 @@ const indicatorData = (await import('../../data/indicators.json')).default as un
 };
 const indicators=indicatorData.series;
 const plan=snapshot(markets,history);
+const legu=(history as any).leguCloses||[];
 const rawMedian=!plan.daily&&history.medianPb?.length>1;
 function rolling(id:string){
   const prices=(markets.series as any)[id]?.points||[];
@@ -47,7 +48,7 @@ const cards=(P.signals as any[]).map(s=>{
   return s;
 });
 cards.splice(1,0,
-  {id:'growth',asset:'创业板',metric:'001480 · PB 中位数 · '+(plan.daily?'日频':'月度采样')+' · 月末检查',reading:plan.rows[2][4],chart:{main:'sz399006',indicator:rawMedian?{id:'medianPb',label:'中位数 PB',decimals:3}:rank('growth','中位数 PB 分位')}},
+  {id:'growth',asset:'创业板',metric:'001480 · PB 中位数 · '+(plan.daily?'日频':'月度采样')+' · 月末检查',reading:plan.rows[2][4],chart:{main:'sz399006',indicator:rawMedian?{id:'medianPb',label:'理杏仁中位 PB',decimals:3}:rank('growth','中位数 PB 分位')}},
   {id:'temp',asset:'好买温度计',metric:'仅取周五收盘 · 缺值暂停更新信号',reading:plan.rows[1][4],chart:{main:'sh000300',indicator:{id:'temp',label:'好买温度',decimals:1,suffix:'℃',domain:[-15,105],ticks:[-10,0,35,70,90,100],refs:[0,70,90]}}});
 const live = (id?: string) => (id ? all.find((q) => q.id === id) : undefined);
 const mk: Record<string, any> = {};
@@ -136,7 +137,7 @@ const charts = Object.fromEntries(cards.filter((x) => x.chart).map((x) => [x.id,
             {charts[s.id]?.ind?.length>0 && <span data-asof> · {charts[s.id].spec.label}至 {charts[s.id].ind.at(-1)[0]}</span>}
             {s.id==='us-stock' && returns.map((points,i)=>points.length>0 && <span> · {i?'QQQ':'SPY'} 至 {points.at(-1)?.[0]}</span>)}
           </div>}
-          {s.id==='growth' && rawMedian && <div class="fine">理杏仁日值与策略月样本有差异，分开显示。 <button type="button" data-switch>查看月度六年分位</button></div>}
+          {s.id==='growth' && rawMedian && <div class="fine">{legu.length>0 && <span>乐咕乐股 {legu.at(-1)[0]} 收盘 PB {legu.at(-1)[1].toFixed(2)}。 </span>}日线为理杏仁，策略分位按乐咕乐股月末样本计算。 <button type="button" data-switch>查看月度六年分位</button></div>}
           {s.metric && <div class="metric">{s.metric}</div>}
           <div class="rd">
             <div class="reading mono">{s.live && !['cn-stock','us-stock','btc','gold'].includes(s.id) ? (s.showLive && live(s.live) ? `${fmt(live(s.live)!.last, live(s.live)!.decimals)}${live(s.live)!.suffix}` : '') : s.readIndicator ? (indLast(s.readIndicator) != null ? `${indLast(s.readIndicator)!.toFixed(2)}%` : '') : reading}</div>

@@ -63,6 +63,52 @@ def extend(window, fresh, calendar, through):
         ranks.append([d,round(100*sum(x<=v for _,x in tail)/N,2)])
     return tail,ranks
 
+def legu_index():
+    """Use the installed AKShare index loader with a private copy of the symbol map.
+    The upstream selector omits 399006. Never mutate the installed library."""
+    import akshare as ak
+    from types import FunctionType
+    loader=ak.stock_index_pb_lg
+    code=loader.__code__
+    constants=code.co_consts
+    if '399006.SZ' in constants:
+        return loader(symbol='创业板指')
+    if constants.count('399673.SZ')!=1 or not any(isinstance(x,tuple) and '创业板50' in x for x in constants):
+        raise ValueError('AKShare index map changed')
+    def remap(x):
+        if isinstance(x,tuple):
+            return tuple('创业板指' if label=='创业板50' else label for label in x)
+        return '399006.SZ' if x=='399673.SZ' else x
+    isolated=FunctionType(code.replace(co_consts=tuple(map(remap,constants))),loader.__globals__)
+    return isolated(symbol='创业板指')
+
+def save_legu(data,rows,prices,cutoff):
+    samples=dict(data['medianSamples'])
+    values={str(d)[:10]:(float(index),float(pb)) for d,index,pb in rows}
+    overlap=sorted(values.keys()&samples.keys())[-24:]
+    if len(overlap)<20 or any(abs(values[d][1]-samples[d])>.0051 for d in overlap):
+        raise ValueError('strategy PB mismatch')
+    sessions=sorted(d for d in prices if d<=cutoff)
+    valid={d:v for d,(close,v) in values.items() if d in prices and d<=cutoff}
+    if not valid or any(not (0<v<100 and abs(values[d][0]-prices[d])<.05) for d,v in valid.items() if d>=overlap[-3]):
+        raise ValueError('399006 close mismatch')
+    latest=max(valid)
+    last=sessions[-1]
+    if latest<last: raise ValueError('old legu observation')
+    # Freeze the original 12/18 preview. Store one point per actual close separately.
+    daily=dict(data.get('leguCloses',[]))
+    daily.setdefault('2026-12-18',samples['2026-12-18'])
+    for d,v in valid.items():
+        if d<'2026-12-18':continue
+        if d in daily and abs(daily[d]-v)>.0051:raise ValueError('prior close revised')
+        daily[d]=v
+    ends={a for a,b in zip(sessions,sessions[1:]) if a[:7]!=b[:7] and int(a[-2:])>=21}
+    completed={d:v for d,v in daily.items() if d in ends}
+    data['leguCloses']=[list(x) for x in sorted(daily.items())]
+    data['leguMonthEnds']=[list(x) for x in sorted(completed.items())]
+    print('LEGUPB 399006.SZ',latest,valid[latest],'matched',len(overlap),'month ends',len(completed))
+
+
 def update(calendar):
     if calendar is None: return
     days=set(calendar)
@@ -119,6 +165,14 @@ def update(calendar):
                 data['medianPb']=[[d,med[d]] for d in seq]
                 data['medianDaily']=[[seq[j],round(sum(v<=vals[j] for v in vals[j-N+1:j+1])*100/N,2)] for j in range(N-1,len(seq))]
         except Exception as exc: print('::warning::median unavailable',type(exc).__name__)
+    try:
+        prices=dict(json.loads((ROOT/'markets.json').read_text())['series']['sz399006']['points'])
+        now=datetime.now(timezone(timedelta(hours=8)))
+        cutoff=(now.date()-timedelta(days=int(now.hour<15))).isoformat()
+        frame=legu_index()
+        save_legu(data,frame[['日期','指数','市净率中位数']].itertuples(index=False,name=None),prices,cutoff)
+    except Exception as e:
+        print('::warning::LEGUPB 399006',type(e).__name__,str(e)[:75] if type(e) in (ValueError,KeyError) else '')
     link=os.getenv('HAOMAI_CSV_URL','')
     if link.startswith('https://'):
         try:
@@ -146,7 +200,7 @@ if __name__=='__main__':
     cutoff=(today.date()-timedelta(days=int(today.hour<15))).isoformat()
     sessions=[d for d in calendar if d<=cutoff]
     expected=sessions[-1]
-    latest={k:(values.get(k) or [['—']])[-1][0] for k in ['wide','medianPb','temp','medianDaily']}
+    latest={k:(values.get(k) or [['—']])[-1][0] for k in ['wide','medianPb','leguCloses','temp','medianDaily']}
     lines=['### Daily close check','China session '+expected]
     for k,d in latest.items():
         lines.append('- '+k+' '+d)
