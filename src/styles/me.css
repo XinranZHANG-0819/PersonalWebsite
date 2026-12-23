@@ -152,18 +152,6 @@ details.more summary:hover { color: var(--ink); }
 .gkeys .k1 { width: 14px; height: 6px; border-radius: 99px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
 .gkeys .k2 { width: 2px; height: 12px; border-radius: 2px; background: var(--ink); }
 .gkeys .k3 { width: 14px; height: 6px; border-radius: 99px; background: var(--ink-3); opacity: .5; }
-@media (max-width: 1100px) {
-  .gt .row.hd { display: none; }
-  .gt .row { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-areas: "name name name name" "bar bar bar bar" "amt pnl ret m1"; row-gap: 10px; padding: 14px 0; }
-  .gt .row.sub, .gt .row.fee, .gt .row.total { grid-template-areas: "name name name name" "amt pnl ret m1"; padding: 10px 0; }
-  .gt .row.sub { border-top-style: solid; }
-  .c-name { grid-area: name; } .c-bar { grid-area: bar; } .c-amt { grid-area: amt; } .c-pnl { grid-area: pnl; } .c-ret { grid-area: ret; } .c-m1 { grid-area: m1; }
-  .gt .r { text-align: left; }
-  .gt [data-l]::before { content: attr(data-l); display: block; font-family: var(--sans); font-size: 11px; font-weight: 400; color: var(--ink-3); margin-bottom: 1px; }
-  .gt .nil { display: none; }
-  .gt .row.sub .c-name { padding-left: 22px; }
-}
-@media (max-width: 420px) { .gt .r { font-size: 12.5px; } .gt .row { column-gap: 10px; } }
 .trades { width: 100%; border-collapse: collapse; font-size: 13px; }
 .trades th { font-weight: 500; font-size: 12px; color: var(--ink-3); text-align: left; padding: 0 12px 8px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .trades td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--line); vertical-align: top; line-height: 1.45; }
@@ -290,16 +278,6 @@ details.more summary:hover { color: var(--ink); }
   .gt .r,.gt .row.sub .r { font-size:12.5px; }
   .gt .annual-cell { white-space:nowrap; }
 }
-@media(max-width:1100px) {
-  .gt .annual-cell { padding-top:7px; border-top:1px dashed var(--line); }
-  .gt .row { grid-auto-flow:row; }
-  .gt .row.fee .annual-cell { display:none; }
-}
-@media(max-width:480px) {
-  .gt .row { grid-template-columns:1.25fr 1fr 1fr 1fr; column-gap:5px; }
-  .gt .r,.gt .row.sub .r { overflow-wrap:anywhere; font-size:clamp(11px,3vw,13px); }
-  .nw { overflow-wrap:anywhere; }
-}
 
 .note:empty { display:none; }
 .toolbar { justify-content:flex-end; }
@@ -334,21 +312,6 @@ details.more summary:hover { color: var(--ink); }
 .week-action {font-weight:600}
 .week-action .review {color:var(--c2)}
 .week-caption {font-size:12px;line-height:1.75;color:var(--ink-2);border-top:1px solid var(--line);padding-top:14px;margin:0}
-@media(max-width:960px) {
-  .week-list,.week-list tbody {display:block}
-  .week-list thead {display:none}
-  .week-list tbody tr {display:grid;grid-template-columns:1fr auto auto;gap:7px 12px;padding:16px 0;border-top:1px solid var(--line)}
-  .week-list tbody tr > :is(th,td) {border:0;padding:0}
-  .week-list tbody th {grid-area:1/1}
-  .week-action {grid-area:1/2}
-  .week-weight {grid-area:1/3}
-  .week-instrument,.week-buy,.week-sell,.week-info {grid-column:1/-1;display:grid;grid-template-columns:5em 1fr}
-  .week-instrument::before {content:"交易标的";color:var(--ink-2)}
-  .week-buy::before {content:"买入策略"}
-  .week-sell::before {content:"卖出策略"}
-  .week-info::before {content:"跟踪指标"}
-  .week-info {color:var(--ink)}
-}
 @media(max-width:520px) { h1.nw { font-size:clamp(34px,10vw,52px); } }
 
 .funding-years { display:flex; gap:6px 20px; flex-wrap:wrap; font-size:13px; font-variant-numeric:tabular-nums; margin-top:14px; }
@@ -357,17 +320,6 @@ details.more summary:hover { color: var(--ink); }
 #me-actions { position:relative; z-index:3; }
 #me-actions summary { cursor:pointer; }
 #me-actions label,#me-actions button { font:inherit; color:inherit; border:0; padding:5px; background:transparent; cursor:pointer; }
-@media(max-width:1100px) {
-  .gt .row:not(.fee) { grid-template-columns:repeat(5,minmax(0,1fr));grid-template-areas:"name name name name name" "bar bar bar bar bar" "amt pnl ret m1 annual"; }
-  .gt .row.sub,.gt .row.total {grid-template-areas:"name name name name name" "amt pnl ret m1 annual";}
-  .gt .c-annual { grid-area:annual; }
-  .gt .row .annual-cell { display:block; }
-}
-@media(max-width:520px) {
-  .gt .row:not(.fee) {grid-template-columns:repeat(6,minmax(0,1fr));grid-template-areas:"name name name name name name" "bar bar bar bar bar bar" "amt amt amt pnl pnl pnl" "ret ret m1 m1 annual annual";}
-  .gt .row.sub,.gt .row.total {grid-template-areas:"name name name name name name" "amt amt amt pnl pnl pnl" "ret ret m1 m1 annual annual";}
-  .gt .row .annual-cell {grid-column:span 2;}
-}
 
 #logout { display:block; margin:18px 0 0 auto; }
 
@@ -408,66 +360,39 @@ details.more summary:hover { color: var(--ink); }
 .trial button{color:var(--link);cursor:pointer}
 .trial output{flex-basis:100%;color:var(--link)}
 @media(max-width:600px){
-#weekly .week-list tbody tr{grid-template-columns:1fr auto;gap:7px}
-#weekly .week-weight{grid-area:1/2}
-#weekly .week-action{grid-area:2/1/3/-1}
-#weekly .week-list tbody :is(.week-instrument,.week-buy,.week-sell,.week-info){grid-template-columns:5em minmax(0,1fr)}
 #weekly .head{gap:6px}.perf-main .readout small{white-space:normal}}
 
 #weekly .scenario{display:block;color:var(--series2);font-weight:500;line-height:1.55}
 @media(max-width:600px){.perf-main .readout b{font-size:16px;white-space:nowrap}.perf-main .readout>div{align-content:space-between}}
 
-/* Keep the wide tables intact. The same cells expand in place on phones. */
-.row-disclosure,.compact-key{display:none}
-@media(max-width:960px){
-  :is(#weekly,#funds)>.head{align-items:center;gap:6px;margin-bottom:13px}
-  :is(#weekly,#funds)>.head h2{margin:0}
-  #weekly .week-date{font:12px var(--sans)}
-  .compact-key{display:flex;justify-content:space-between;padding:0 23px 8px 0;color:var(--ink-2);font:12px/1.5 var(--sans)}
-  .row-disclosure{display:block;position:absolute;z-index:1;top:0;right:0;width:100%;height:100%;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation;color:var(--ink-2)}
-  .row-disclosure::after{content:'';position:absolute;top:19px;right:4px;width:6px;height:6px;border-right:1.5px solid;border-bottom:1.5px solid;transform:rotate(45deg)}
-  .row-disclosure[aria-expanded=true]::after{transform:translateY(3px) rotate(225deg);color:var(--link)}
-  .row-disclosure:focus-visible{outline:2px solid var(--link);outline-offset:-2px;border-radius:6px}
-  #weekly .week-list tbody tr{position:relative;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:12px 0}
-  #weekly .week-list tbody th{font-size:15px;line-height:21px}
-  #weekly .week-weight{grid-area:1/2;padding-right:23px;line-height:21px;font-size:13px;white-space:nowrap}
-  #weekly .week-weight :is(br,small){display:none}
-  #weekly .week-action{grid-area:2/1/3/-1;font-size:14px;line-height:1.5;overflow-wrap:break-word}
-  #weekly .week-action small{white-space:normal}
-  #weekly .week-list tbody tr:not(.show-detail) :is(.week-instrument,.week-buy,.week-sell,.week-info){display:none}
-  #weekly .week-list tbody tr.show-detail :is(.week-instrument,.week-buy,.week-sell,.week-info){
-    grid-column:1/-1;grid-template-columns:4.6em minmax(0,1fr);margin-top:6px;line-height:1.65;color:var(--ink);overflow-wrap:break-word
+.swipe-note {display:none}
+@media(max-width:1100px){
+  .swipe-note{display:block;text-align:right;font-size:12px;color:var(--ink-2);margin:0 0 10px}
+  .allocation-scroll,.week-scroll{overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:var(--card-line) transparent}
+  .gt{--name:clamp(98px,29vw,138px);width:max-content;min-width:100%;--cols:var(--name) 104px 100px 98px repeat(3,80px) repeat(var(--years),80px)}
+  #funds .gt{--name:clamp(104px,30vw,146px);--cols:var(--name) 56px 100px 98px repeat(3,80px) repeat(var(--years),80px)}
+  .gt .row{column-gap:10px;min-height:46px}
+  .gt .row.cls{min-height:52px}
+  .gt .row .r,.gt .row.sub .r{white-space:nowrap;font-size:12px}
+  .gt .row>:nth-child(2){text-align:right;font-size:12px}
+  .gt .bar{display:none}
+  .gt .bcap{display:grid;justify-content:end;margin:0;font-size:12px}
+  .gt .c-name b,.holding-toggle,.gt .row.sub .c-name{font-size:13px}
+  .gt .row.sub:not(.closed) .c-name{padding-left:18px}
+  .gt .row.sub .c-name::before{left:3px;width:8px}
+  .allocation-scroll .gt .row>:first-child,#weekly .week-list tr>:first-child{
+    position:sticky;left:0;z-index:1;background:linear-gradient(var(--card),var(--card)),var(--bg);
+    border-right:1px solid var(--line);padding-right:7px;overflow-wrap:anywhere
   }
-  #weekly .week-list tbody tr.show-detail .week-instrument{padding-top:10px;border-top:1px dashed var(--line)}
-  #weekly .week-list td::before{color:var(--ink-2);font-size:12px;line-height:1.8}
-  #weekly .week-weight small{font-family:var(--sans)}
-  #weekly .week-list tr.show-detail .week-weight small{display:block;color:var(--ink-2);font-size:12px}
-  #weekly .week-list tr.show-detail .week-weight small::before{content:"策略 "}
-  #weekly>.note{margin:4px 0 12px;font-size:12px;line-height:1.6}
-  #funds .gt .row:not(.hd){display:grid;position:relative;grid-template-columns:repeat(12,minmax(0,1fr));grid-template-areas:none;gap:7px 0;padding:12px 0 13px;border-top:1px solid var(--line);border-bottom:none;min-height:0}
-  #funds .gt .row.total{border-top-color:var(--card-line)}
-  #funds .gt .row .c-name{grid-area:1/1/2/10;position:static;min-width:0;display:block;font:600 14px/21px var(--sans);padding:0;color:var(--ink);overflow-wrap:break-word}
-  #funds .gt .c-name b{font:inherit}
-  #funds .gt .c-bar{grid-area:1/10/2/13;text-align:right;margin-right:23px}
-  #funds .gt .bar,#funds .gt .bcap span{display:none}
-  #funds .gt .bcap{display:block;font-size:12px;line-height:21px;margin:0}
-  #funds .gt .row .r{grid-area:auto;white-space:nowrap;text-align:right;font-size:clamp(11px,3.1vw,14px);line-height:1.5;letter-spacing:-.025em}
-  #funds .gt .row .c-amt{grid-column:1/5;text-align:left}
-  #funds .gt .row .c-pnl{grid-column:5/10}
-  #funds .gt .row .c-ret{grid-column:10/13}
-  #funds .gt [data-l]::before{color:var(--ink-2);font-size:11.5px;letter-spacing:0}
-  #funds .gt .row:not(.show-detail) :is(.annual-cell,.c-annual,.c-m1){display:none}
-  #funds .gt .row.show-detail :is(.c-m1,.c-annual){grid-column:span 6;border-top:1px dashed var(--line);padding-top:7px}
-  #funds .gt .row.show-detail .c-m1{text-align:left}
-  #funds .gt .row.show-detail .annual-cell{grid-column:span 3;border:0;padding-top:0;text-align:left}
-  @media(min-width:380px){#funds .gt .row.show-detail .annual-cell:is(:nth-child(4n+9),:nth-child(4n+10)){text-align:center}}
-  #funds .gt .row.show-detail .annual-cell:nth-child(4n+11){text-align:right}
-  #funds .gt .row.closed .c-name{grid-column:1/-1;padding-right:23px}
-  #funds .gt .row.closed small{font-weight:400}
-}
-@media(max-width:379px){
-  #funds .gt .row.show-detail .annual-cell{grid-column:span 6}
-  #funds .gt .row.show-detail .annual-cell:nth-child(odd){text-align:right}
-  #funds .gt .row .c-name{grid-column:1/9}
-  #funds .gt .row .c-bar{grid-column:9/13}
+  .allocation-scroll .gt .row>:first-child{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;align-self:stretch;padding-block:7px}
+  .gt .row.hd{padding-bottom:0}
+  #weekly .week-list,#weekly .week-list :is(thead,tbody){display:block;width:max-content}
+  #weekly .week-list tr{display:grid;grid-template-columns:60px 126px 126px 180px 236px 230px 215px;column-gap:12px}
+  #weekly .week-list tr>:nth-child(n){width:auto;padding:10px 0;font-size:13px;line-height:1.55;text-align:left}
+  #weekly .week-list thead tr>th:nth-child(n){font-size:12px}
+  #weekly .week-list tr>:nth-child(6){grid-area:1/2}
+  #weekly .week-list tr>:nth-child(7){grid-area:1/3}
+  #weekly .week-action small{white-space:normal}
+  #weekly .week-date{font-size:12px}
+  #weekly>.note{margin:8px 0;font-size:12px}
 }
