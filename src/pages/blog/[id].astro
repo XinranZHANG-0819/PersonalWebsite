@@ -26,6 +26,25 @@ h1{font-weight:650;letter-spacing:-.025em;text-wrap:balance}
 figure{max-width:100%;overflow-x:auto}
 svg[role=img]{background:white;border-radius:10px;display:block}
 table{font-variant-numeric:tabular-nums}
+@media screen {
+  .table-wrap{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
+  .table-wrap table{overflow-wrap:normal;word-break:normal;line-break:strict}
+  .table-wrap .num{white-space:nowrap;padding-inline:9px}
+  .table-wrap :is(td,th):first-child{min-width:clamp(156px,42vw,220px);text-wrap:pretty}
+  .table-wrap :is(td,th):last-child:not(.num){min-width:165px}
+  /* The trading manual has prose columns instead of return metrics. */
+  table:has(thead th:nth-child(3):not(.num)) :is(td,th):first-child{min-width:92px}
+  table:has(thead th:nth-child(3):not(.num)) :is(td,th):nth-child(3){min-width:142px}
+  table:has(thead th:nth-child(3):not(.num)) :is(td,th):nth-child(n+4){min-width:210px;padding-inline:10px}
+}
+@media screen and (max-width:850px) {
+  .table-wrap::before{content:"左右滑动查看完整表格 ↔";display:block;position:sticky;left:0;width:fit-content;margin:0 0 8px;color:var(--ink-2);font:12px/1.5 var(--sans)}
+  .table-wrap table{border-collapse:separate;border-spacing:0}
+  .table-wrap :is(td,th):first-child{position:sticky;left:0;z-index:1;background:var(--bg);box-shadow:1px 0 var(--hair);width:1%}
+}
+@media screen and (max-width:359px) {
+  .table-wrap :is(td,th):first-child{position:static}
+}
 @media(max-width:600px){.paper{font-size:15px}h1{font-size:28px}figure{margin-inline:0}}
 @media print{:host{--ink:black;--ink-2:#333;--link:#164785;--code-bg:white}}
 `;
