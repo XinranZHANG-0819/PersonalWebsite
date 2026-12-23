@@ -13,6 +13,7 @@ export interface Panel {
   caption?: boolean;
   /** 叠到上一个面板的同一张图里，使用右侧纵轴 */
   overlay?: boolean;
+  sparse?: boolean;
   /** 在背景里画色带（比如比特币减半窗口），日期区间 */
   bands?: [string, string][];
   bandLabel?: string;
@@ -152,6 +153,9 @@ export function mountChart(box: HTMLElement, panels: Panel[], days: number, opts
     const linePath = el('path', { d, fill: 'none', stroke: strokePaint, 'stroke-width': '2', 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
     linePath.style.filter = 'var(--chart-glow)';
     gc.appendChild(linePath);
+    if(p.sparse&&days<=1095)for(const [day,value] of pts){
+      gc.appendChild(el('circle',{cx:String(x(tm(day))),cy:String(y(value)),r:'2.6',fill:p.color}));
+    }
     g.appendChild(gc);
     const last = pts[pts.length - 1];
     g.appendChild(el('circle', { cx: String(x(tm(last[0]))), cy: String(y(last[1])), r: '5', fill: 'var(--bg)' }));
@@ -197,8 +201,11 @@ export function mountChart(box: HTMLElement, panels: Panel[], days: number, opts
     const t = tStart + frac * (tEnd - tStart);
     let px = 0; const rows: string[] = []; let date = '';
     panels.forEach((p, i) => {
-      const pts = sliced[i]; const q = pts[nearest(pts, i?tm(date):t)];
-      if(i&&date!==q[0]){dots[i].setAttribute('visibility','hidden');return;}
+      const pts = sliced[i];
+      let k=nearest(pts,i?tm(date):t);
+      if(i&&p.sparse&&pts[k][0]>date&&k>0)k--;
+      const q=pts[k];
+      if(i&&date!==q[0]&&(!p.sparse||q[0]>date||tm(date)-tm(q[0])>35*86400000||tm(q[0])<tStart)){dots[i].setAttribute('visibility','hidden');return;}
       const cx = Math.max(L, x(tm(q[0]))); if (i === 0) { px = cx; date = q[0]; }
       dots[i].setAttribute('cx', String(cx)); dots[i].setAttribute('cy', String((dots[i] as any)._y(q[1]))); dots[i].setAttribute('visibility', 'visible');
       const far = i > 0 && Math.abs(tm(q[0]) - tm(date)) > 0;

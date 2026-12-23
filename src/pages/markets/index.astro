@@ -3,7 +3,7 @@
 import Base from '../../layouts/Base.astro';
 import { categories, quotes, arrow, fmt, updatedAt, fetchedAtBeijing, isDemo } from '../../lib-markets';
 
-const all = quotes();
+const all = quotes().filter(q=>q.id!=='sh000300');
 const payload = Object.fromEntries(
   all.map((q) => [q.id, { name: q.name, decimals: q.decimals, prefix: q.prefix, suffix: q.suffix, kind: q.kind, points: q.points }]),
 );
@@ -42,6 +42,8 @@ const payload = Object.fromEntries(
               <div class="v mono">{q.prefix}{fmt(q.last, q.decimals)}{q.suffix}</div>
               <div class={`c mono ${q.dir}`}>{arrow(q.dir)} {q.changeText} <span class="muted">较上一交易日 · 数据日期 <time datetime={q.date}>{q.date}</time></span></div>
               <div class="chart" data-chart></div>
+              {q.id==='sh000985' && <a class="muted" href="/portfolio/#cn-stock">全指总市值加权 PB 六年分位 →</a>}
+              {q.id==='sz399006' && <a class="muted" href="/portfolio/#growth">创业板指中位 PB 六年分位 →</a>}
             </div>
           ))}
         </div>
@@ -49,7 +51,7 @@ const payload = Object.fromEntries(
     );
   })}
 
-  <p class="note">涨跌颜色为红涨绿跌。数据来自 Yahoo Finance，仅供个人参考，不构成投资建议。</p>
+  <p class="note">涨跌颜色为红涨绿跌。数据来自 AKShare、Yahoo Finance 等，仅供个人参考，不构成投资建议。</p>
 
   <script type="application/json" id="mk-data" set:html={JSON.stringify(payload)} />
 </Base>

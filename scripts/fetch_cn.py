@@ -217,6 +217,8 @@ def patch_markets():
     changed = 0
     store.pop("cnStockMa20", None)
     trading_days = None
+    now=datetime.now(BEIJING)
+    cutoff=(now.date()-timedelta(days=int(now.hour<15))).isoformat()
     for sid, sym in (("sh000300", "sh000300"), ("sz399006", "sz399006"), ("sh000001", "sh000001"), ("sh000985", "sh000985")):
         try:
             if sid == "sh000985":
@@ -227,7 +229,7 @@ def patch_markets():
                         index=dict(zip(dates,df["close"].astype(float)))
                         if len(index)<2300 or abs(index.get("2026-12-18",0)-4965.43)>.02 or max(index)<"2026-12-22":
                             raise ValueError("incomplete or wrong index")
-                        if max(index)<m["series"].get(sid,{}).get("points",[["",0]])[-1][0]:
+                        if max(index)<max((d for d,v in m["series"].get(sid,{}).get("points",[]) if d<=cutoff),default=""):
                             raise ValueError("regressed")
                         print("verified 000985",source,max(index),index[max(index)])
                         break
@@ -244,7 +246,7 @@ def patch_markets():
                 raise RuntimeError(f"stale: last {ser.index[-1].date()}")
             old = {d: float(v) for d, v in m["series"].get(sid,{}).get("points",[])}
             merged = {**old, **{d.strftime("%Y-%m-%d"): float(v) for d, v in ser.items()}}
-            mser = pd.Series(merged)
+            mser = pd.Series({d:v for d,v in merged.items() if d<=cutoff})
             mser.index = pd.to_datetime(mser.index)
             mser = mser.sort_index()
             pts = to_points(mser, 4)
