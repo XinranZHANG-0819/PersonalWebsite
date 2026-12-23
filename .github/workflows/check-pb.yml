@@ -27,13 +27,28 @@ jobs:
                   if isinstance(x,list) and x:
                       print('CHECK array',len(x),list(x[0])[:12] if isinstance(x[0],dict) else str(type(x[0])))
                       if len(x)>100 and 'thermo' in u.path.lower():print('CHECK first last',str(x[0])[:115],str(x[-1])[:115])
-              visit(obj)
+              if 'historytemperatureperformance' in u.path:
+                  def show(j):
+                      print('CHECK date',j['body']['marketTemperature']['marketTemperatureDate'])
+                      for k,v in j['body']['historyTemperaturePerformance'].items():
+                          if k in ('dateStr','marketTemperatureStr'):print('CHECK',k,len(v),str(v)[:46],str(v)[-155:])
+                  show(obj)
+                  print('CHECK params',list(response.request.post_data_json or {})[:20])
+                  import urllib.request,json
+                  try:
+                      req=urllib.request.Request(response.url,data=b'',headers={'Referer':'https://trade.ehowbuy.com/vue-newpig/tool/thermometerDetail','User-Agent':'Mozilla/5.0'})
+                      result=json.load(urllib.request.urlopen(req,timeout=15))
+                      print('CHECK simple',result.get('code'))
+                      show(result)
+                  except Exception as e:print('CHECK simple failed',type(e).__name__)
           with sync_playwright() as pl:
               b=pl.chromium.launch(channel='chrome',headless=True)
               p=b.new_page(**pl.devices['iPhone 13'])
               p.on('response',check)
               p.goto('https://trade.ehowbuy.com/vue-newpig/tool/thermometerDetail',wait_until='domcontentloaded',timeout=45000)
               p.wait_for_timeout(8000)
+              p.get_by_text('全部',exact=True).first.click(timeout=4000)
+              p.wait_for_timeout(5500)
               print('CHECK page',p.locator('body').inner_text()[:350].replace(chr(10),' '))
               b.close()
           PY
