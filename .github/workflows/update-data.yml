@@ -6,7 +6,7 @@ on:
     - cron: '30 22 * * *'  # 北京时间 06:30 美股收盘后
   push:
     branches: [claude/nifty-einstein-12pt6v]
-    paths: ['scripts/close-input.json', 'scripts/research_feed.py', 'scripts/fetch-data.mjs', 'scripts/fetch_cn.py', '.github/workflows/update-data.yml']
+    paths: ['scripts/close-input.json', 'scripts/research_feed.py', 'scripts/howbuy.py', 'scripts/fetch-data.mjs', 'scripts/fetch_cn.py', '.github/workflows/update-data.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -29,6 +29,12 @@ jobs:
         run: |
           pip install akshare pandas lxml
           python scripts/fetch_cn.py
+      - name: 核对好买官方 H5 全历史及最新周五温度
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          pip install -q playwright
+          python -u scripts/howbuy.py
       - name: 更新全指加权 PB、创业板中位数和好买温度，报告各项日期
         env:
           LIXINGER_TOKEN: ${{ secrets.LIXINGER_TOKEN }}
