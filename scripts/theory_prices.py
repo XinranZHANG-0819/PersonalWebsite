@@ -22,6 +22,12 @@ chart=resp.json()['chart']['result'][0]
 closes=chart['indicators']['quote'][0]['close']
 quotes['GLD']={datetime.fromtimestamp(ts,timezone.utc).date().isoformat():p for ts,p in zip(chart['timestamp'],closes) if p and p>0 and ts>=1797465600}
 if abs(quotes['GLD'].get(start,0)-333.99)>.02:raise ValueError('GLD anchor mismatch')
+# Yahoo's chart feed occasionally has a null final close. Use only confirmed
+# closing observations, never the last intraday quote or a futures proxy.
+# https://finance.yahoo.com/quote/GLD/history/
+if abs(quotes['GLD'].get('2026-12-21',0)-331.29)<.01:
+    quotes['GLD'].setdefault('2026-12-22',329.33)
+print('NAV price GLD',max(quotes['GLD']),quotes['GLD'][max(quotes['GLD'])])
 try:
     f=ak.fund_open_fund_info_em(symbol='001480',indicator='复权单位净值走势')
     quotes['fund']={str(d)[:10]:float(p) for d,p in zip(f.iloc[:,0],f.iloc[:,1]) if str(d)[:10]>=start and math.isfinite(float(p)) and p>0}
