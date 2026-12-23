@@ -527,6 +527,12 @@ function renderPerf(data: any) {
 const holdingLabel=(h:any)=>h.class==='btc'||/比特币|\bBTC\b/i.test(h.name)?'比特币':h.liquid?'可用现金':
   h.name?.replace(/\s*[·•]\s*[\d,，.]+\s*股\s*$/, '');
 
+function bindDisclosure(row:HTMLElement,button:HTMLButtonElement){
+  row.classList.remove('show-detail');
+  button.setAttribute('aria-expanded','false');
+  button.onclick=()=>button.setAttribute('aria-expanded',String(row.classList.toggle('show-detail')));
+}
+
 function renderAccount(data: any, C: any, byFund=false) {
   const a = combine(data), box = $(byFund?'funds':'acct-invest');
   for(const c of a.classes){
@@ -563,6 +569,11 @@ function renderAccount(data: any, C: any, byFund=false) {
   fact(facts,year+' 总投入 / 预算（元）',amountText(deposits[year]||0)+' / '+amountText(annualBudget));
   if(!byFund) head.appendChild(facts); box.appendChild(head);
 
+  if(byFund){
+    const key=el('div','compact-key');
+    key.append(el('span',null,'基金名称'),el('span',null,'持仓占比'));
+    box.appendChild(key);
+  }
   // 分组持仓表
   const scale = Math.max(50, ...a.classes.map((g:any)=>g.act));
   const years=PERF.C.years.map((y:any)=>y.y).reverse();
@@ -574,6 +585,13 @@ function renderAccount(data: any, C: any, byFund=false) {
     const r = el('div', 'row ' + o.t); r.setAttribute('role', 'row');
     const nm = el('div', 'c-name');
     if (o.t === 'sub') { const wrap=el('div'); wrap.append(el('div',null,o.n)); if(o.s) wrap.append(el('small',null,o.s)); nm.append(wrap); } else { nm.appendChild(el('b', null, o.n)); if (o.s) nm.appendChild(el('small', null, o.s)); }
+    if(byFund){
+      const toggle=el('button','row-disclosure');
+      toggle.type='button';
+      toggle.setAttribute('aria-label',o.n+'的近月、年化与历年收益');
+      bindDisclosure(r,toggle);
+      nm.appendChild(toggle);
+    }
     r.appendChild(nm);
     const bc = el('div', 'c-bar' + (o.act == null ? ' nil' : ''));
     if (o.act != null) {
@@ -696,6 +714,7 @@ function render(data: any, meta: any) {
   const weekly=$('weekly'), {btc='',us=''}=weekly.dataset;
   $('week-date').textContent='持仓 '+data.asOf;
   const sellable=(g:any)=>g?.holdings?.some((h:any)=>h.ratio===1&&h.source==='理财'&&h.amount>0);
+  weekly.querySelectorAll<HTMLButtonElement>('.row-disclosure').forEach(btn=>bindDisclosure(btn.closest('tr')!,btn));
   const actions=weekly.querySelectorAll('[data-action]');
   weekly.querySelectorAll('[data-actual]').forEach((node,j)=>{
     const g=allocation.classes.find((c:any)=>c.id===strategyIds[j]);

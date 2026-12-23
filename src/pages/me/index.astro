@@ -59,8 +59,9 @@ import '../../styles/me.css';
     <div class="stack">
       <section class="card" id="weekly" aria-label="本周交易建议" data-cn={cnAction} data-btc={btc} data-us={us}>
         <div class="head"><h2>本周交易建议</h2><span class="week-date" id="week-date"></span></div>
+        <div class="compact-key"><span>资产 · 交易建议</span><span>持仓 / 预算</span></div>
         <table class="week-list"><thead><tr>{['资产','交易标的','买入策略','卖出策略','跟踪指标','交易建议','持仓 / 预算 · 策略仓位'].map(t=><th>{t}</th>)}</tr></thead>
-        <tbody>{advice.map(([asset,instrument,buy,sell,info])=><tr><th scope="row">{asset}</th><td class="week-instrument">{instrument}</td><td class="week-buy">{buy}</td><td class="week-sell">{sell}</td><td class="week-info">{info}</td><td class="week-action" data-action></td><td class="week-weight"><span data-actual></span><br/><small>{targets[advice.findIndex(item=>item[0]===asset)]}</small></td></tr>)}</tbody></table>
+        <tbody>{advice.map(([asset,instrument,buy,sell,info])=><tr><th scope="row">{asset}<button type="button" class="row-disclosure" aria-label={asset+"的交易标的、策略与指标"} aria-expanded="false"></button></th><td class="week-instrument">{instrument}</td><td class="week-buy">{buy}</td><td class="week-sell">{sell}</td><td class="week-info">{info}</td><td class="week-action" data-action></td><td class="week-weight"><span data-actual></span><br/><small>{targets[advice.findIndex(item=>item[0]===asset)]}</small></td></tr>)}</tbody></table>
         <p class="note">收盘确认，下一交易日执行。所有减仓款转入中债新综合，不留现金或货基。</p>
         <details class="trial"><summary>仓位试算</summary>
           <form id="cn-trial">
