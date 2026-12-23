@@ -1,4 +1,5 @@
 import theory from '../data/theory.json';
+import {dailyWindow} from './daily-window.mjs';
 import {review,cnStep,names,budgets, ids as strategyIds} from './strategy.mjs';
 import { combine, keyFor, labels, annualBudget, annualDeposits, displayedTrades } from './me-allocation.mjs';
 
@@ -229,14 +230,17 @@ function lineChart(box: HTMLElement, xs: string[], series: any[], o: any) {
   const modelX=(d:string)=>L+(day(d)-times[0])/(times[n-1]-times[0])*(W-L-R);
   if(model.length>1 && n>1){
     const path=model.map((p:any,i:number)=>(i?'L':'M')+modelX(p.plot)+' '+Y(p.value)).join(' ');
-    S('path',{d:path,class:'ln theory-line',style:'stroke:var(--series2);stroke-dasharray:5 3'},svg);
-    model.forEach((p:any,i:number)=>S('circle',{cx:modelX(p.plot),cy:Y(p.value),r:i===model.length-1?3.5:2,style:'fill:var(--series2)'},svg));
-    svg.setAttribute('aria-label',svg.getAttribute('aria-label')+' 理论组合截至 '+model.at(-1).date+' 约 '+o.fmt(model.at(-1).value));
+    S('path',{d:path,class:'ln theory-line',style:'stroke:var(--series2);stroke-width:1.7'},svg);
+    const end=model.at(-1);
+    S('circle',{cx:modelX(end.plot),cy:Y(end.value),r:3.5,style:'fill:var(--series2)'},svg);
+    svg.setAttribute('aria-label',svg.getAttribute('aria-label')+' 理论组合截至 '+model.at(-1).date+' '+o.fmt(model.at(-1).value));
   }
   const hv = S('line', { y1: T, y2: H - B, class: 'hv', visibility: 'hidden' }, svg);
   const dots = series.map((s) => { const g = S('g', { visibility: 'hidden' }, svg); S('circle', { r: 6, style: 'fill:var(--card-solid)' }, g); S('circle', { r: 4, style: 'fill:' + (s.main ? mainEnd : s.color || 'var(--bench)') }, g); return g; });
   const tip = el('div', 'tip'), td = el('div', 'd'); tip.appendChild(td);
   const trs = series.map((s) => { const r = el('div', 'row'), i = el('i'); i.style.background = s.main ? mainEnd : s.color || 'var(--bench)'; r.appendChild(i); const b = el('b'); r.appendChild(b); r.appendChild(el('span', null, s.name)); tip.appendChild(r); return b; });
+  const byDate=new Map<string,any>(model.map((p:any)=>[p.plot,p]));
+  const indicator=S('circle',{r:4,style:'fill:var(--series2)',visibility:'hidden'},svg);
   const modelTip=el('div','d');
   if(model.length)tip.appendChild(modelTip);
   box.appendChild(tip);
@@ -246,14 +250,16 @@ function lineChart(box: HTMLElement, xs: string[], series: any[], o: any) {
     hv.setAttribute('visibility', 'visible'); hv.setAttribute('x1', x); hv.setAttribute('x2', x);
     series.forEach((s, k) => { dots[k].setAttribute('visibility', 'visible'); dots[k].setAttribute('transform', `translate(${x},${Y(s.v[i])})`); trs[k].textContent = o.fmt(s.v[i]); });
     if(model.length){
-      const q=model.findLast((v:any)=>v.plot<=xs[i]);
-      modelTip.textContent=q?'理论组合 ≈ '+o.fmt(q.value)+' · '+q.date:'';
+      const q=byDate.get(xs[i]);
+      indicator.setAttribute('visibility',q?'visible':'hidden');
+      if(q){indicator.setAttribute('cx',String(x));indicator.setAttribute('cy',String(Y(q.value)))}
+      modelTip.textContent=q?'理论组合 '+o.fmt(q.value)+(q.date===xs[i]?'':' · '+q.date):'理论组合 当日无净值';
     }
     td.textContent = xs[i]; tip.style.opacity = '1';
     const tw = tip.offsetWidth; let left = x + 14; if (left + tw > W) left = x - tw - 14;
     tip.style.left = Math.max(0,left) + 'px'; tip.style.top = T + 'px';
   };
-  const hide = () => { hv.setAttribute('visibility', 'hidden'); dots.forEach((d) => d.setAttribute('visibility', 'hidden')); tip.style.opacity = '0'; };
+  const hide = () => { indicator.setAttribute('visibility','hidden'); hv.setAttribute('visibility', 'hidden'); dots.forEach((d) => d.setAttribute('visibility', 'hidden')); tip.style.opacity = '0'; };
   const hit = S('rect', { x: L, y: 0, width: Math.max(0, W - L - R), height: H, fill: 'transparent' }, svg);
   hit.addEventListener('pointermove', (e: PointerEvent) => { const r = svg.getBoundingClientRect(), p = (e.clientX - r.left) * (W / r.width); let i = 0; while (i + 1 < n && p > (X(i) + X(i + 1)) / 2) i++; show(i); });
   hit.addEventListener('pointerleave', hide);
@@ -304,7 +310,7 @@ function yearChart(box: HTMLElement, YEARS: any[]) {
     const show = () => {
       td.textContent = d.y + (d.ytd ? ' 年初至今' : ' 年');
       rows[0].textContent = signed(d.me, 2, '%'); rows[1].textContent = signed(d.bm, 2, '%');
-      rows[2].textContent=d.model==null?'—':'≈ '+signed(d.model,1,'%');
+      rows[2].textContent=d.model==null?'—':signed(d.model,2,'%');
       if(d.model!=null) td.textContent+=' · 理论 '+d.modelFrom.slice(2)+' 至 '+d.modelTo.slice(2);
       diff.textContent = (ex >= 0 ? '跑赢 ' : '跑输 ') + Math.abs(ex).toFixed(2) + ' 个百分点';
       tip.style.opacity = '1'; const tw = tip.offsetWidth; let left = cx + bw + 10; if (left + tw > W) left = cx - bw - tw - 10;
@@ -416,18 +422,8 @@ function accountPerformance(data: any) {
   return { series, bmSeries, years, first, issues: keys.flatMap(k => data.historyDiagnostics?.[k] || []), opened: flows[0]?.date, asOf: data.asOf, dailyDates: new Set(series.map(s => s.date)) };
 }
 
-// Report observations are sparse. Keep daily account data and chart dates intact.
 function modelWindow(from:string,to:string){
-  const data=theory as Pt[];
-  const start=data.findLastIndex(([d])=>d<=from);
-  if(start<0||day(from)-day(data[start][0])>35*864e5)return [];
-  const pts=data.slice(start).filter(([d])=>d<=to);
-  if(pts.length<2)return [];
-  let peak=pts[0][1];
-  return pts.map(([date,nav],i)=>{
-    peak=Math.max(peak,nav);
-    return {date,plot:i?date:from,ret:100*(nav/pts[0][1]-1),dd:100*(nav/peak-1)};
-  });
+  return dailyWindow(theory as Pt[],from,to);
 }
 let PERF: any = null, perfBound = false;
 const perfState = { mode: 'ret', range: 0 };
@@ -465,8 +461,8 @@ function drawPerf() {
   const model=ranges.length>1?modelWindow(ranges[0],ranges[last]):[];
   const modelLine=(field:'ret'|'dd')=>{
     const end=model.at(-1);
-    key(ro,'theory',field==='dd'?'理论回撤':'理论组合',end?'≈'+signed(end[field],1,'%'):'—');
-    $('model-dates').textContent=end?'本区间理论数据 '+model[0].date+' 至 '+end.date+'。':'本区间月度点不足。';
+    key(ro,'theory',field==='dd'?'理论回撤':'理论组合',end?signed(end[field],2,'%'):'—');
+    $('model-dates').textContent=end?'本区间理论数据 '+model[0].date+' 至 '+end.date+'。':'本区间日净值不足。';
     return model.map(p=>({...p,value:p[field]}));
   };
   if (!ranges.length) {
@@ -518,10 +514,12 @@ function renderPerf(data: any) {
   const d = el('div'); d.appendChild(el('b', null, `${wins} / ${C.years.length}`)); d.appendChild(document.createTextNode('年跑赢沪深300')); $('yr-readout').appendChild(d);
   $('yr-readout').appendChild(el('small','note','跑赢 / 跑输均相对沪深300，点柱查看三项收益。'));
   const tb = $('curve-table').querySelector('tbody')!; tb.textContent = '';
+  const detail=new Map(modelWindow(xs[0],xs.at(-1)).map((q:any)=>[q.date,q]));
   for (let i = xs.length - 1; i >= 0; i--) {
     const m = xs[i];
     const tr = el('tr');
-    [m, money(val[i]), money(C.series[i].cash), signed(ret[i], 2, '%'), signed(PERF.dd[i], 2, '%'), Number.isFinite(bm[i]) ? signed(bm[i], 1, '%') : '—'].forEach((t) => tr.appendChild(el('td', null, t)));
+    const q:any=detail.get(m);
+    [m, money(val[i]), money(C.series[i].cash), signed(ret[i], 2, '%'), signed(PERF.dd[i], 2, '%'), Number.isFinite(bm[i]) ? signed(bm[i], 1, '%') : '—',q?signed(q.ret,2,'%'):'—',q?signed(q.dd,2,'%'):'—'].forEach((t) => tr.appendChild(el('td', null, t)));
     tb.appendChild(tr);
   }
 }

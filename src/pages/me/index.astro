@@ -96,7 +96,8 @@ import '../../styles/me.css';
             </div>
             <div class="readout" id="readout" aria-live="polite"></div>
             <div class="chart" id="ch"></div>
-            <p class="note" id="theory-note">理论组合取自<a href="/blog/timing-rules/">含比特币的五资产终稿</a>，按月估算，回撤不含月内波动。<span id="model-dates"></span></p>
+            <p class="note" id="theory-note">含 BTC 五资产按日净值计算，回撤按区间内每日收盘净值相对前期峰值计算。<span id="model-dates"></span></p>
+            <details class="note"><summary>理论组合数据口径</summary>截至 2026-12-18 使用五资产逐日回测账本，2013 年末起净值为 23.92 倍，与<a href="/blog/timing-rules/">文章</a>的 22.23 倍版本有差异。之后按每日收盘行情续算，信号确认后下一交易日执行，行情不全时暂停。区间起点归零，年度按上年末至当年末的净值计算，首尾年份按持仓覆盖期截取。缺少当日净值时明细留空。</details>
           </div>
           <div class="panel">
             <div class="panel-h"><b>年度</b><div class="keys"><span><i class="kb me"></i>我的</span><span><i class="kb bm"></i>沪深300</span><span><i class="kb theory"></i>理论组合</span></div></div>
@@ -106,7 +107,7 @@ import '../../styles/me.css';
           </div>
         </div>
         <details class="more"><summary>逐日持仓与收益明细</summary>
-          <div class="more-in dwrap"><table class="dtab" id="curve-table"><thead><tr><th>日期</th><th>账户总值（元）</th><th>其中现金（元）</th><th>累计收益率</th><th>回撤</th><th>沪深300 累计</th></tr></thead><tbody></tbody></table></div>
+          <div class="more-in dwrap"><table class="dtab" id="curve-table"><thead><tr><th>日期</th><th>账户总值（元）</th><th>其中现金（元）</th><th>累计收益率</th><th>回撤</th><th>沪深300 累计</th><th>理论累计</th><th>理论回撤</th></tr></thead><tbody></tbody></table></div>
         </details>
       </section>
 

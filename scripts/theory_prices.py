@@ -1,0 +1,30 @@
+"""Daily closes for the five-asset simulation. No personal holdings are read."""
+import json,math,sys
+from datetime import datetime,timedelta,timezone
+from pathlib import Path
+import akshare as ak
+import requests
+
+root=Path(__file__).resolve().parents[1]/'src/data'
+now=datetime.now(timezone(timedelta(hours=8)))
+end=(now.date()-timedelta(days=int(now.hour<15))).isoformat()
+start='2026-12-18'
+quotes={}
+for code,level in [('H00300',6020.46),('931877',1676.72)]:
+    frame=ak.index_hist_csindex(symbol=code,start_date=start.replace('-',''),end_date=end.replace('-',''))
+    series={str(d)[:10]:float(p) for d,p in zip(frame['日期'],frame['收盘']) if math.isfinite(p) and p>0}
+    if abs(series.get(start,0)-level)>.01:raise ValueError('wrong series '+code)
+    quotes[code]=series
+    print('NAV price',code,max(series),series[max(series)])
+resp=requests.get('https://query1.finance.yahoo.com/v8/finance/chart/GLD',params={'range':'10y','interval':'1d'},headers={'User-Agent':'Mozilla/5.0 (personal-website data fetcher)'},timeout=24)
+resp.raise_for_status()
+chart=resp.json()['chart']['result'][0]
+closes=chart['indicators']['quote'][0]['close']
+quotes['GLD']={datetime.fromtimestamp(ts,timezone.utc).date().isoformat():p for ts,p in zip(chart['timestamp'],closes) if p and p>0 and ts>=1797465600}
+if abs(quotes['GLD'].get(start,0)-333.99)>.02:raise ValueError('GLD anchor mismatch')
+try:
+    f=ak.fund_open_fund_info_em(symbol='001480',indicator='复权单位净值走势')
+    quotes['fund']={str(d)[:10]:float(p) for d,p in zip(f.iloc[:,0],f.iloc[:,1]) if str(d)[:10]>=start and math.isfinite(float(p)) and p>0}
+except Exception as exc:
+    print('::warning::001480',type(exc).__name__,'required only when invested')
+Path(sys.argv[1]).write_text(json.dumps(quotes,allow_nan=False))

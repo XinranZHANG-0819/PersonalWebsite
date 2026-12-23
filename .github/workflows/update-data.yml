@@ -6,7 +6,7 @@ on:
     - cron: '30 22 * * *'  # 北京时间 06:30 美股收盘后
   push:
     branches: [claude/nifty-einstein-12pt6v]
-    paths: ['scripts/close-input.json', 'scripts/research_feed.py', 'scripts/howbuy.py', 'scripts/fetch-data.mjs', 'scripts/fetch_cn.py', '.github/workflows/update-data.yml']
+    paths: ['scripts/theory_prices.py', 'scripts/theory-update.mjs', 'scripts/close-input.json', 'scripts/research_feed.py', 'scripts/howbuy.py', 'scripts/fetch-data.mjs', 'scripts/fetch_cn.py', '.github/workflows/update-data.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -40,6 +40,12 @@ jobs:
           LIXINGER_TOKEN: ${{ secrets.LIXINGER_TOKEN }}
           HAOMAI_CSV_URL: ${{ secrets.HAOMAI_CSV_URL }}
         run: python scripts/research_feed.py
+      - name: 续算含 BTC 五资产逐日理论净值
+        continue-on-error: true
+        timeout-minutes: 4
+        run: |
+          python scripts/theory_prices.py "$RUNNER_TEMP/model-prices.json"
+          node scripts/theory-update.mjs "$RUNNER_TEMP/model-prices.json"
       - name: 提交有变化的数据
         if: always() && !cancelled()
         run: |
