@@ -12,14 +12,21 @@ jobs:
       - run: |
           python -u - <<'PY'
           import akshare as ak,requests
+          print('CHECK', [x for x in dir(ak) if 'csindex' in x])
           for s in ('H00300','931877','H31877','H01877'):
               try:
-                  f=ak.stock_zh_index_hist_csindex(symbol=s,start_date='20261215',end_date='20261222')
+                  f=next(getattr(ak,n) for n in dir(ak) if 'hist' in n and 'csindex' in n and 'valuation' not in n)(symbol=s,start_date='20261215',end_date='20261222')
                   print('CHECK',s,list(f.columns),f.tail(3).to_string(index=False,header=False).replace(chr(10),'|')[:360])
-              except Exception as e:print('CHECK',s,type(e).__name__)
+              except Exception as e:print('CHECK',s,type(e).__name__,str(e)[:75])
+          for s in ('H00300','931877'):
+              try:
+                  u='https://www.csindex.com.cn/csindex-home/perf/index-perf'
+                  r=requests.get(u,params={'indexCode':s,'startDate':'20261215','endDate':'20261222'},timeout=12)
+                  print('CHECK',s,r.status_code,r.text[:350])
+              except Exception as e:print('CHECK',s,type(e).__name__,str(e)[:75])
           for s in ('GLD','510300.SS','588400.SS','159781.SZ'):
               try:
                   j=requests.get('https://query1.finance.yahoo.com/v8/finance/chart/'+s+'?range=1mo&interval=1d',headers={'User-Agent':'Mozilla/5.0'},timeout=10).json()['chart']['result'][0]
                   print('CHECK',s,j['indicators']['adjclose'][0]['adjclose'][-4:])
-              except Exception as e:print('CHECK',s,type(e).__name__)
+              except Exception as e:print('CHECK',s,type(e).__name__,str(e)[:75])
           PY
