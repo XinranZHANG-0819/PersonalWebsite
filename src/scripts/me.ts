@@ -614,15 +614,15 @@ function render(data: any, meta: any) {
   const actions=weekly.querySelectorAll<HTMLElement>('[data-action]');
   const weights=weekly.querySelectorAll<HTMLElement>('[data-actual]');
   const usMatch=group('us-stock').holdings.some((h:any)=>h.amount>0&&(pos==='QQQ'?/纳斯达克|纳指|QQQ/i:/标普|SPY/i).test(h.name));
-  const advice=[wide,'双创50'+wide+'，财通'+growth,'持有底仓，承接余款',pos==='中债'?(actual[3]?'转中债':'保持空仓'):!actual[3]?'策略买入 '+pos:usMatch?'持有 '+pos:'核对标的 · '+pos,actual[4]?'继续持有':'按预算配置',actual[5]>0?'清仓转中债':'保持空仓'];
-  actions[6].closest('tr')!.querySelector('.week-info')!.textContent=(state.year-1)+' 年末五个逻辑账户 · 最大绝对偏离 ≥10 个百分点触发';
+  const advice=[wide,'双创50 '+wide+'\n财通 '+growth,'持有底仓\n接收余款',pos==='中债'?(actual[3]?'转中债':'保持空仓'):!actual[3]?'策略买入 '+pos:usMatch?'持有 '+pos:'核对标的 · '+pos,actual[4]?'继续持有':'按预算配置',actual[5]>0?'清仓转中债':'保持空仓'];
+  actions[6].closest('tr')!.querySelector('.week-info')!.textContent=(state.year-1)+' 年末\n最大偏离 ≥10 个百分点';
   const showYear=(amounts?:number[])=>{
     const model=(yearBook as any)[state.year-1];
     const personal=amounts||data.logicalYearEnd?.[state.year-1];
     amounts=personal||model?.weights;
     const r=Array.isArray(amounts)?review(amounts):null;
     actions[6].textContent=!r?'待填上年末余额':r.trigger?'全部调回预算':'不调仓';
-    if(!personal&&r)actions[6].textContent='理论组合 · '+actions[6].textContent+'（实盘待填）';
+    if(!personal&&r)actions[6].textContent='理论组合\n'+actions[6].textContent+'\n实盘待填';
     weights[6].textContent=!r?'待核对':('最大偏离 '+percent(r.max)+(r.trigger?' → 0%':''));
     if(r&&amounts){
       const sum=amounts.reduce((a,b)=>a+b,0);
@@ -636,7 +636,7 @@ function render(data: any, meta: any) {
     const goal=target[j];
     node.textContent=pending?'信号待核对':advice[j];
     weights[j].textContent=(allocation.total?percent(actual[j]):'—')+' → '+(pending||goal==null?'待核对':percent(goal));
-    if(j===1&&!pending)weights[j].append(el('small',null,'双创50 '+percent(cnBase[1])+' · 财通 '+percent(cnBase[2])));
+    if(j===1&&!pending)weights[j].append(el('small',null,'双创50 '+percent(cnBase[1])+'\n财通 '+percent(cnBase[2])));
   });
   const saved=Array.from(actions,a=>a.textContent);
   const forms=weekly.querySelectorAll('form');

@@ -6,16 +6,17 @@ import ranks from '../../data/strategy-ranks.json';
 import MarketBoard from '../../components/MarketBoard.astro';
 import {names} from '../../scripts/strategy.mjs';
 const {us,btc,wideText,tempText,monthText,state,targets}=snapshot(market,ranks);
-const buy='分位 ≤20% 建半仓，≤10% 满仓，≤5% 划入对应中债底仓的 50%。温度 ≤0℃ 划入 100%。';
-const sell='分位 ≥35% 归还划转。分位和温度均 ≥70 时减半，随后任一跌破 70 清仓。温度 ≥90℃ 清仓，分位回落至 ≤20% 才重启。';
+const buy='PB ≤20% 建半仓\nPB ≤10% 满仓\nPB ≤5% 借一半中债\n温度 ≤0℃ 借全部中债';
+const sell='PB ≥35% 还债\nPB、温度均达 70 减半\n减半后任一回落至 70 以下清仓\n≥90℃ 直接清仓';
+const lines=(text:string)=>text.replace(/ · /g,' ').replace(' 周五 ',' ');
 const advice=[
- ['A股 · 均衡宽基','沪深300（15%）',buy,sell,'周五 · 中证全指加权 PB 六年分位 '+wideText+' ｜ 好买 '+tempText],
- ['A股 · 科技成长','双创50（7.5%）＋财通成长优选 A（001480，7.5%）',buy,sell,'双创50 · 同均衡宽基周五信号。财通 · 每月1日看创业板指中位 PB 六年分位 '+monthText+' ｜ 好买 '+state.growthTemp],
- ['中债','中债新综合（161119）','所有减仓款全额买入中债新综合财富指数。','原资产重新入场时转回暂存款。A 股加仓仅划转自有底仓。','底仓按 2∶1∶1 对应三项 A 股标的'],
- ['美股','标普500（SPY）· 纳指100（QQQ）','月末比较近 12 个月美元全收益。空仓时，至少一只为正就买入较强者。','另一只领先超过 5 个百分点，或持仓转负且另一只为正时换仓。两只收益均 ≤0% 时清仓转中债。','每月1日 · 12个月含息收益 '+us.split(' →')[0]],
- ['黄金','黄金 ETF（518850）','按长期预算买入并持有。','仅在年末触发再平衡时减持超配部分。','年末任一大类偏离预算 ≥10 个百分点'],
- ['比特币','现货 BTC / IBIT','减半前 12 个月买入该项全部预算。','减半后满 18 个月清仓转中债。',btc],
- ['年度再平衡','A股 / 中债 / 美股 / 黄金 / 比特币','仅触发时补足低配项，再按各自信号落位。','仅触发时减持超配项。','每年1月1日核对上年末五个逻辑账户，最大绝对偏离 ≥10 个百分点触发。']
+ ['A股 · 均衡宽基','沪深300  15%',buy,sell,'周五 · 全指加权 PB 分位\n'+lines(wideText)+'\n好买 '+lines(tempText)],
+ ['A股 · 科技成长','双创50  7.5%\n财通成长优选  7.5%\n001480',buy,sell,'双创50 · 同宽基\n财通 · 月末创业板中位 PB 分位\n'+lines(monthText).replace(' 月末','')+'\n好买 '+lines(state.growthTemp)],
+ ['中债','中债新综合\n161119','接收全部减仓款','原资产入场时转回\n借债限自有底仓','底仓按 2∶1∶1\n对应三项 A 股标的'],
+ ['美股','标普500（SPY）\n纳指100（QQQ）','至少一只为正\n空仓买强者','对方领先 >5 个百分点\n或持仓负、对方正时换仓\n两者均 ≤0% 清仓','月末 · 12 个月含息收益\n'+us.split(' →')[0].replace(' · ','\n').replace(' / ','\n')],
+ ['黄金','黄金 ETF\n518850','按预算长期持有','年末触发时减超配','仅年末再平衡'],
+ ['比特币','现货 BTC / IBIT','减半前 12 个月满仓','减半后 18 个月清仓',btc.replace(' · ','\n')],
+ ['年度再平衡','五个逻辑账户','补足低配项\n再按信号配置','减持超配项','年末核对']
 ];
 import Base from '../../layouts/Base.astro';
 import '../../styles/me.css';
@@ -67,7 +68,7 @@ import '../../styles/me.css';
         <table class="week-list"><thead><tr>{['资产','交易标的','跟踪指标','交易建议','现有仓位 → 建议仓位','买入策略','卖出策略'].map(t=><th>{t}</th>)}</tr></thead>
         <tbody>{advice.map(([asset,instrument,buy,sell,info])=><tr><th scope="row">{asset.split(" · ").map(line=><span style="display:block">{line}</span>)}</th><td class="week-instrument">{instrument}</td><td class="week-info">{info}</td><td class="week-action" data-action></td><td class="week-weight" data-actual></td><td class="week-buy">{buy}</td><td class="week-sell">{sell}</td></tr>)}</tbody></table></div>
         <p class="note" id="exposure-note"></p>
-        <p class="note">建议仓位按五资产基准预算和已确认信号折算。日常允许权重漂移，减仓款转中债。收盘确认，下一交易日执行。</p>
+        <p class="note">收盘确认，下一交易日执行。建议仓位按预算折算，允许自然漂移。<br/>A股看六年 PB 分位。借债限对应中债份额，清仓后分位 ≤20% 才重启。</p>
         <details class="trial"><summary>仓位试算</summary>
           <form id="cn-trial">
             <label>标的<select name="kind"><option>均衡宽基</option><option>科技成长</option></select></label>

@@ -400,3 +400,9 @@ details.more summary:hover { color: var(--ink); }
 #weekly .week-list .week-weight small{display:block;color:var(--ink-2);font:12px/1.5 var(--sans)}
 
 @media(max-width:600px){#range{border-radius:14px;gap:3px}#range button{padding:5px 8px}}
+
+#weekly .week-list tbody td,#weekly .week-list .week-weight small{
+  white-space:pre-line;line-height:1.75;overflow-wrap:normal;word-break:normal;text-wrap:pretty
+}
+#weekly .week-list .week-weight small{line-height:1.6}
+#weekly .week-list .week-action{font-weight:600}
