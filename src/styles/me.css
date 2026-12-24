@@ -301,12 +301,6 @@ details.more summary:hover { color: var(--ink); }
 .week-list tr > :last-child { padding-right:0; text-align:right; }
 .week-weight { text-align:right; font:13px var(--mono); font-variant-numeric:tabular-nums; }
 .week-list { table-layout:fixed; }
-.week-list thead th:first-child {width:7%}
-.week-list thead th:nth-child(2) {width:19%}
-.week-list thead th:nth-child(3) {width:18%}
-.week-list thead th:nth-child(4) {width:17%}
-.week-list thead th:nth-child(6) {width:10%}
-.week-list thead th:last-child {width:142px}
 .week-list td {font-size:13px;overflow-wrap:anywhere}
 .week-info,.week-buy,.week-sell {color:var(--ink-2)}
 .week-action {font-weight:600}
@@ -348,9 +342,6 @@ details.more summary:hover { color: var(--ink); }
 #yr-readout{align-items:center}
 #weekly .week-list tbody :is(th,td){vertical-align:top}
 @media(min-width:961px){
-  #weekly .week-list thead th:nth-child(2){width:14%}
-  #weekly .week-list thead th:nth-child(3),#weekly .week-list thead th:nth-child(4){width:19%}
-  #weekly .week-list thead th:last-child{width:14%}
 }
 .trial{border-top:1px solid var(--line);padding-top:12px;font-size:13px}
 .trial summary{color:var(--link);cursor:pointer}
@@ -386,13 +377,24 @@ details.more summary:hover { color: var(--ink); }
   }
   .allocation-scroll .gt .row>:first-child{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;align-self:stretch;padding-block:7px}
   .gt .row.hd{padding-bottom:0}
-  #weekly .week-list,#weekly .week-list :is(thead,tbody){display:block;width:max-content}
-  #weekly .week-list tr{display:grid;grid-template-columns:60px 126px 126px 180px 236px 230px 215px;column-gap:12px}
+  #weekly .week-list tr{display:grid;grid-template-columns:78px 158px 195px 128px 154px 204px 220px;column-gap:12px}
   #weekly .week-list tr>:nth-child(n){width:auto;padding:10px 0;font-size:13px;line-height:1.55;text-align:left}
   #weekly .week-list thead tr>th:nth-child(n){font-size:12px}
-  #weekly .week-list tr>:nth-child(6){grid-area:1/2}
-  #weekly .week-list tr>:nth-child(7){grid-area:1/3}
   #weekly .week-action small{white-space:normal}
   #weekly .week-date{font-size:12px}
   #weekly>.note{margin:8px 0;font-size:12px}
 }
+
+.week-list tr>:last-child,.week-weight{text-align:left}
+.week-list th{line-height:1.5}
+.week-weight{white-space:normal}
+@media(min-width:1101px){
+  #weekly .week-list thead th{width:17%}
+  #weekly .week-list thead th:first-child{width:9%}
+  #weekly .week-list thead th:nth-child(2){width:13%}
+  #weekly .week-list thead th:nth-child(4){width:12%}
+  #weekly .week-list thead th:nth-child(5){width:15%}
+}
+#weekly .week-list tbody th{word-break:normal;text-wrap:balance}
+#weekly .week-list .week-weight{font-variant-numeric:tabular-nums;overflow-wrap:normal}
+#weekly .week-list .week-weight small{display:block;color:var(--ink-2);font:12px/1.5 var(--sans)}

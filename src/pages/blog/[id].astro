@@ -27,6 +27,7 @@ figure{max-width:100%;overflow-x:auto}
 svg[role=img]{background:white;border-radius:10px;display:block}
 table{font-variant-numeric:tabular-nums}
 @media screen {
+  .paper :is(h1,p,.deck,.verdict-lead,.table-note){max-width:none;text-wrap:wrap}
   .table-wrap{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain}
   .table-wrap table{overflow-wrap:normal;word-break:normal;line-break:strict}
   .table-wrap .num{white-space:nowrap;padding-inline:9px}
@@ -56,7 +57,7 @@ const d = post.data.date.toISOString().slice(0, 10);
   <div style="max-width:1100px;margin:auto">
     <p class="meta" style="margin:32px 0 22px"><a href="/blog/">← 文章</a>　/　投资研究　·　{d}</p>
     <article aria-label={post.data.title} set:html={standalone} />
-    <p class="meta" style="margin-top:40px"><a href="/blog/">← 返回文章</a>　·　<a href="/portfolio/">理财罗盘 →</a></p>
+    <p class="meta" style="margin-top:40px"><a href="/blog/">← 返回文章</a></p>
   </div>
 </Base> : <Base title={post.data.title} description={post.data.description} type="article" size="read">
   <div slot="hero" class="page-hero"><div class="wrap read">

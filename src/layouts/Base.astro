@@ -17,7 +17,6 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
 const path = Astro.url.pathname;
 const nav = [
   { href: '/blog/', label: '文章' },
-  { href: '/portfolio/', label: '理财' },
   { href: '/about/', label: '关于' },
 ];
 const here = (href: string) => path.startsWith(href);

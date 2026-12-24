@@ -1,9 +1,8 @@
 name: 更新行情数据
 on:
   schedule:
-    - cron: '30 8 * * 1-5'   # 北京时间工作日 16:30（A 股收盘后）
-    - cron: '30 14 * * 1-5'  # 北京时间 22:30 补抓晚发数据
-    - cron: '30 22 * * *'  # 北京时间 06:30 美股收盘后
+    - cron: '0 0 * * *'    # 北京时间每天 08:00，含月初、年初
+    - cron: '30 13 * * 5'  # 北京时间周五 21:30 确认收盘信号
   push:
     branches: [claude/nifty-einstein-12pt6v]
     paths: ['scripts/theory_prices.py', 'scripts/theory-update.mjs', 'scripts/close-input.json', 'scripts/research_feed.py', 'scripts/howbuy.py', 'scripts/fetch-data.mjs', 'scripts/fetch_cn.py', '.github/workflows/update-data.yml']

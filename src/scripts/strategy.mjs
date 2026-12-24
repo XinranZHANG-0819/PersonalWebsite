@@ -106,7 +106,7 @@ export function replay(history,calendar,monthEnd,until){
   return state;
 }
 export function snapshot(markets,history){
-  const date=markets.updatedAt?.slice(0,10)||anchor;
+  const date=markets.updatedAt?new Date(Date.parse(markets.updatedAt)+8*36e5).toISOString().slice(0,10):anchor;
   const series=markets.series||{};
   const m=markets.demo?null:momentum(series,date);
   const us=m?m.date+' · SPY '+m.s.toFixed(2)+'% / QQQ '+m.q.toFixed(2)+'% → '+m.prev:
@@ -131,6 +131,9 @@ export function snapshot(markets,history){
   const tempText=tf?tf[0]+' 周五 · '+tf[1]+'℃':'缺周五读数';
   const wideText=wf?wf[0]+' · '+wf[1].toFixed(1)+'%':'缺周五读数';
   const state=replay(history,calendar,monthEnd,date);
+  const lastGrowth=history.temp.findLast(([d])=>friday([d])&&closed&&d<=closed[0]);
+  state.growthTemp=lastGrowth&&Date.parse(closed[0])-Date.parse(lastGrowth[0])<=6*864e5?lastGrowth[0]+' · '+lastGrowth[1]+'℃':'月末温度待核对';
+  state.year=+date.slice(0,4);
   const aligned=!!wf&&wf[0]===tf?.[0]&&wf[0]===calendar.findLast(d=>friday([d]))&&!state.missing;
   const note=aligned?'':(' · '+(state.missing||wf?.[0]||'')+' 信号不全，待复核');
   const tempNote=wf?.[0]===tf?.[0]?'':' · 缺本期周五温度';

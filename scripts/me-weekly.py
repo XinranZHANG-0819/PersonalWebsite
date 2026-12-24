@@ -1218,6 +1218,43 @@ def update(a):
             issues = data.get('historyDiagnostics', {}).get(key, [])
             if issues:
                 print('Coverage checks for ' + key + ': ' + ','.join(sorted({entry[0] for entry in issues})))
+    # Validate private data in the authorized runner. Never log balances or returns.
+    import math
+    books = [{d: round((v+c)*100) for d,v,c in data['accountDaily'][k]} for k in totals]
+    flows = {}
+    for f in data['flows']:
+        if f.get('account') in totals and f['date'] <= data['asOf']:
+            flows[f['date']] = flows.get(f['date'], 0) + round(f['amount']*100)
+    dates = sorted(set().union(*books))
+    contributions = sum(flows.values())
+    income = round(total*100) - contributions
+    reported = sum(round(h['pnl']*100) for h in data['holdings'] if h['account'] in totals)
+    reported += sum(round(x.get('pnl',0)*100) for k in totals for x in data['accounts'][k].get('extra', []))
+    years, index, previous, movement = {}, 1., None, 0
+    valid = complete and set(flows).issubset(dates)
+    for d in dates:
+        value = sum(b.get(d,0) for b in books)
+        gain = value - (previous or 0) - flows.get(d,0)
+        movement += gain
+        if previous and previous > 0:
+            factor = 1 + gain / previous
+            valid &= math.isfinite(factor) and factor > 0
+            index *= factor
+            years[d[:4]] = years.get(d[:4],1.) * factor
+        elif abs(gain) > 2:
+            valid = False
+        previous = value
+    checks = {
+        'NAV': previous == round(total*100),
+        'FLOWS': abs(income - reported) <= 2 and movement == income,
+        'HOLDINGS': all(abs(h['amount']-h['cost']-h['pnl'])<.021 for h in data['holdings'] if h.get('cost') is not None),
+        'TWR': valid and abs(math.prod(years.values())-index)<1e-8,
+        'ATTRIBUTION': data['attribution'].get('status') == 'OK',
+        'BENCHMARK': bool(data['attribution'].get('benchmark')) and data['attribution']['benchmark'][0][0]<=dates[0]
+    }
+    print("LEDGER_CHECK " + " ".join(k+('=OK' if ok else '=CHECK') for k,ok in checks.items()))
+    if not all(checks.values()):
+        print('::warning::存在尚未核实的账户口径，请检查 LEDGER_CHECK')
     if a.out:
         with open(a.out, 'w', encoding='utf-8') as f:
             json.dump(data, f, ensure_ascii=False, indent=1)
