@@ -4,6 +4,12 @@ import history from '../data/strategy-ranks.json';
 import P from '../data/portfolio.json';
 import { quotes, arrow, fmt, isDemo, updatedAt, fetchedAtBeijing } from '../lib-markets';
 
+import {snapshot} from '../scripts/strategy.mjs';
+const plan=snapshot(markets,history);
+const readings:Record<string,string>={
+  'cn-stock':plan.rows[0][4],growth:plan.rows[2][4],temp:plan.rows[1][4],
+  'us-stock':plan.us,btc:plan.btc,gold:'持有'
+};
 const all = quotes();
 type Indicator = { points: [string, number][] };
 const indicatorData = (await import('../data/indicators.json')).default as unknown as {
@@ -111,7 +117,8 @@ const charts = Object.fromEntries(cards.filter((x) => x.chart).map((x) => [x.id,
           {!s.chart && <p class="nodata">暂无免费数据源，待接入</p>}
           <div class="bottom">
             {m && <div>{s.id==='us-stock'?'纳斯达克100':m.name} · {m.points.at(-1)?.[0]}</div>}
-            {c.spec && <div class="secondary">{c.spec.label} · {last ? last[0]+' · '+fmtN(last[1],c.spec.decimals??2)+(c.spec.suffix||'') : '待更新'}</div>}
+            {c.spec && <div>{c.spec.label} · {last ? last[0]+(readings[s.id]?' · '+fmtN(last[1],c.spec.decimals??2)+(c.spec.suffix||''):'') : '待更新'}</div>}
+            <div class="rd"><div class="reading mono">{readings[s.id] ?? (last ? fmtN(last[1],c.spec.decimals??2)+(c.spec.suffix||'') : c.spec?'待更新':heads[s.id]?.value)}</div></div>
           </div>
         </article>
       ); })}
@@ -165,7 +172,7 @@ const charts = Object.fromEntries(cards.filter((x) => x.chart).map((x) => [x.id,
   #market h2{margin:0;font-size:19px}
   .ranges,.sig header{flex-wrap:wrap}
   .bottom {margin-top:auto;color:var(--ink-2);font:12px/1.75 var(--sans);font-variant-numeric:tabular-nums}
-  .secondary {color:var(--series2)}
+  .bottom .reading {color:var(--ink);line-height:1.55;font-weight:500}
   .quote-chart{touch-action:pan-y}
   .signals{gap:14px}
   .sig header{row-gap:4px}

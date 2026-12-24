@@ -86,7 +86,7 @@ export function combine(data) {
         if (key==='pension') g.pension+=amount;
         g.holdings.push({...h,amount,pnl:gain,source,ratio,
           ret:h.liquid?0:direct?h.ret:stats?.ret,
-          m1:stats?.m1??(direct&&!h.liquid?h.m1:null),annual:stats?.annual,years:stats?.years});
+          w1:stats?.w1,m1:stats?.m1??(direct&&!h.liquid?h.m1:null),annual:stats?.annual,years:stats?.years});
       }
     }
     for (const x of account.extra||[]) {
@@ -114,7 +114,7 @@ export function combine(data) {
     const basis=g.holdings.reduce((s,h)=>s+(h.liquid?h.amount:(h.cost??(h.amount-h.pnl)/h.ratio)*h.ratio),0);
     g.ret=g.pnl!=null&&basis>0?100*g.pnl/basis:null;
     g.years=stats?.years; g.annual=stats?.annual;
-    g.m1=stats?.m1;
+    g.m1=stats?.m1; g.w1=stats?.w1;
     g.holdings.sort((a,b)=>b.amount-a.amount);
   }
   if (Math.abs(classes.reduce((s,g)=>s+g.amt,0)-total)>0.005) throw Error('持仓拆分未对平');
@@ -162,4 +162,31 @@ export function displayedTrades(rows) {
     hidden.add(x);
   }
   return rows.filter(x=>!hidden.has(x));
+}
+
+// Only apply this classification to the domestic stock slice after look-through.
+export function equityBucket(h) {
+  return ['001480','159781','588000','588080','588060','588050'].includes(String(h.code)) ||
+    /科创(?:板|创业)?\s*50|双创\s*50|财通成长|财通基金/.test(h.name||'') ? 'growth' : 'balanced';
+}
+
+export function pageAllocation(data){
+  const result=combine(data);
+  const i=result.classes.findIndex(c=>c.id==='cn-stock');
+  const stock=result.classes[i];
+  const audit=data.attribution?.date===data.asOf&&data.attribution?.schema===6?data.attribution:null;
+  const split=['balanced','growth'].map(id=>{
+    const holdings=stock.holdings.filter(h=>equityBucket(h)===id);
+    const amt=holdings.reduce((s,h)=>s+h.amount,0);
+    const pnl=holdings.every(h=>Number.isFinite(h.pnl))?holdings.reduce((s,h)=>s+h.pnl,0):null;
+    const cost=holdings.reduce((s,h)=>s+(h.cost!=null?h.cost*h.ratio:h.amount-h.pnl),0);
+    const stats=audit?.groups?.[id];
+    return {id,name:id==='growth'?'科技成长':'均衡宽基',target:15,holdings,amt,pnl,
+      pension:holdings.reduce((s,h)=>s+(h.source==='养老金'?h.amount:0),0),
+      act:result.total?amt/result.total*100:0,ret:pnl!=null&&cost>0?pnl/cost*100:null,
+      w1:stats?.w1,m1:stats?.m1,annual:stats?.annual,years:stats?.years};
+  });
+  result.classes.splice(i,1,...split);
+  if(Math.abs(split[0].amt+split[1].amt-stock.amt)>.005)throw Error('A股拆分未对平');
+  return result;
 }

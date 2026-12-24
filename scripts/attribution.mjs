@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import {weights,keyFor,combine,offshore} from '../src/scripts/me-allocation.mjs';
+import {weights,keyFor,combine,offshore,equityBucket} from '../src/scripts/me-allocation.mjs';
 
 const tracked={
  "017386": {
@@ -69,6 +69,7 @@ function daily(series) {
 }
 function calculate({data,prices,days,trades,fallback:lotFallback},market,indicators) {
   const date=data.asOf, cutoff=new Date(Date.parse(date)-30*86400000).toISOString().slice(0,10);
+  const week=new Date(Date.parse(date)-7*86400000).toISOString().slice(0,10);
   const pricesById=Object.fromEntries(Object.entries(prices).map(([k,p])=>[k,daily(p)]));
   pricesById.bond=daily(indicators.series.cbond.points);
   const usd=market.series.usdcny.points;
@@ -101,7 +102,7 @@ function calculate({data,prices,days,trades,fallback:lotFallback},market,indicat
   }
   const funds={},products={},groups={},ledgers=new Map(),byClass=new Map();
   const add=(map,key,d,base,gain,buy=0)=>{
-    if(base<=0&&gain===0) return;
+    if(base<=0&&gain===0&&buy===0) return;
     if(!map.has(key)) map.set(key,new Map());
     const rows=map.get(key), pair=rows.get(d)??[0,0,0];
     pair[0]+=base;pair[1]+=gain;pair[2]+=buy;rows.set(d,pair);
@@ -115,7 +116,7 @@ function calculate({data,prices,days,trades,fallback:lotFallback},market,indicat
       if(opening<=0&&buy<=0&&!gain) continue;
       if(previous===prev(d)) days++;
       previous=d;
-      for(const k of ['total',d.slice(0,4),...(d>cutoff?['m1']:[])]) {
+      for(const k of ['total',d.slice(0,4),...(d>cutoff?['m1']:[]),...(d>week?['w1']:[])]) {
         const p=periods[k]??={capital:opening,gain:0};
         p.capital+=buy;p.gain+=gain;
       }
@@ -126,13 +127,13 @@ function calculate({data,prices,days,trades,fallback:lotFallback},market,indicat
       const r=p.gain/p.capital;
       if(k==='total'){
         if(days>=365&&r>=-1) out.annual=cents(100*((1+r)**(365/days)-1));
-      }else if(k==='m1') out.m1=cents(100*r);
+      }else if(k==='m1'||k==='w1') out[k]=cents(100*r);
       else out.years[k]=cents(100*r);
     }
     return out;
   };
   // 清仓产品单列，已实现损益仍留在原账户账本，不能再次加入资产或收益。
-  const closed=[];
+  const closed=[],cashTotal=new Map();
   function collectClosed(account,book) {
     const source=account==='invest'?'理财':'养老金';
     const open=new Set(data.holdings.filter(h=>h.account===account).map(h=>keyFor(h).split('|')[1]));
@@ -184,6 +185,7 @@ function calculate({data,prices,days,trades,fallback:lotFallback},market,indicat
     for(const [d,,cash] of data.accountDaily[account]) {
       add(cashRows,'cash',d,cash,0);
       add(byClass,'cash',d,cash,0);
+      add(cashTotal,'cash',d,cash,0);
     }
     products[cashKey]={cash:stats(cashRows.get('cash')||[])};
     if(!days[account]) {complete=false; continue;}
@@ -215,6 +217,7 @@ function calculate({data,prices,days,trades,fallback:lotFallback},market,indicat
           totals[id]=(totals[id]||0)+change;
           add(ledgers,product+'|'+id,d,base*w,change,buy*w);
           add(byClass,id,d,base*w,change,buy*w);
+          if(id==='cn-stock')add(byClass,equityBucket(h),d,base*w,change,buy*w);
         }
         last=v;
       }
@@ -234,7 +237,7 @@ function calculate({data,prices,days,trades,fallback:lotFallback},market,indicat
   const all=!lotFallback&&ordered.every(k=>days[k]);
   if(all) for(const f of data.flows.filter(f=>ordered.includes(f.account)))
     trades.push({source:f.account==='invest'?'理财':'养老金',date:f.date,name:'账户现金',note:f.note,side:f.amount<0?'出金':'入金',amount:Math.abs(f.amount)});
-  const out={schema:6,funds,date,closed:closed.sort((a,b)=>b.to.localeCompare(a.to)),products,groups,trades:all?trades.sort((a,b)=>b.date.localeCompare(a.date)):[],status:'OK'};
+  const out={schema:6,cash:stats(cashTotal.get('cash')||[]),funds,date,closed:closed.sort((a,b)=>b.to.localeCompare(a.to)),products,groups,trades:all?trades.sort((a,b)=>b.date.localeCompare(a.date)):[],status:'OK'};
   const a=combine({...data,attribution:out});
   const total=ordered.reduce((s,k)=>{const [d,v,c]=data.accountDaily[k].at(-1);if(d!==date) throw Error('date');return s+v+c},0);
   if(Math.abs(total-a.total)>.011 || Math.abs(a.pnl-a.classes.reduce((v,g)=>v+(g.pnl||0),0)-a.extra.reduce((v,x)=>v+(x.pnl||0),0))>.011&&complete) throw Error('reconciliation');
