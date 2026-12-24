@@ -1236,15 +1236,33 @@ def update(a):
         value = sum(b.get(d,0) for b in books)
         gain = value - (previous or 0) - flows.get(d,0)
         movement += gain
-        if previous and previous > 0:
-            factor = 1 + gain / previous
+        base = previous if previous and previous > 0 else flows.get(d,0)
+        if base>0:
+            if not previous and abs(gain)>2:
+                print('LEDGER_OPENING_PNL_INCLUDED')
+            factor = 1 + gain / base
             valid &= math.isfinite(factor) and factor > 0
             index *= factor
             years[d[:4]] = years.get(d[:4],1.) * factor
         elif abs(gain) > 2:
             valid = False
         previous = value
+    import subprocess
+    # Compare the exact browser code against an independent integer-cent ledger.
+    js = '''import {dailyLedger} from "./src/scripts/daily-ledger.mjs";
+import fs from "node:fs";
+const {series}=dailyLedger(JSON.parse(fs.readFileSync(0,'utf8')));
+console.log(JSON.stringify(series.map(p=>[p.date,p.v,p.r,p.cum])));'''
+    live_series = json.loads(subprocess.run(['node','--input-type=module','-e',js],
+        cwd=ROOT, input=json.dumps(data).encode(), capture_output=True, check=True, timeout=25).stdout)
+    running = 1.
+    browser_ok = len(live_series)==len(dates)
+    for day_row,d in zip(live_series,dates):
+        close = sum(b.get(d,0) for b in books)
+        running *= (1+day_row[2])
+        browser_ok &= day_row[0]==d and abs(day_row[1]*100-close)<.02 and abs(running-1-day_row[3]/100)<1e-8
     checks = {
+        'PAGE': browser_ok and abs(running-index)<1e-7,
         'NAV': previous == round(total*100),
         'FLOWS': abs(income - reported) <= 2 and movement == income,
         'HOLDINGS': all(abs(h['amount']-h['cost']-h['pnl'])<.021 for h in data['holdings'] if h.get('cost') is not None),

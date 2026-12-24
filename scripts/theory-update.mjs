@@ -26,6 +26,8 @@ const initial=[3.69716704,1.89025258,1.84535836,7.38143344,5.01211346,2.86105328
 let shares=[initial[0]/2,initial[1]/2,0],reserves=initial.slice(0,3).map((v,i)=>v-shares[i]);
 let [bond,us,gold,coin]=initial.slice(3),positions=[.5,.5,0],usId='qqqTR';
 const logical=()=>[sum(shares)+sum(reserves),bond-sum(reserves.map(v=>Math.min(0,v))),us,gold,coin];
+const yearBook=read('theory-year');
+const today=new Date(Date.parse(m.updatedAt)+8*36e5).toISOString().slice(0,10);
 for(let k=1;k<calendar.length;k++){
  const d=calendar[k],prev=calendar[k-1];
  try{
@@ -71,6 +73,10 @@ for(let k=1;k<calendar.length;k++){
   const value=sum(logical());
   if(!Number.isFinite(value)||value<=0||bond<0)throw Error('invalid NAV');
   data.push([d,+value.toFixed(8)]);
+  const year=d.slice(0,4);
+  if(year<today.slice(0,4)&&d.slice(5,7)==='12'&&+d.slice(8)>=25&&calendar[k+1]?.slice(0,4)!==year){
+    yearBook[year]={date:d,weights:logical().map(v=>v/value*100)};
+  }
  }catch(e){console.warn('::warning::Daily model stopped at',prev,e.message);break}
 }
 if(data.length<old.length||data.at(-1)[0]<old.at(-1)[0])throw Error('refuse to truncate history');
@@ -78,4 +84,5 @@ if(data.length>old.length){
  for(let i=3240;i<old.length;i++)if(data[i][0]!==old[i][0]||Math.abs(data[i][1]/old[i][1]-1)>.001)throw Error('check revised history');
  fs.writeFileSync(file('theory'),JSON.stringify(data)+'\n');
 }
+fs.writeFileSync(file('theory-year'),JSON.stringify(yearBook)+'\n');
 console.log('Daily model',data.length,data.slice(-3));

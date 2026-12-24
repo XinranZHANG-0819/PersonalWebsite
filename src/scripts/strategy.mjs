@@ -113,7 +113,10 @@ export function snapshot(markets,history){
     date<'2027-01-01'?'2026-11 月末 · SPY +8.40% / QQQ +6.78% → QQQ':'完整月末复权数据待核对';
   const btc=date<'2027-04-01'?'窗口外 · 预计 2027 年 4 月进入':'预计减半月为 2028 年 4 月，需核实窗口日期';
   // Keep the report's monthly series independent of the Lixinger daily observations.
-  const legu=history.leguMonthEnds||[];
+  const legu=[...(history.leguMonthEnds||[])];
+  const lastClose=series.sh000300?.points?.findLast(([d])=>d.slice(0,7)<date.slice(0,7))?.[0];
+  const match=history.leguCloses?.find(([d])=>d===lastClose&&d>anchor&&+d.slice(-2)>=21);
+  if(match&&!legu.some(([d])=>d===lastClose))legu.push(match);
   const monthly=medianRanks(legu.length?[...history.medianSamples.filter(([d])=>d<'2026-12-01'),...legu]:history.medianSamples);
   const daily=false; // The strategy uses the original Legu monthly samples.
   const growth=daily?history.medianDaily:monthly;

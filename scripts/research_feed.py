@@ -103,6 +103,10 @@ def save_legu(data,rows,prices,cutoff):
         if d in daily and abs(daily[d]-v)>.0051:raise ValueError('prior close revised')
         daily[d]=v
     ends={a for a,b in zip(sessions,sessions[1:]) if a[:7]!=b[:7] and int(a[-2:])>=21}
+    # On the first morning of a month no session from that month exists yet.
+    month=datetime.now(timezone(timedelta(hours=8))).date().isoformat()[:7]
+    if last[:7]<month and int(last[-2:])>=21:
+        ends.add(last)
     completed={d:v for d,v in daily.items() if d in ends}
     data['leguCloses']=[list(x) for x in sorted(daily.items())]
     data['leguMonthEnds']=[list(x) for x in sorted(completed.items())]

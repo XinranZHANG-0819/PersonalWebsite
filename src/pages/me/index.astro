@@ -12,7 +12,7 @@ const advice=[
  ['A股 · 均衡宽基','沪深300（15%）＋双创50（7.5%）',buy,sell,'周五 · 中证全指加权 PB 六年分位 '+wideText+' ｜ 好买 '+tempText],
  ['A股 · 科技成长','财通成长优选 A（001480，7.5%）',buy,sell,'每月1日 · 创业板指中位 PB 六年分位 '+monthText+' ｜ 好买 '+state.growthTemp],
  ['中债','中债新综合（161119）','所有减仓款全额买入中债新综合财富指数。','原资产重新入场时转回暂存款。A 股加仓仅划转自有底仓。','底仓按 2∶1∶1 对应三项 A 股标的'],
- ['美股','标普500（SPY）· 纳指100（QQQ）','月末比较近 12 个月美元全收益。空仓时，至少一只为正就买入较强者。','另一只领先超过 5 个百分点，或持仓转负且另一只为正时换仓。两只收益均 ≤0% 时清仓转中债。',us.split(' →')[0]],
+ ['美股','标普500（SPY）· 纳指100（QQQ）','月末比较近 12 个月美元全收益。空仓时，至少一只为正就买入较强者。','另一只领先超过 5 个百分点，或持仓转负且另一只为正时换仓。两只收益均 ≤0% 时清仓转中债。','每月1日 · 12个月含息收益 '+us.split(' →')[0]],
  ['黄金','黄金 ETF（518850）','按长期预算买入并持有。','仅在年末触发再平衡时减持超配部分。','年末任一大类偏离预算 ≥10 个百分点'],
  ['比特币','现货 BTC / IBIT','减半前 12 个月买入该项全部预算。','减半后满 18 个月清仓转中债。',btc],
  ['年度再平衡','A股 / 中债 / 美股 / 黄金 / 比特币','仅触发时补足低配项，再按各自信号落位。','仅触发时减持超配项。','每年1月1日核对上年末五个逻辑账户，最大绝对偏离 ≥10 个百分点触发。']
@@ -65,7 +65,7 @@ import '../../styles/me.css';
         <div class="swipe-note">左右滑动查看更多 →</div>
         <div class="week-scroll" tabindex="0" role="region" aria-label="本周交易建议明细">
         <table class="week-list"><thead><tr>{['资产','交易标的','跟踪指标','交易建议','现有仓位 → 建议仓位','买入策略','卖出策略'].map(t=><th>{t}</th>)}</tr></thead>
-        <tbody>{advice.map(([asset,instrument,buy,sell,info])=><tr><th scope="row">{asset}</th><td class="week-instrument">{instrument}</td><td class="week-info">{info}</td><td class="week-action" data-action></td><td class="week-weight" data-actual></td><td class="week-buy">{buy}</td><td class="week-sell">{sell}</td></tr>)}</tbody></table></div>
+        <tbody>{advice.map(([asset,instrument,buy,sell,info])=><tr><th scope="row">{asset.split(" · ").map(line=><span style="display:block">{line}</span>)}</th><td class="week-instrument">{instrument}</td><td class="week-info">{info}</td><td class="week-action" data-action></td><td class="week-weight" data-actual></td><td class="week-buy">{buy}</td><td class="week-sell">{sell}</td></tr>)}</tbody></table></div>
         <p class="note" id="exposure-note"></p>
         <p class="note">建议仓位按五资产基准预算和已确认信号折算。日常允许权重漂移，减仓款转中债。收盘确认，下一交易日执行。</p>
         <details class="trial"><summary>仓位试算</summary>

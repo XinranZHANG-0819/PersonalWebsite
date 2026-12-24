@@ -1,3 +1,5 @@
+import {dailyLedger} from './daily-ledger.mjs';
+import yearBook from '../data/theory-year.json';
 import theory from '../data/theory.json';
 import {dailyWindow} from './daily-window.mjs';
 import {landing,review,cnStep,names,budgets, ids as strategyIds} from './strategy.mjs';
@@ -38,49 +40,6 @@ const day = (s: string) => Date.parse(s + 'T00:00:00Z');
 /* ===== 行情 ===== */
 let CSI: Pt[] = [];
 function px(d: string) { let b: Pt | null = null; for (const x of CSI) { if (x[0] <= d) b = x; else break; } return b ? b[1] : NaN; }
-const monthEnd = (m: string) => { const [y, mo] = m.split('-').map(Number); return `${m}-${String(new Date(Date.UTC(y, mo, 0)).getUTCDate()).padStart(2, '0')}`; };
-
-/* ===== 收益计算 ===== */
-function xirr(cf: [string, number][]) {
-  if (cf.length < 2) return null;
-  const t0 = day(cf[0][0]);
-  const npv = (r: number) => cf.reduce((s, [d, a]) => s + a / Math.pow(1 + r, (day(d) - t0) / 864e5 / 365), 0);
-  let lo = -0.99, hi = 1.5;
-  if (npv(lo) * npv(hi) > 0) return null;
-  for (let i = 0; i < 200; i++) { const mid = (lo + hi) / 2; if (npv(mid) > 0) lo = mid; else hi = mid; }
-  return ((lo + hi) / 2) * 100;
-}
-
-// 历史月末数与开始每日保存后的实际快照拼接；用到账日修正区间收益。
-function twr(data: any, flows: any[], total: number) {
-  const daily: Pt[] = data.daily || [];
-  const points: Pt[] = data.monthly.map(([m, v]: Pt) => [m === data.asOf.slice(0, 7) ? data.asOf : monthEnd(m), v]);
-  const recordedMonths = new Map<string, number>();
-  for (const [date, value] of daily) if (date <= data.asOf) recordedMonths.set(date.slice(0, 7), value);
-  const history = new Map(points.filter(([date, value]) =>
-    date <= data.asOf && recordedMonths.get(date.slice(0, 7)) !== value));
-  for (const [date, value] of daily) if (date <= data.asOf) history.set(date, value);
-  history.set(data.asOf, total);
-  const sorted = [...history].sort(([a], [b]) => a.localeCompare(b));
-  let prev = 0, previousDate = sorted[0]?.[0].slice(0, 7) + '-01', cum = 1, index = 0;
-  return sorted.map(([date, v]) => {
-    const end = day(date), duration = Math.max(end - day(previousDate), 864e5);
-    let added = 0, weighted = 0;
-    while (index < flows.length && flows[index].date <= date) {
-      const f = flows[index++];
-      added += f.amount;
-      // 第一个快照前的初始资金从期初计，之后在各区间内按实际到账日加权。
-      weighted += f.amount * Math.min(1, Math.max(0, (end - day(f.date)) / duration));
-    }
-    const base = prev + weighted;
-    const r = base > 0 && v > 0 ? (v - prev - added) / base : 0;
-    cum *= 1 + r;
-    previousDate = date;
-    prev = v;
-    return { date, m: date.slice(0, 7), v, r, cum: (cum - 1) * 100 };
-  });
-}
-
 function drawdown(returns: number[]) {
   let peak = 1;
   return returns.map((value) => {
@@ -102,41 +61,14 @@ function compute(data: any) {
     const total = hs.reduce((s: number, h: any) => s + h.amount, 0) + (a.cash || 0);
     const extra = (a.extra || []).reduce((s: number, x: any) => s + (x.pnl || 0), 0);
     const pnl = hs.reduce((s: number, h: any) => s + (h.pnl || 0), 0) + extra;
-    const af = flows.filter((f) => f.account === key);
-    const start = af[0]?.date;
-    const days = start ? (day(asOf) - day(start)) / 864e5 : 0;
-    const before = af.filter((f) => f.date < asOf).reduce((s, f) => s + f.amount, 0);
-    let rate: number | null = null, rateLabel = '';
-    if (days >= 365) { rate = xirr([...af.map((f) => [f.date, -f.amount] as [string, number]), [asOf, total]]); rateLabel = '年化'; }
-    else if (before > 0) { rate = (pnl / before) * 100; rateLabel = `${Number(start.slice(5, 7))} 月建仓以来`; }
-    const year = asOf.slice(0, 4);
-    const dep = (a.deposits || []).filter((d: any) => d.date.startsWith(year)).reduce((s: number, d: any) => s + d.amount, 0);
-    accts[key] = { key, ...a, hs, total, pnl, rate, rateLabel, dep, year };
+    accts[key] = {total,pnl};
   }
   const invTotal = (accts.invest?.total || 0) + (accts.pension?.total || 0);
   const totalAssets = invTotal;
   const bookProfit = (accts.invest?.pnl || 0) + (accts.pension?.pnl || 0);
   const flowSum = flows.reduce((s, f) => s + f.amount, 0);
   const profit=invTotal-flowSum;
-  const myX = xirr([...flows.map((f) => [f.date, -f.amount] as [string, number]), [asOf, invTotal]]);
-  const units = flows.reduce((s, f) => s + f.amount / px(f.date), 0);
-  const bmVal = units * px(asOf);
-  const bmX = xirr([...flows.map((f) => [f.date, -f.amount] as [string, number]), [asOf, bmVal]]);
-  const series = twr(data, flows, invTotal);
-  const first = flows[0]?.date;
-  const base = px(first);
-  const bmSeries = series.map((s) => (px(s.date) / base - 1) * 100);
-  // 每年：我的（各月连乘）与沪深300（同一时段）
-  const years: any[] = [];
-  const ys = [...new Set(series.map((s) => s.m.slice(0, 4)))];
-  ys.forEach((y) => {
-    const ms = series.filter((s) => s.m.startsWith(y));
-    const me = (ms.reduce((g, s) => g * (1 + s.r), 1) - 1) * 100;
-    const from = first > `${Number(y) - 1}-12-31` ? first : `${Number(y) - 1}-12-31`;
-    const to = asOf < `${y}-12-31` ? asOf : `${y}-12-31`;
-    years.push({ y, me, bm: (px(to) / px(from) - 1) * 100, ytd: to !== `${y}-12-31` });
-  });
-  return { asOf, bookProfit, accts, totalAssets, invTotal, profit, flowSum, myX, bmVal, bmGain: bmVal - flowSum, bmX, series, bmSeries, years, first, dailyDates: new Set<string>((data.daily || []).map(([date]: Pt) => date)) };
+  return { asOf, bookProfit, totalAssets, profit, flowSum };
 }
 
 /* ===== 绘图 ===== */
@@ -339,7 +271,8 @@ function fact(box: HTMLElement, label: string, val: string, cls = '') {
 }
 
 function renderHero(C: any, data: any) {
-  $('h-asof').textContent = '截至 ' + data.asOf;
+  const marks=data.holdings.map((h:any)=>h.navDate).filter(Boolean).sort();
+  $('h-asof').textContent = '估值 '+data.asOf+(marks.length?' · 净值 '+marks[0]+(marks[0]===marks.at(-1)?'':' 至 '+marks.at(-1)):'');
   const box = $('hero-body'); box.textContent = '';
   const h1 = el('h1', 'nw'); h1.setAttribute('aria-label', `总资产 ${fmt(C.totalAssets, 2)} 元`);
   h1.appendChild(el('span', 'cur', '¥')); const n = el('span'); h1.appendChild(n); box.appendChild(h1); countUp(n, C.totalAssets, 2);
@@ -350,7 +283,7 @@ function renderHero(C: any, data: any) {
   if (C.cumulative!=null) item('时间加权收益率',signed(C.cumulative,2,'%'),dir(C.cumulative));
   if (C.myX!=null) item('时间加权年化',signed(C.myX,2,'%'),dir(C.myX));
   box.appendChild(sub);
-  box.append(el('div','note','净投入 '+yuan(C.flowSum,2)+' · 本金收益率按盈亏除以净投入计算，走势按日剔除出入金。'));
+  box.append(el('div','note','净投入 '+yuan(C.flowSum,2)+' · 本金收益率按盈亏除以净投入计算，走势按日剔除出入金，计入首日损益。'));
   if(Math.abs(C.profit-C.bookProfit)>.02)box.append(el('p','note','流水与持仓损益未对平，收益按净投入计算，请核对已清仓损益与费用。'));
   const colors:Record<string,string>={'cn-stock':'#5184ff','us-stock':'#36c9f1','cn-bond':'#19b49b','us-bond':'#9cb8e9',gold:'#dfa735',btc:'#f28055',cash:'#8291ae'};
   const parts=combine(data).classes.filter((g:any)=>g.amt>0)
@@ -374,45 +307,8 @@ function renderHero(C: any, data: any) {
   box.appendChild(toc);
 }
 
-type AccountMark = [string, number, number]; // date, securities value, cash
-
-function accountPerformance(data: any) {
-  const keys = ['invest', 'pension'].filter(k => data.accounts[k]);
-  const books = keys.map(k => {
-    const book = new Map<string, AccountMark>();
-    for (const point of data.accountDaily?.[k] || []) if(point[0]<=data.asOf)book.set(point[0], point);
-    const securities = data.holdings.filter((h: any) => h.account === k).reduce((sum: number, h: any) => sum + h.amount, 0);
-    book.set(data.asOf, [data.asOf, securities, data.accounts[k].cash || 0]);
-    return book;
-  });
-  const flows = data.flows.filter((f: any) => keys.includes(f.account)).sort((a: any, b: any) => a.date.localeCompare(b.date));
-  const starts = keys.map(k => flows.find((f: any) => f.account === k)?.date);
-  const dates = [...new Set(books.flatMap(book => [...book.keys()]))].sort();
-  const series = [];
-  let previous = '', equity = 0, index = 1, flowIndex = 0;
-  for (const date of dates) {
-    if (books.some((book, i) => !book.has(date) && !(starts[i] && date < starts[i]))) continue;
-    let securities = 0, cash = 0;
-    for (const book of books) {
-      const mark = book.get(date);
-      if (mark) { securities += mark[1]; cash += mark[2]; }
-    }
-    const value = securities + cash;
-    let added = 0, weighted = 0;
-    while (flowIndex < flows.length && flows[flowIndex].date <= date) {
-      const f = flows[flowIndex++];
-      if (previous) {
-        added += f.amount;
-        weighted += f.amount * (day(date) - day(f.date)) / (day(date) - day(previous));
-      }
-    }
-    const base = equity + weighted;
-    const r = previous && base > 0 ? (value - equity - added) / base : 0;
-    index *= 1 + r;
-    series.push({date, v: value, cash, r, cum: (index - 1) * 100});
-    previous = date;
-    equity = value;
-  }
+function accountPerformance(data:any){
+  const {keys,flows,series}=dailyLedger(data);
   const first = series[0]?.date, bmBase = first ? px(first) : NaN;
   const bmSeries = series.map(s => (px(s.date) / bmBase - 1) * 100);
   const years = [...new Set(series.map(s => s.date.slice(0, 4)))].map(y => {
@@ -443,8 +339,8 @@ function drawPerf() {
   const cut = (values: any[]) => included.map((i: number) => values[i]);
   const ranges = cut(xs), last=ranges.length-1;
   const rebase=(values:number[])=>{
-    const v=cut(values), start=100+v[0];
-    return v.map((x:number)=>start>0?100*(x-v[0])/start:NaN);
+    const v=cut(values), start=included[0]===0?100:100+v[0];
+    return v.map((x:number)=>start>0?100*(100+x-start)/start:NaN);
   };
   const ret=rebase(PERF.ret), bm=rebase(PERF.bm);
   const dd=drawdown(ret), bmDd=drawdown(bm);
@@ -494,8 +390,7 @@ function drawPerf() {
     lineChart(box, ranges, series(dd, bmDd), { ...opts, model:modelLine('dd'), area: true, drawdown: true, label: '区间回撤' });
   }
 }
-function renderPerf(data: any) {
-  const C = accountPerformance(data);
+function renderPerf(data: any,C:any) {
   const xs = C.series.map((s: any) => s.date);
   const ret = C.series.map((s: any) => s.cum), val = C.series.map((s: any) => s.v), bm = C.bmSeries;
   PERF = { xs, ret, val, bm, dd: drawdown(ret), bmDd: drawdown(bm), C };
@@ -696,7 +591,7 @@ function render(data: any, meta: any) {
   $('gate').hidden = true; $('app').hidden = false;
   snapshotVersion = meta.id;
   renderHero(C, data);
-  renderPerf(data);
+  renderPerf(data,curve);
   renderAccount(data, C);
   renderAccount(data,C,true);
   const allocation=combine(data);
@@ -720,15 +615,20 @@ function render(data: any, meta: any) {
   const gaps=[state.wideGap,state.growthGap,state.missing||!outside,!pos,false,!outside];
   const actions=weekly.querySelectorAll<HTMLElement>('[data-action]');
   const weights=weekly.querySelectorAll<HTMLElement>('[data-actual]');
-  const advice=['宽基'+wide,'成长'+growth,'底仓及暂存款',pos==='中债'?'转中债':'持有 '+pos,'继续持有',actual[5]>0?'清仓转中债':'保持空仓'];
+  const usMatch=group('us-stock').holdings.some((h:any)=>h.amount>0&&(pos==='QQQ'?/纳斯达克|纳指|QQQ/i:/标普|SPY/i).test(h.name));
+  const advice=[wide,growth,'持有底仓，承接余款',pos==='中债'?(actual[3]?'转中债':'保持空仓'):!actual[3]?'策略买入 '+pos:usMatch?'持有 '+pos:'核对标的 · '+pos,actual[4]?'继续持有':'按预算配置',actual[5]>0?'清仓转中债':'保持空仓'];
   actions[6].closest('tr')!.querySelector('.week-info')!.textContent=(state.year-1)+' 年末五个逻辑账户 · 最大绝对偏离 ≥10 个百分点触发';
   const showYear=(amounts?:number[])=>{
-    const r=amounts?review(amounts):null;
+    const model=(yearBook as any)[state.year-1];
+    const personal=amounts||data.logicalYearEnd?.[state.year-1];
+    amounts=personal||model?.weights;
+    const r=Array.isArray(amounts)?review(amounts):null;
     actions[6].textContent=!r?'待填上年末余额':r.trigger?'全部调回预算':'不调仓';
+    if(!personal&&r)actions[6].textContent='理论组合 · '+actions[6].textContent+'（实盘待填）';
     weights[6].textContent=!r?'待核对':('最大偏离 '+percent(r.max)+(r.trigger?' → 0%':''));
     if(r&&amounts){
       const sum=amounts.reduce((a,b)=>a+b,0);
-      weights[6].replaceChildren(...amounts.map((v,i)=>el('small',null,names[i]+' '+percent(v/sum*100)+' → '+(r.trigger?percent(budgets()[i]):'不变'))));
+      weights[6].replaceChildren(el('small',null,'最大偏离 '+Number(r.max.toFixed(2))+' 个百分点'),...amounts.map((v,i)=>el('small',null,names[i]+' '+percent(v/sum*100)+' → '+(r.trigger?percent(budgets()[i]):'不变'))));
     }
   };
   showYear();

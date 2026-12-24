@@ -50,7 +50,7 @@ export function mountChart(box: HTMLElement, panels: Panel[], days: number, opts
   const main = panels[0];
   if (!main || main.points.length < 2) return null;
   const W = Math.max(box.clientWidth, 200);
-  const tEnd = tm(main.points[main.points.length - 1][0]);
+  const tEnd = Math.max(...panels.filter(p=>p.points.length).map(p=>tm(p.points[p.points.length-1][0])));
   const tStart = tEnd - days * 86400000;
 
   panels=panels.filter((p,i)=>!i||p.points.some(([d])=>tm(d)>=tStart&&tm(d)<=tEnd));
