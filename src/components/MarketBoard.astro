@@ -96,11 +96,13 @@ const charts = Object.fromEntries(cards.filter((x) => x.chart).map((x) => [x.id,
     <div class="signals">
       {g.cards.map((sig) => {
         const s: any = sig;
+        const bond=s.id==='cn-bond'||s.id==='us-bond';
         const m=mk[s.chart.main], c=charts[s.id], last=c.ind?.at(-1);
         return (
-        <article class="sig card" id={sig.id} data-id={sig.id}>
+        <article class="sig card" id={sig.id} data-id={sig.id} hidden={sig.id==='us-bond'}>
           <header>
-            <span class="asset">{s.asset}{s.chart && mk[s.chart.main] && mk[s.chart.main].name !== s.asset && <span class="sub">{mk[s.chart.main].name}</span>}</span>
+            {bond && <div class="bond-tabs"><span class="asset">债券</span>{['cn-bond','us-bond'].map((k,i)=><button type="button" data-bond={k} aria-pressed={String(s.id===k)}>{i?'美债':'中债'}</button>)}</div>}
+            {!bond && <span class="asset">{s.asset}{s.chart && mk[s.chart.main] && mk[s.chart.main].name !== s.asset && <span class="sub">{mk[s.chart.main].name}</span>}</span>}
             <span class="ret mono" data-ret></span>
           </header>
           {heads[s.id] && (<>
@@ -129,6 +131,11 @@ const charts = Object.fromEntries(cards.filter((x) => x.chart).map((x) => [x.id,
 
   <script type="application/json" id="pf-data" set:html={JSON.stringify({mk,charts})} />
 <style>
+  .sig[hidden]{display:none}
+  .bond-tabs{display:flex;align-items:center;gap:4px}
+  .bond-tabs span{margin-right:6px}
+  .bond-tabs button{border:1px solid var(--line);background:transparent;color:var(--ink-2);border-radius:14px;font-size:12px;padding:4px 9px;cursor:pointer}
+  .bond-tabs button[aria-pressed=true]{color:var(--ink);background:color-mix(in srgb,var(--accent) 20%,transparent)}
   .mono { font-family: var(--mono); }
   .fine { margin: 14px 0 0; font-size: 13px; color: var(--ink-3); line-height: 1.7; }
   .block { padding-top: 48px; }
@@ -253,6 +260,12 @@ const charts = Object.fromEntries(cards.filter((x) => x.chart).map((x) => [x.id,
     });
   }
   new ResizeObserver(()=>{if(document.getElementById('market')!.clientWidth)renderAll()}).observe(document.getElementById('market')!);
+  document.querySelectorAll<HTMLButtonElement>('#market [data-bond]').forEach(btn=>btn.addEventListener('click',()=>{
+    const id=btn.dataset.bond!;
+    for(const k of ['cn-bond','us-bond'])document.getElementById(k)!.hidden=k!==id;
+    renderAll('#market #'+id);
+    document.querySelector<HTMLButtonElement>('#'+id+' [aria-pressed=true]')?.focus({preventScroll:true});
+  }));
   let t: number;
   window.addEventListener('resize', () => { clearTimeout(t); t = window.setTimeout(renderAll, 120); });
   new MutationObserver(()=>renderAll()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });

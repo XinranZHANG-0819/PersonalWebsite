@@ -175,18 +175,24 @@ export function pageAllocation(data){
   const i=result.classes.findIndex(c=>c.id==='cn-stock');
   const stock=result.classes[i];
   const audit=data.attribution?.date===data.asOf&&data.attribution?.schema===6?data.attribution:null;
-  const split=['balanced','growth'].map(id=>{
-    const holdings=stock.holdings.filter(h=>equityBucket(h)===id);
+  function bucket(id,name,target,holdings){
     const amt=holdings.reduce((s,h)=>s+h.amount,0);
     const pnl=holdings.every(h=>Number.isFinite(h.pnl))?holdings.reduce((s,h)=>s+h.pnl,0):null;
     const cost=holdings.reduce((s,h)=>s+(h.cost!=null?h.cost*h.ratio:h.amount-h.pnl),0);
     const stats=audit?.groups?.[id];
-    return {id,name:id==='growth'?'科技成长':'均衡宽基',target:15,holdings,amt,pnl,
+    return {id,name,target,holdings,amt,pnl,
       pension:holdings.reduce((s,h)=>s+(h.source==='养老金'?h.amount:0),0),
       act:result.total?amt/result.total*100:0,ret:pnl!=null&&cost>0?pnl/cost*100:null,
       w1:stats?.w1,m1:stats?.m1,annual:stats?.annual,years:stats?.years};
-  });
+  }
+  const split=['balanced','growth'].map(id=>bucket(id,id==='growth'?'科技成长':'均衡宽基',15,
+    stock.holdings.filter(h=>equityBucket(h)===id)));
   result.classes.splice(i,1,...split);
+  const bonds=result.classes.filter(c=>['cn-bond','us-bond'].includes(c.id));
+  const combined=bucket('bonds','债券',30,bonds.flatMap(c=>c.holdings.map(h=>({...h,bondType:c.name})))
+    .sort((a,b)=>b.amount-a.amount));
+  result.classes=result.classes.filter(c=>c.id!=='us-bond').map(c=>c.id==='cn-bond'?combined:c);
+  if(Math.abs(result.classes.reduce((v,c)=>v+c.amt,0)-result.total)>.005)throw Error('债券合并未对平');
   if(Math.abs(split[0].amt+split[1].amt-stock.amt)>.005)throw Error('A股拆分未对平');
   return result;
 }

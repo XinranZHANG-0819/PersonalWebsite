@@ -217,6 +217,7 @@ function calculate({data,prices,days,trades,fallback:lotFallback},market,indicat
           totals[id]=(totals[id]||0)+change;
           add(ledgers,product+'|'+id,d,base*w,change,buy*w);
           add(byClass,id,d,base*w,change,buy*w);
+          if(id==='cn-bond'||id==='us-bond')add(byClass,'bonds',d,base*w,change,buy*w);
           if(id==='cn-stock')add(byClass,equityBucket(h),d,base*w,change,buy*w);
         }
         last=v;

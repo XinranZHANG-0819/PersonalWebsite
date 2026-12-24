@@ -285,7 +285,7 @@ function renderHero(C: any, data: any) {
   box.appendChild(sub);
   box.append(el('div','note','净投入 '+yuan(C.flowSum,2)+' · 本金收益率按盈亏除以净投入计算，走势按日剔除出入金，计入首日损益。'));
   if(Math.abs(C.profit-C.bookProfit)>.02)box.append(el('p','note','流水与持仓损益未对平，收益按净投入计算，请核对已清仓损益与费用。'));
-  const colors:Record<string,string>={balanced:'#5184ff',growth:'#9984ef','us-stock':'#36c9f1','cn-bond':'#19b49b','us-bond':'#9cb8e9',gold:'#dfa735',btc:'#f28055',cash:'#8291ae'};
+  const colors:Record<string,string>={balanced:'#5184ff',growth:'#9984ef','us-stock':'#36c9f1',bonds:'#19b49b',gold:'#dfa735',btc:'#f28055',cash:'#8291ae'};
   const parts=pageAllocation(data).classes.filter((g:any)=>g.amt>0)
     .sort((a:any,b:any)=>b.amt-a.amt)
     .map((g:any)=>({k:g.id,name:g.name,v:g.amt,c:colors[g.id]}));
@@ -517,7 +517,7 @@ function renderAccount(data: any, C: any, byFund=false) {
     button.setAttribute('aria-expanded','false');
     main.querySelector('.c-name b').replaceWith(button);
     const children = c.holdings.map((h:any)=>{
-      const detail=h.ratio<1?'基金内占比 '+(h.ratio*100).toFixed(2)+'%':'';
+      const detail=[h.bondType,h.ratio<1?'基金内占比 '+(h.ratio*100).toFixed(2)+'%':''].filter(Boolean).join(' · ');
       const child=row({t:'sub',n:holdingLabel(h),s:detail,amt:h.amount,pnl:h.pnl,ret:h.ret,w1:h.w1,m1:h.m1,annual:h.annual,years:h.years});
       child.hidden=true;
       return child;
@@ -538,7 +538,7 @@ function renderAccount(data: any, C: any, byFund=false) {
   const scroll=el('div','allocation-scroll'); scroll.tabIndex=0; scroll.setAttribute('role','region'); scroll.setAttribute('aria-label',a.name+'明细'); scroll.append(gt);box.append(el('div','swipe-note','左右滑动查看更多 →'),scroll);
   const info=el('details','basis');
   if(!byFund){
-    info.append(el('summary',null,'计算口径'),el('p',null,'合计收益率为盈亏除以净投入，近一周（7个自然日）、近月、各年及年化按时间加权净值计算。沪深300以华泰柏瑞 ETF（510300）含分红再投资收益为基准。大类按已披露持仓估算，基金现金超过 5% 单列。兴全和中欧按 2026 年中报估算，外债包括美国国债及其他境外债券。外债收益按子基金人民币净值估算，缺失时以同类基金代替。境内股票承担剩余损益。科创50、双创50和财通成长的股票归科技成长，其余境内股票归均衡宽基。'));
+    info.append(el('summary',null,'计算口径'),el('p',null,'合计收益率为盈亏除以净投入，近一周（7个自然日）、近月、各年及年化按时间加权净值计算。沪深300以华泰柏瑞 ETF（510300）含分红再投资收益为基准。大类按已披露持仓估算，基金现金超过 5% 单列。兴全和中欧按 2026 年中报估算，债券合并中债、美债及其他境外债，按每日合计金额和损益计算分期收益。外债收益按子基金人民币净值估算，缺失时以同类基金代替。境内股票承担剩余损益。科创50、双创50和财通成长的股票归科技成长，其余境内股票归均衡宽基。'));
     box.append(info);
     return;
   }
@@ -606,9 +606,9 @@ function render(data: any, meta: any) {
   const [wide,growth]=weekly.dataset.labels!.split(' / ');
   const group=(id:string)=>allocation.classes.find((c:any)=>c.id===id);
   const percent=(n:number)=>Number(n.toFixed(2))+'%';
-  const actual=['balanced','growth',...strategyIds.slice(1)].map(id=>group(id).act);
+  const actual=['balanced','growth','bonds',...strategyIds.slice(2)].map(id=>group(id).act);
   const target=[cnBase[0],cnBase[1]+cnBase[2],plan?.weights[1],pos==='中债'?0:20,15,0];
-  $('exposure-note').textContent=['us-bond','cash'].map(group).filter(c=>c.amt>0)
+  $('exposure-note').textContent=['cash'].map(group).filter(c=>c.amt>0)
     .map(c=>c.name+' '+percent(c.act)+' → 0%').join('　');
   const gaps=[state.wideGap,state.wideGap||state.growthGap,state.missing||!outside,!pos,false,!outside];
   const actions=weekly.querySelectorAll<HTMLElement>('[data-action]');

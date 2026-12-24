@@ -1,7 +1,7 @@
 // Public strategy only. Amounts in the private account are never inputs to market signals.
 export const ids=['cn-stock','cn-bond','us-stock','gold','btc'];
 export const budgets=(four=false)=>four?[35,30,20,15,0]:[30,30,20,15,5];
-export const names=['A 股','中债','美股','黄金','比特币'];
+export const names=['A 股','债券','美股','黄金','比特币'];
 // Normalized illustration after a reset only. Never rebalance a drifting account here.
 export function landing(wide,growth,us,btc,four=false){
   const [a,b,u,g,c]=budgets(four);

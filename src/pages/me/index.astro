@@ -12,7 +12,7 @@ const lines=(text:string)=>text.replace(/ · /g,' ').replace(' 周五 ',' ');
 const advice=[
  ['A股 · 均衡宽基','沪深300  15%',buy,sell,'周五收盘 · 全指加权 PB 分位\n'+lines(wideText)+'\n好买 '+lines(tempText)],
  ['A股 · 科技成长','双创50  7.5%\n财通成长优选  7.5%\n001480',buy,sell,'双创50 · 同宽基\n财通 · 月末创业板中位 PB 分位\n'+lines(monthText).replace(' 月末','')+'\n好买 '+lines(state.growthTemp)],
- ['中债','中债新综合\n161119','接收全部减仓款','原资产入场时转回\n借债限自有底仓','底仓按 2∶1∶1\n对应三项 A 股标的'],
+ ['债券','中债新综合\n161119','接收全部减仓款','原资产入场时转回\n借债限自有底仓','中债底仓按 2∶1∶1\n对应三项 A 股标的'],
  ['美股','标普500（SPY）\n纳指100（QQQ）','至少一只为正\n空仓买强者','对方领先 >5 个百分点\n或持仓负、对方正时换仓\n两者均 ≤0% 清仓','月末 · 12 个月含息收益\n'+us.split(' →')[0].replace(' · ','\n').replace(' / ','\n')],
  ['黄金','黄金 ETF\n518850','按预算长期持有','年末触发时减超配','仅年末再平衡'],
  ['比特币','现货 BTC / IBIT','减半前 12 个月满仓','减半后 18 个月清仓',btc.replace(' · ','\n')],
@@ -77,7 +77,7 @@ import '../../styles/me.css';
             <label>周五好买温度 ℃<input name="temp" type="number" min="-50" max="100" step="any" required/></label>
             <button type="submit">试算 A 股</button><output></output>
           </form>
-          <p class="note">年末最后交易日填逻辑账户余额（元），临时转入中债的资金计回原资产，借出的中债从 A 股扣除并计回中债。任一偏离 ≥10 个百分点时全部归位，再按信号配置。</p>
+          <p class="note">年末最后交易日填逻辑账户余额（元），债券含中债和境外债。暂存款计回原资产，借出的中债计回债券。任一偏离 ≥10 个百分点时全部归位，再按信号配置。</p>
           <form id="year-trial">{names.map((asset,i)=><label>{asset}<input name={'v'+i} type="number" min="0" step="any" required/></label>)}<button type="submit">试算年末调仓</button><output></output></form>
         </details>
       </section>
