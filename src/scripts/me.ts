@@ -277,20 +277,13 @@ function renderHero(C: any, data: any) {
   const h1 = el('h1', 'nw'); h1.setAttribute('aria-label', `总资产 ${fmt(C.totalAssets, 2)} 元`);
   h1.appendChild(el('span', 'cur', '¥')); const n = el('span'); h1.appendChild(n); box.appendChild(h1); countUp(n, C.totalAssets, 2);
   const sub = el('div', 'nw-sub');
-  let metrics=sub;
-  const item = (label: string, val: string, cls: string) => { const s = el('span', null, label); s.appendChild(el('b', cls, val)); metrics.appendChild(s); };
-  item('近一周收益',C.weekGain==null?'—':syuan(C.weekGain),dir(C.weekGain));
-  item('近一周收益率',signed(C.weekRate,2,'%'),dir(C.weekRate));
-  box.appendChild(sub);
-  const history=el('details','basis'), all=el('div','nw-sub');
-  history.append(el('summary',null,'累计收益与年化'),all);
-  box.append(history);
-  metrics=all;
-  item('累计收益', syuan(C.profit), dir(C.profit));
+  const item = (label: string, val: string, cls: string) => { const s = el('span', null, label); s.appendChild(el('b', cls, val)); sub.appendChild(s); };
+  item('投资收益', syuan(C.profit), dir(C.profit));
   if(C.capital!=null)item('本金收益率',signed(C.capital,2,'%'),dir(C.capital));
   if (C.cumulative!=null) item('时间加权收益率',signed(C.cumulative,2,'%'),dir(C.cumulative));
   if (C.myX!=null) item('时间加权年化',signed(C.myX,2,'%'),dir(C.myX));
-  history.append(el('div','note','净投入 '+yuan(C.flowSum,2)+' · 本金收益率按盈亏除以净投入计算，走势按日剔除出入金，计入首日损益。'));
+  box.appendChild(sub);
+  box.append(el('div','note','净投入 '+yuan(C.flowSum,2)+' · 本金收益率按盈亏除以净投入计算，走势按日剔除出入金，计入首日损益。'));
   if(Math.abs(C.profit-C.bookProfit)>.02)box.append(el('p','note','流水与持仓损益未对平，收益按净投入计算，请核对已清仓损益与费用。'));
   const colors:Record<string,string>={balanced:'#5184ff',growth:'#9984ef','us-stock':'#36c9f1',bonds:'#19b49b',gold:'#dfa735',btc:'#f28055',cash:'#8291ae'};
   const parts=pageAllocation(data).classes.filter((g:any)=>g.amt>0)
@@ -452,11 +445,11 @@ function renderAccount(data: any, C: any, byFund=false) {
       const stats=audit?.funds?.[keyFor(h)];
       return {id:keyFor(h),name:holdingLabel(h),holdings:[h],
         amt:h.amount,act:a.total?100*h.amount/a.total:0,pnl:h.pnl,ret:h.cost>0?100*h.pnl/h.cost:h.ret,
-        years:stats?.years,weekGain:stats?.weekGain,w1:stats?.w1,m1:stats?.m1,annual:stats?.annual};
+        years:stats?.years,w1:stats?.w1,m1:stats?.m1,annual:stats?.annual};
     }).sort((x:any,y:any)=>y.amt-x.amt);
     const cash=Object.values(data.accounts).reduce((s:number,acc:any)=>s+(acc.cash||0),0);
     const fee=Object.values(data.accounts).flatMap((acc:any)=>acc.extra||[]).filter((x:any)=>/手续费/.test(x.name)).reduce((s:number,x:any)=>s+x.pnl,0);
-    if(cash) a.classes.push({id:'cash',name:'账户现金',holdings:[{}],weekGain:audit?.cash?.weekGain,w1:audit?.cash?.w1,m1:audit?.cash?.m1,amt:cash,act:a.total?100*cash/a.total:0,pnl:fee,ret:cash>fee?100*fee/(cash-fee):null});
+    if(cash) a.classes.push({id:'cash',name:'账户现金',holdings:[{}],w1:audit?.cash?.w1,m1:audit?.cash?.m1,amt:cash,act:a.total?100*cash/a.total:0,pnl:fee,ret:cash>fee?100*fee/(cash-fee):null});
   }
   const deposits=annualDeposits(data), year=data.asOf.slice(0,4);
   Object.assign(a,{rate:C.myX,rateLabel:'时间加权年化'});
@@ -467,8 +460,9 @@ function renderAccount(data: any, C: any, byFund=false) {
   left.append(el('h2',null,a.name));
   if(!byFund) big(left, a.total, 2); head.appendChild(left);
   const facts = el('div', 'facts');
-  fact(facts,'近一周收益',C.weekGain==null?'—':syuan(C.weekGain),dir(C.weekGain));
-  fact(facts,'近一周收益率',signed(C.weekRate,2,'%'),dir(C.weekRate));
+  fact(facts, '收益', syuan(C.profit), dir(C.profit));
+  if(C.capital!=null) fact(facts,'本金收益率',signed(C.capital,2,'%'),dir(C.capital));
+  if (a.rate != null) fact(facts, a.rateLabel, signed(a.rate, 2, '%'), dir(a.rate));
   const amountText=(n:number)=>money(n,Number.isInteger(n)?0:2);
   fact(facts,year+' 总投入 / 预算（元）',amountText(deposits[year]||0)+' / '+amountText(annualBudget));
   if(!byFund) head.appendChild(facts); box.appendChild(head);
@@ -479,7 +473,7 @@ function renderAccount(data: any, C: any, byFund=false) {
   const years=PERF.C.years.map((y:any)=>y.y).reverse();
   const gt = el('div', 'gt'); gt.style.setProperty('--years',String(years.length)); gt.setAttribute('role', 'table'); gt.setAttribute('aria-label', a.name + '持仓');
   const hd = el('div', 'row hd'); hd.setAttribute('role', 'row');
-  [byFund?'标的':'资产', withTarget ? '占比 · 五资产预算' : '占比', '周收益率', '周收益额', '金额', '累计收益', '累计收益率', '近 1 月', '年化', ...years].forEach((h, i) => { const c = el('div', i >= 2 ? 'r' : '', h); c.setAttribute('role', 'columnheader'); hd.appendChild(c); });
+  [byFund?'标的':'资产', withTarget ? '占比 · 五资产预算' : '占比', '金额', '收益', '收益率', '近一周', '近一月', '年化', ...years].forEach((h, i) => { const c = el('div', i >= 2 ? 'r' : '', h); c.setAttribute('role', 'columnheader'); hd.appendChild(c); });
   gt.appendChild(hd);
   const row = (o: any) => {
     const r = el('div', 'row ' + o.t); r.setAttribute('role', 'row');
@@ -497,7 +491,7 @@ function renderAccount(data: any, C: any, byFund=false) {
       const cap = el('div', 'bcap'); cap.appendChild(el('em', null, o.act.toFixed(1) + '%')); cap.appendChild(el('span', null, o.tgt != null ? `目标 ${o.tgt}%` : '')); bc.appendChild(cap);
     }
     r.appendChild(bc);
-    ([['w1','周收益率',o.w1,(v:number)=>signed(v,2,'%'),true], ['weekGain','周收益额',o.weekGain,(v:number)=>signed(v),true], ['amt','金额',o.amt,(v:number)=>money(v),false], ['pnl','累计收益',o.pnl,(v:number)=>signed(v),true], ['ret','累计收益率',o.ret,(v:number)=>signed(v,2,'%'),true], ['m1', '近 1 月', o.m1, (v: number) => signed(v, 2, '%'), true], ['annual','年化',o.annual,(v:number)=>signed(v,2,'%'),true]] as any[]).forEach((c) => {
+    ([['amt', '金额', o.amt, (v: number) => money(v), false], ['pnl', '收益', o.pnl, (v: number) => signed(v), true], ['ret', '收益率', o.ret, (v: number) => signed(v, 2, '%'), true], ['w1', '近一周', o.w1, (v: number) => signed(v, 2, '%'), true], ['m1', '近一月', o.m1, (v: number) => signed(v, 2, '%'), true], ['annual','年化',o.annual,(v:number)=>signed(v,2,'%'),true]] as any[]).forEach((c) => {
       const cell = el('div', `r c-${c[0]}` + (c[2] == null ? ' nil' : '') + (c[4] && c[2] != null ? ' ' + dir(c[2]) : ''));
       cell.setAttribute('data-l', c[1]); cell.setAttribute('role', 'cell');
       if (c[2] != null) cell.appendChild(document.createTextNode(c[3](c[2]))); else if(o.t!=='fee') { cell.classList.remove('nil'); cell.textContent='—'; }
@@ -516,10 +510,10 @@ function renderAccount(data: any, C: any, byFund=false) {
     const rows=PERF.C.series.filter((p:any)=>day(p.date)>start);
     return rows.length?100*(rows.reduce((v:number,p:any)=>v*(1+p.r),1)-1):null;
   };
-  row({ t: 'total', n: '合计', amt: a.total, pnl: C.profit, ret:C.capital,weekGain:C.weekGain,w1:C.weekRate,m1:periodReturn(30),annual:C.myX, years:Object.fromEntries(PERF.C.years.map((y:any)=>[y.y,y.me])) });
+  row({ t: 'total', n: '合计', amt: a.total, pnl: C.profit, ret:C.capital,w1:periodReturn(7),m1:periodReturn(30),annual:C.myX, years:Object.fromEntries(PERF.C.years.map((y:any)=>[y.y,y.me])) });
   a.classes.filter((c: any) => !c.hidden).forEach((c: any) => {
 
-    const main = row({ t:'cls', n:c.name, s:c.note, cash:c.id==='cash', act:c.act, tgt:c.target, amt:c.amt, pnl:c.holdings.length?c.pnl:null, ret:c.ret, weekGain:c.weekGain,w1:c.w1, m1:c.m1, annual:c.annual, years:c.years });
+    const main = row({ t:'cls', n:c.name, s:c.note, cash:c.id==='cash', act:c.act, tgt:c.target, amt:c.amt, pnl:c.holdings.length?c.pnl:null, ret:c.ret, w1:c.w1, m1:c.m1, annual:c.annual, years:c.years });
     if(!byFund) main.id='asset-'+c.id;
     if (byFund||!c.holdings.length) return;
     const button=el('button','holding-toggle',c.name);
@@ -528,7 +522,7 @@ function renderAccount(data: any, C: any, byFund=false) {
     main.querySelector('.c-name b').replaceWith(button);
     const children = c.holdings.map((h:any)=>{
       const detail=[h.bondType,h.ratio<1?'基金内占比 '+(h.ratio*100).toFixed(2)+'%':''].filter(Boolean).join(' · ');
-      const child=row({t:'sub',n:holdingLabel(h),s:detail,amt:h.amount,pnl:h.pnl,ret:h.ret,weekGain:h.weekGain,w1:h.w1,m1:h.m1,annual:h.annual,years:h.years});
+      const child=row({t:'sub',n:holdingLabel(h),s:detail,amt:h.amount,pnl:h.pnl,ret:h.ret,w1:h.w1,m1:h.m1,annual:h.annual,years:h.years});
       child.hidden=true;
       return child;
     });
@@ -542,17 +536,17 @@ function renderAccount(data: any, C: any, byFund=false) {
   if(byFund && data.attribution?.date===data.asOf) {
     for(const x of data.attribution.closed||[]) {
       row({t:'sub closed',n:holdingLabel(x),s:'已清仓 · '+x.from+' – '+x.to,
-        amt:0,pnl:x.gain,ret:x.ret,weekGain:x.weekGain,w1:x.w1,m1:x.m1,annual:x.annual,years:x.years});
+        amt:0,pnl:x.gain,ret:x.ret,w1:x.w1,m1:x.m1,annual:x.annual,years:x.years});
     }
   }
   const scroll=el('div','allocation-scroll'); scroll.tabIndex=0; scroll.setAttribute('role','region'); scroll.setAttribute('aria-label',a.name+'明细'); scroll.append(gt);box.append(el('div','swipe-note','左右滑动查看更多 →'),scroll);
   const info=el('details','basis');
   if(!byFund){
-    info.append(el('summary',null,'计算口径'),el('p',null,'合计的累计收益率为盈亏除以净投入，近一周（7个自然日）、近月、各年及年化按时间加权净值计算。沪深300以华泰柏瑞 ETF（510300）含分红再投资收益为基准。大类按已披露持仓估算，基金现金超过 5% 单列。兴全和中欧按 2026 年中报估算，债券合并中债、美债及其他境外债，按每日合计金额和损益计算分期收益。外债收益按子基金人民币净值估算，缺失时以同类基金代替。境内股票承担剩余损益。科创50、双创50和财通成长的股票归科技成长，其余境内股票归均衡宽基。'));
+    info.append(el('summary',null,'计算口径'),el('p',null,'合计收益率为盈亏除以净投入，近一周（7个自然日）、近月、各年及年化按时间加权净值计算。沪深300以华泰柏瑞 ETF（510300）含分红再投资收益为基准。大类按已披露持仓估算，基金现金超过 5% 单列。兴全和中欧按 2026 年中报估算，债券合并中债、美债及其他境外债，按每日合计金额和损益计算分期收益。外债收益按子基金人民币净值估算，缺失时以同类基金代替。境内股票承担剩余损益。科创50、双创50和财通成长的股票归科技成长，其余境内股票归均衡宽基。'));
     box.append(info);
     return;
   }
-  info.append(el('summary',null,'计算口径'),el('p',null,'合计的累计收益率为盈亏除以净投入，近一周（7个自然日）、近月、各年及年化按时间加权净值计算。单只基金近一周、近 1 月及各年按持有期间盈亏除以期初市值与期间买入额之和，计入卖出回款。满一年显示年化。比特币及 QQQon 按行情和汇率估值。'));
+  info.append(el('summary',null,'计算口径'),el('p',null,'合计收益率为盈亏除以净投入，近一周（7个自然日）、近月、各年及年化按时间加权净值计算。单只基金近一周、近一月及各年按持有期间盈亏除以期初市值与期间买入额之和，计入卖出回款。满一年显示年化。比特币及 QQQon 按行情和汇率估值。'));
   box.append(info);
 
   if(data.attribution?.status!=='OK'||data.attribution?.date!==data.asOf||data.attribution?.schema!==6) box.append(el('p','note','部分数据尚未完成对账，请以账户明细为准。'));
@@ -598,13 +592,7 @@ function render(data: any, meta: any) {
   const cumulative=curve.series.at(-1)?.cum;
   const duration=(day(data.asOf)-day(curve.first))/864e5;
   const annual=duration>=365&&cumulative!=null?100*(Math.pow(1+cumulative/100,365/duration)-1):null;
-  const start=day(data.asOf)-7*864e5;
-  const opening=curve.series.find((p:any)=>day(p.date)===start);
-  const full=!!opening||day(curve.opened)>start;
-  const deposits=curve.flows.reduce((n:number,f:any)=>day(f.date)>start&&f.date<=data.asOf?n+f.amount:n,0);
-  const weekGain=full?C.totalAssets-(opening?.v??0)-deposits:null;
-  const weekRate=full?100*(curve.series.filter((p:any)=>day(p.date)>start).reduce((v:number,p:any)=>v*(1+p.r),1)-1):null;
-  Object.assign(C,{weekGain,weekRate,cumulative,myX:annual,capital:C.flowSum>0?100*C.profit/C.flowSum:null});
+  Object.assign(C,{cumulative,myX:annual,capital:C.flowSum>0?100*C.profit/C.flowSum:null});
 
   $('gate').hidden = true; $('app').hidden = false;
   snapshotVersion = meta.id;
