@@ -1,11 +1,11 @@
 name: 更新行情数据
 on:
   schedule:
-    - cron: '0 0 * * *'    # 北京时间每天 08:00，含月初、年初
-    - cron: '30 13 * * 5'  # 北京时间周五 21:30 确认收盘信号
+    # UTC 22:00 = 次日北京时间 06:00。周六读取周五收盘，月初、年初共用本轮。
+    - cron: '0 22 * * *'
   push:
     branches: [claude/nifty-einstein-12pt6v]
-    paths: ['scripts/theory_prices.py', 'scripts/theory-update.mjs', 'scripts/close-input.json', 'scripts/research_feed.py', 'scripts/howbuy.py', 'scripts/fetch-data.mjs', 'scripts/fetch_cn.py', '.github/workflows/update-data.yml']
+    paths: ['scripts/theory_prices.py', 'scripts/theory-update.mjs', 'scripts/close-input.json', 'scripts/research_feed.py', 'scripts/howbuy.py', 'scripts/fetch-data.mjs', 'scripts/fetch_cn.py']
   workflow_dispatch:
 permissions:
   contents: write

@@ -10,7 +10,7 @@ const buy='PB ≤20% 建半仓\nPB ≤10% 满仓\nPB ≤5% 借一半中债\n温�
 const sell='PB ≥35% 还债\nPB、温度均达 70 减半\n减半后任一回落至 70 以下清仓\n≥90℃ 直接清仓';
 const lines=(text:string)=>text.replace(/ · /g,' ').replace(' 周五 ',' ');
 const advice=[
- ['A股 · 均衡宽基','沪深300  15%',buy,sell,'周五 · 全指加权 PB 分位\n'+lines(wideText)+'\n好买 '+lines(tempText)],
+ ['A股 · 均衡宽基','沪深300  15%',buy,sell,'周五收盘 · 全指加权 PB 分位\n'+lines(wideText)+'\n好买 '+lines(tempText)],
  ['A股 · 科技成长','双创50  7.5%\n财通成长优选  7.5%\n001480',buy,sell,'双创50 · 同宽基\n财通 · 月末创业板中位 PB 分位\n'+lines(monthText).replace(' 月末','')+'\n好买 '+lines(state.growthTemp)],
  ['中债','中债新综合\n161119','接收全部减仓款','原资产入场时转回\n借债限自有底仓','底仓按 2∶1∶1\n对应三项 A 股标的'],
  ['美股','标普500（SPY）\n纳指100（QQQ）','至少一只为正\n空仓买强者','对方领先 >5 个百分点\n或持仓负、对方正时换仓\n两者均 ≤0% 清仓','月末 · 12 个月含息收益\n'+us.split(' →')[0].replace(' · ','\n').replace(' / ','\n')],
@@ -68,7 +68,7 @@ import '../../styles/me.css';
         <table class="week-list"><thead><tr>{['资产','交易标的','跟踪指标','交易建议','现有仓位 → 建议仓位','买入策略','卖出策略'].map(t=><th>{t}</th>)}</tr></thead>
         <tbody>{advice.map(([asset,instrument,buy,sell,info])=><tr><th scope="row">{asset.split(" · ").map(line=><span style="display:block">{line}</span>)}</th><td class="week-instrument">{instrument}</td><td class="week-info">{info}</td><td class="week-action" data-action></td><td class="week-weight" data-actual></td><td class="week-buy">{buy}</td><td class="week-sell">{sell}</td></tr>)}</tbody></table></div>
         <p class="note" id="exposure-note"></p>
-        <p class="note">收盘确认，下一交易日执行。建议仓位按预算折算，允许自然漂移。<br/>A股看六年 PB 分位。借债限对应中债份额，清仓后分位 ≤20% 才重启。</p>
+        <p class="note">每天 06:00 更新 · 周六看周五收盘，月初、年初复核。<br/>收盘确认，下一交易日执行。建议仓位按预算折算，允许自然漂移。<br/>A股看六年 PB 分位。借债限对应中债份额，清仓后分位 ≤20% 才重启。</p>
         <details class="trial"><summary>仓位试算</summary>
           <form id="cn-trial">
             <label>标的<select name="kind"><option>均衡宽基</option><option>科技成长</option></select></label>
