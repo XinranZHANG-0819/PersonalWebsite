@@ -19,7 +19,7 @@ test('七天窗口剔除期初日涨幅并计入期间新增的申购本金',()=
  const data={asOf:'2026-12-20',accounts:{invest:{cash:0}},accountDaily:{invest:rows},flows:[{amount:130,account:'invest'}],holdings:[{code:'159781',name:'双创50',amount:156,cost:130,pnl:26,account:'invest'}]};
  const days={invest:Object.fromEntries(rows.map(([d,v],i)=>[d,{'159781':[v,i===0?80:i===4?50:0]}]))};
  const out=JSON.parse(execFileSync(process.execPath,['scripts/attribution.mjs'],{input:JSON.stringify({data,days,trades:[],prices:{}})}));
- for (const x of [out.funds['invest|159781'],out.groups.growth,out.products['invest|159781']['cn-stock']])assert.equal(x.w1,4);
+ for (const x of [out.funds['invest|159781'],out.groups.growth,out.products['invest|159781']['cn-stock']]){assert.equal(x.w1,4);assert.equal(x.weekGain,6);}
 });
 
 test('债券合计按成本及每日盈亏归并，境外债不再单列',()=>{
@@ -30,5 +30,6 @@ test('债券合计按成本及每日盈亏归并，境外债不再单列',()=>{
  data.attribution=JSON.parse(execFileSync(process.execPath,['scripts/attribution.mjs'],{input:JSON.stringify({data,days,trades:[],prices:{}})}));
  const {classes}=pageAllocation(data),b=classes.find(c=>c.id==='bonds');
  assert(!classes.some(c=>['cn-bond','us-bond'].includes(c.id)));
+ assert.equal(b.weekGain,14);
  assert.deepEqual([b.amt,b.act,b.target,b.pnl,Number(b.ret.toFixed(8)),b.w1,b.m1,b.years['2026']],[414,100,30,14,3.5,3.5,3.5,3.5]);
 });

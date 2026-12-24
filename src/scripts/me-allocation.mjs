@@ -86,7 +86,7 @@ export function combine(data) {
         if (key==='pension') g.pension+=amount;
         g.holdings.push({...h,amount,pnl:gain,source,ratio,
           ret:h.liquid?0:direct?h.ret:stats?.ret,
-          w1:stats?.w1,m1:stats?.m1??(direct&&!h.liquid?h.m1:null),annual:stats?.annual,years:stats?.years});
+          weekGain:stats?.weekGain,w1:stats?.w1,m1:stats?.m1??(direct&&!h.liquid?h.m1:null),annual:stats?.annual,years:stats?.years});
       }
     }
     for (const x of account.extra||[]) {
@@ -114,7 +114,7 @@ export function combine(data) {
     const basis=g.holdings.reduce((s,h)=>s+(h.liquid?h.amount:(h.cost??(h.amount-h.pnl)/h.ratio)*h.ratio),0);
     g.ret=g.pnl!=null&&basis>0?100*g.pnl/basis:null;
     g.years=stats?.years; g.annual=stats?.annual;
-    g.m1=stats?.m1; g.w1=stats?.w1;
+    g.m1=stats?.m1; g.w1=stats?.w1; g.weekGain=stats?.weekGain;
     g.holdings.sort((a,b)=>b.amount-a.amount);
   }
   if (Math.abs(classes.reduce((s,g)=>s+g.amt,0)-total)>0.005) throw Error('持仓拆分未对平');
@@ -183,7 +183,7 @@ export function pageAllocation(data){
     return {id,name,target,holdings,amt,pnl,
       pension:holdings.reduce((s,h)=>s+(h.source==='养老金'?h.amount:0),0),
       act:result.total?amt/result.total*100:0,ret:pnl!=null&&cost>0?pnl/cost*100:null,
-      w1:stats?.w1,m1:stats?.m1,annual:stats?.annual,years:stats?.years};
+      weekGain:stats?.weekGain,w1:stats?.w1,m1:stats?.m1,annual:stats?.annual,years:stats?.years};
   }
   const split=['balanced','growth'].map(id=>bucket(id,id==='growth'?'科技成长':'均衡宽基',15,
     stock.holdings.filter(h=>equityBucket(h)===id)));

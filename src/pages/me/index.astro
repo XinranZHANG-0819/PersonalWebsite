@@ -94,12 +94,12 @@ import '../../styles/me.css';
                   <button type="button" data-mode="val" aria-pressed="false">总值</button>
                 </div>
                 <div class="seg-ctl" role="group" aria-label="时间范围" id="range">
-                  <button type="button" data-range="7" aria-pressed="false">近一周</button>
+                  <button type="button" data-range="7" aria-pressed="true">近一周</button>
                   <button type="button" data-range="30" aria-pressed="false">近 1 月</button>
                   <button type="button" data-range="182" aria-pressed="false">近半年</button>
                   <button type="button" data-range="365" aria-pressed="false">1 年</button>
                   <button type="button" data-range="1095" aria-pressed="false">3 年</button>
-                  <button type="button" data-range="0" aria-pressed="true">全部</button>
+                  <button type="button" data-range="0" aria-pressed="false">全部</button>
                 </div>
               </div>
             </div>
@@ -115,8 +115,8 @@ import '../../styles/me.css';
 
           </div>
         </div>
-        <details class="more"><summary>逐日持仓与收益明细</summary>
-          <div class="more-in dwrap"><table class="dtab" id="curve-table"><thead><tr><th>日期</th><th>账户总值（元）</th><th>其中现金（元）</th><th>时间加权收益率</th><th>回撤</th><th>沪深300 累计</th><th>理论累计</th><th>理论回撤</th></tr></thead><tbody></tbody></table></div>
+        <details class="more"><summary>逐日持仓与收益明细 · <span id="detail-period">近一周</span></summary>
+          <div class="more-in dwrap"><table class="dtab" id="curve-table"><thead><tr><th>日期</th><th>账户总值（元）</th><th>其中现金（元）</th><th>时间加权收益率</th><th>回撤</th><th>沪深300 区间收益</th><th>理论区间收益</th><th>理论回撤</th></tr></thead><tbody></tbody></table></div>
         </details>
       </section>
 

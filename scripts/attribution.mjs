@@ -123,6 +123,7 @@ function calculate({data,prices,days,trades,fallback:lotFallback},market,indicat
     }
     const out={years:{},annual:null};
     for(const [k,p] of Object.entries(periods)){
+      if(k==='w1')out.weekGain=cents(p.gain);
       if(p.capital<=0) continue;
       const r=p.gain/p.capital;
       if(k==='total'){
