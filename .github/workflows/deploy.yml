@@ -60,15 +60,21 @@ jobs:
             query="deployment=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${attempt}"
             if curl --fail --silent --show-error --max-time 15 "https://xinran.wiki/?${query}" -o "${RUNNER_TEMP}/home.html" &&
                curl --fail --silent --show-error --max-time 15 "https://xinran.wiki/portfolio/?${query}" -o "${RUNNER_TEMP}/portfolio.html" &&
+               curl --fail --silent --show-error --max-time 15 "https://xinran.wiki/me/?${query}" -o "${RUNNER_TEMP}/me.html" &&
+               grep -Fq '/me/#market' "${RUNNER_TEMP}/portfolio.html" &&
+               ! grep -Fq 'href="/portfolio/"' "${RUNNER_TEMP}/home.html" &&
+               grep -Fq '现有仓位 → 建议仓位' "${RUNNER_TEMP}/me.html" &&
+               grep -Fq '近一周' "${RUNNER_TEMP}/me.html" &&
+               grep -Fq 'id="market"' "${RUNNER_TEMP}/me.html" &&
                grep -Fq "最近文章" "${RUNNER_TEMP}/home.html" &&
                ! grep -Fq 'class="tiles"' "${RUNNER_TEMP}/home.html" &&
-               grep -Fq "${market_stamp} 北京时间</time>" "${RUNNER_TEMP}/portfolio.html" &&
-               grep -Fq "行情至 ${csi_date}" "${RUNNER_TEMP}/portfolio.html" &&
-               ! grep -Fq 'href="/markets/"' "${RUNNER_TEMP}/portfolio.html" &&
+               grep -Fq "${market_stamp} 北京时间</time>" "${RUNNER_TEMP}/me.html" &&
+               grep -Fq "中证全指 · ${csi_date}" "${RUNNER_TEMP}/me.html" &&
+               ! grep -Fq 'href="/markets/"' "${RUNNER_TEMP}/me.html" &&
                [[ "$(curl --silent --max-time 15 -o /dev/null -w '%{http_code}' "https://xinran.wiki/markets/?${query}")" == "404" ]]; then
               exit 0
             fi
             sleep 10
           done
-          echo "::error::请检查首页、已移除的大盘路径和理财罗盘行情日期。"
+          echo "::error::请检查首页、已移除的大盘路径和个人资产页行情日期。"
           exit 1
