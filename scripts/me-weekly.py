@@ -169,7 +169,7 @@ def revalue(data, markets):
                     h.update(amount=h['cost'], pnl=0.0, ret=0.0, m1=0.0)
                     continue
             d, v = s[-1]
-            if h.get('navDate', '') > d:
+            if d < h.get('navDate', '') <= CLOSE_DAY:
                 continue
             h['amount'] = r2(h['units'] * v)
             h['navDate'] = d
@@ -178,7 +178,7 @@ def revalue(data, markets):
             ndx, fx = series['ndx']['points'], series['usdcny']['points']
             anchor_date = proxy['date']
             d = ndx[-1][0]
-            if d < anchor_date or d < h.get('navDate', ''):
+            if d < anchor_date or d < h.get('navDate', '') <= CLOSE_DAY:
                 continue
             fx_now, fx_anchor, index_anchor = on(fx, d), on(fx, anchor_date), on(ndx, anchor_date)
             if not fx_now or not fx_anchor or not index_anchor:
@@ -208,10 +208,12 @@ def revalue(data, markets):
     dates = [h['navDate'] for h in data['holdings'] if h.get('navDate')]
     today = CLOSE_DAY
     if data['asOf'] > today:
-        if not data.get('source','').endswith('自动估值') or any(f.get('date','')>today for f in data['flows']) or any(t.get('date','')>today for a in data['accounts'].values() for t in a.get('trades',[])):
+        if not data.get('source','').startswith(data['asOf']+' 自动估值') or any(f.get('date','')>today for f in data['flows']) or any(t.get('date','')>today for a in data['accounts'].values() for t in a.get('trades',[])):
             raise RuntimeError('存在收盘后手工记录，保留原快照')
     data['asOf'] = today
     print('VALUATION_CLOSE',today,'all priced holdings current' if all(h.get('navDate',today)==today for h in data['holdings']) else 'some NAVs have publication lag')
+    if dates: print('NAV_COVERAGE',min(dates),max(dates))
+    if any(d>today for d in dates): raise RuntimeError('估值日之后的净值')
     month, total = data['asOf'][:7], r2(sum(totals.values()))
     if data['monthly'] and data['monthly'][-1][0] == month:
         data['monthly'][-1][1] = total

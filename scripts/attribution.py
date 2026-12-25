@@ -50,7 +50,7 @@ def fund(code):
 def attribute(data, audit):
     def read(code):
         try:
-            points = fund(code)
+            points = [row for row in fund(code) if row[0] <= data['asOf']]
             if len(points)>20 and all(a[0]<b[0] for a,b in zip(points,points[1:])):
                 return code,points
         except Exception:
@@ -68,7 +68,7 @@ def attribute(data, audit):
             print('Public YTD', code, points[-1][0], round((points[-1][1]/prev[-1]-1)*100, 2))
     # ETF daily total returns include reinvested distributions. Never splice price-only levels.
     benchmark = [x for x in audit['prices'].pop('510300', []) if x[0]>='2022-12-01']
-    old = (data.get('attribution') or {}).get('benchmark') or []
+    old = [row for row in ((data.get('attribution') or {}).get('benchmark') or []) if row[0] <= data['asOf']]
     if old and (not benchmark or old[-1][0]>benchmark[-1][0] or benchmark[0][0]>old[0][0]):
         benchmark = old
     audit['data'] = {k:data[k] for k in ('accounts','holdings','asOf','accountDaily','flows')}
