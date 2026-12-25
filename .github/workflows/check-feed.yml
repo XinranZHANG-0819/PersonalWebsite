@@ -1,0 +1,36 @@
+name: Check public index data
+on:
+  push:
+    branches: [check/000985-equity]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q akshare lxml
+      - run: |
+          python -u - <<'PY'
+          import akshare as ak,requests,json,time
+          import pandas as pd
+          try:
+           f=ak.index_stock_cons_csindex(symbol='000985')
+           print('LIVE CSI',f.shape,list(f.columns),f.iloc[0].tolist())
+           codes=f['成分券代码'].astype(str).str.zfill(6).tolist()
+          except Exception as e:print('LIVE CSI failed',type(e).__name__,str(e)[:150]);codes=[]
+          try:
+           r=requests.get('https://qt.gtimg.cn/q=sh600000,sz000001,sh000985',timeout=10)
+           print('TX',r.status_code,r.content.decode('gbk',errors='ignore')[:480])
+          except Exception as e:print(type(e).__name__)
+          for name in ['stock_zh_a_spot_em','stock_zh_a_spot','stock_zh_a_spot_xq']:
+           try:
+              df=getattr(ak,name)()
+              print('A',name,len(df),list(df.columns),df.iloc[0].tolist()[:12])
+              if '市净率' in df and codes:
+                  z=df[df['代码'].isin(codes)].dropna(subset=['总市值','市净率'])
+                  z=z[z['市净率']!=0]
+                  print('EST',len(z),z['总市值'].sum(),z['总市值'].sum()/(z['总市值']/z['市净率']).sum())
+           except Exception as e:print('A',name,type(e).__name__,str(e)[:90])
+          PY
