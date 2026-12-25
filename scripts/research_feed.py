@@ -19,7 +19,7 @@ def lx(code, start, end, key):
     return {row['date'][:10]:float(row[key]) for row in obj['data']
             if row['stockCode']==code and row.get(key) is not None}
 
-def public_table(code):
+def public_table(code, browser=False):
     from lxml import html
     url,title={
         '399006':('sz/399006/399006/fundamental/valuation/pb?metrics-type=median','历史市净率(中位数)'),
@@ -27,11 +27,25 @@ def public_table(code):
     }[code]
     req=Request('https://www.lixinger.com/equity/index/detail/'+url,
                 headers={'User-Agent':'Mozilla/5.0 (personal investment tracker)','Accept-Language':'zh-CN'})
-    with urlopen(req,timeout=25) as f:
-        doc=html.fromstring(f.read().decode('utf-8'))
+    if browser:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as pw:
+            chrome=pw.chromium.launch(channel='chrome',headless=True)
+            try:
+                page=chrome.new_page(locale='zh-CN')
+                response=page.goto(req.full_url,wait_until='domcontentloaded',timeout=30000)
+                if not response or not response.ok:raise ValueError('page HTTP '+str(response.status if response else 'none'))
+                page.locator('table tr td').first.wait_for(timeout=10000)
+                doc=html.fromstring(page.content())
+            finally:
+                chrome.close()
+    else:
+        with urlopen(req,timeout=20) as f:
+            doc=html.fromstring(f.read().decode('utf-8'))
     text=''.join(doc.text_content().split()).replace('（','(').replace('）',')')
     if title not in text or code not in text:raise ValueError('unconfirmed metric')
     values={}
+    closes=dict(json.loads((ROOT/'markets.json').read_text())['series']['sh000985']['points']) if code=='000985' else {}
     for tr in doc.xpath('//table//tr'):
         cells=[''.join(e.text_content().split()) for e in tr.xpath('./td|./th')]
         if len(cells)<4:continue
@@ -39,7 +53,10 @@ def public_table(code):
             day=date.fromisoformat(cells[0]).isoformat()
             val=float(cells[2])
         except ValueError:continue
-        if 0<val<100 and '%' in cells[3]:values[day]=val
+        if 0<val<100 and '%' in cells[3]:
+            if day in closes and abs(float(cells[1].replace(',',''))-closes[day])>.02:
+                raise ValueError('000985 close mismatch '+day)
+            values[day]=val
     if len(values)<3:raise ValueError('empty PB table')
     print(code,'Lixinger public rows',len(values),max(values),values[max(values)])
     return values
@@ -48,8 +65,10 @@ def extend(window, fresh, calendar, through):
     old=dict(window)
     last=window[-1][0]
     overlap=sorted(set(old)&set(fresh))[-20:]
-    if len(overlap)<min(20,len(fresh)-1) or len(overlap)<5 or overlap[-1]!=last or any(abs(old[d]-fresh[d])>.00051 for d in overlap):
+    revisions=[d for d in overlap if abs(old[d]-fresh[d])>.00051]
+    if len(overlap)<5 or overlap[-1]!=last or len(revisions)>1 or any(not math.isfinite(fresh[d]) or abs(old[d]-fresh[d])>.00101 for d in overlap):
         raise ValueError('weighted PB source mismatch')
+    if revisions:print('000985 retained original rounding',revisions)
     sessions=sorted(d for d in calendar if last<d<=min(through,max(fresh)))
     if not sessions:return window,[]
     if any(d not in fresh for d in sessions):
@@ -144,18 +163,28 @@ def update(calendar):
         existing.update({d:v for d,v in fresh.items() if d in days and d<=today.isoformat()})
         data['medianPb']=[list(x) for x in sorted(existing.items())]
     except Exception as e:print('::warning::399006',type(e).__name__,str(e)[:80])
-    for k,code in [('wide','000985')]:
-        for source in (['lx','public'] if os.getenv('LIXINGER_TOKEN') else ['public']):
-            try:
-                window=windows[k]
-                assert len(window)==N and window[-1][0]==data[k][-1][0]
-                fresh=lx(code,window[-30][0],today.isoformat(),'pb.mcw') if source=='lx' else latest(code,"wide")
-                windows[k],extra=extend(window,fresh,days,today.isoformat())
-                data[k].extend(extra)
-                print(k,source,data[k][-1],len(extra),"new sessions")
-                break
-            except Exception as exc:
-                print('::warning::',k,source,type(exc).__name__,str(exc)[:65] if isinstance(exc,ValueError) else '', 'retained through',data[k][-1][0])
+    window=windows['wide']
+    assert len(window)==N and window[-1][0]==data['wide'][-1][0]
+    expected=max(days)
+    sources=(['api'] if os.getenv('LIXINGER_TOKEN') else [])+['html','browser','archive']
+    for source in sources:
+        try:
+            if source=='api':
+                fresh=lx('000985',window[-30][0],expected,'pb.mcw')
+            elif source=='archive':
+                fresh=cached('wide')
+            else:
+                fresh=public_table('000985',source=='browser')
+            if expected not in fresh:raise ValueError('latest available '+str(max(fresh,default=None)))
+            tail,extra=extend(window,fresh,days,expected)
+            if tail[-1][0]!=expected:raise ValueError('date mismatch')
+            windows['wide']=tail
+            data['wide'].extend(extra)
+            print('000985 PB verified',source,tail[-1],data['wide'][-1],len(extra),'new sessions')
+            if max(fresh)>expected:print('000985 later observation excluded',max(fresh),fresh[max(fresh)])
+            break
+        except Exception as exc:
+            print('::warning::000985',source,type(exc).__name__,getattr(exc,'code',''),str(exc)[:90] if isinstance(exc,ValueError) and source!='api' else '')
     # A separate daily median history must span the full six-year lookback.
     if os.getenv('LIXINGER_TOKEN'):
         try:
@@ -216,3 +245,6 @@ if __name__=='__main__':
     print(' | '.join(lines))
     if os.getenv('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:print(chr(10).join(lines),file=f)
+
+    if latest['wide']!=expected:
+        raise SystemExit('000985 total-market-cap PB missing for '+expected+'; last confirmed '+latest['wide'])
