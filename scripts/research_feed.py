@@ -172,7 +172,7 @@ def update(calendar):
     try:
         prices=dict(json.loads((ROOT/'markets.json').read_text())['series']['sz399006']['points'])
         now=datetime.now(timezone(timedelta(hours=8)))
-        cutoff=(now.date()-timedelta(days=int(now.hour<15))).isoformat()
+        cutoff=(now.date()-timedelta(days=1)).isoformat()
         frame=legu_index()
         save_legu(data,frame[['日期','指数','市净率中位数']].itertuples(index=False,name=None),prices,cutoff)
     except Exception as e:
@@ -201,7 +201,7 @@ if __name__=='__main__':
     update(calendar)
     values=json.loads((ROOT/'strategy-ranks.json').read_text())
     today=datetime.now(timezone(timedelta(hours=8)))
-    cutoff=(today.date()-timedelta(days=int(today.hour<15))).isoformat()
+    cutoff=(today.date()-timedelta(days=1)).isoformat()
     sessions=[d for d in calendar if d<=cutoff]
     expected=sessions[-1]
     latest={k:(values.get(k) or [['—']])[-1][0] for k in ['wide','medianPb','leguCloses','temp','medianDaily']}

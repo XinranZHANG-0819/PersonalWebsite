@@ -57,6 +57,6 @@ if __name__=='__main__':
     data=json.loads(path.read_text())
     calendar=dict(json.loads((ROOT/'markets.json').read_text())['series']['sh000300']['points'])
     now=datetime.now(timezone(timedelta(hours=8)))
-    cutoff=(now.date()-timedelta(days=int(now.hour<15))).isoformat()
-    merge(data,chart(),calendar,cutoff)
+    cutoff=(now.date()-timedelta(days=1)).isoformat()
+    merge(data,{d:v for d,v in chart().items() if d<=cutoff},calendar,cutoff)
     path.write_text(json.dumps(data,separators=(',',':'),allow_nan=False))

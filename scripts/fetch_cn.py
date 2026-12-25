@@ -87,7 +87,7 @@ def pb300(trading_days):
     with urllib.request.urlopen(request, timeout=15) as response:
         fresh = _daily_pb_observations(json.load(response))
     previous = _read_pb_archive()
-    cutoff = now.date() if now.hour >= 15 else now.date() - timedelta(days=1)
+    cutoff = now.date() - timedelta(days=1)
     if max(fresh) > cutoff.isoformat() or (previous and max(fresh) < max(previous)):
         raise ValueError("PB observation date is future, unconfirmed, or older than the archive")
     observed = previous | fresh
@@ -218,7 +218,7 @@ def patch_markets():
     store.pop("cnStockMa20", None)
     trading_days = None
     now=datetime.now(BEIJING)
-    cutoff=(now.date()-timedelta(days=int(now.hour<15))).isoformat()
+    cutoff=(now.date()-timedelta(days=1)).isoformat()
     for sid, sym in (("sh000300", "sh000300"), ("sz399006", "sz399006"), ("sh000001", "sh000001"), ("sh000985", "sh000985")):
         try:
             if sid == "sh000985":
@@ -370,6 +370,9 @@ def main():
             print(f"FAIL {key}: {e}", file=sys.stderr)
 
     store["series"] = {k: v for k, v in store["series"].items() if k in ("pb3005y", "cn10y", "cbond", "excapeDaily", "capeAnchor")}
+    close_day=(datetime.now(BEIJING).date()-timedelta(days=1)).isoformat()
+    for item in store["series"].values():
+        item["points"]=[p for p in item["points"] if p[0]<=close_day]
     if store["series"]:
         store["updatedAt"] = pd.Timestamp.now(tz="UTC").isoformat()
     out.write_text(json.dumps(store, ensure_ascii=False) + "\n", encoding="utf-8")

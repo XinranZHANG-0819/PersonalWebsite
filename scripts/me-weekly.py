@@ -71,6 +71,7 @@ def auth():
     return {'Authorization': 'Bearer ' + os.environ.get('ME_UPLOAD_TOKEN', 'injected-by-proxy')}
 
 
+CLOSE_DAY = (dt.datetime.now(TZ).date() - dt.timedelta(days=1)).isoformat()
 _nav = {}
 def nav(code):
     """天天基金的净值历史：[(日期, 单位净值), ...]，按日期升序。"""
@@ -80,6 +81,7 @@ def nav(code):
         if not m:
             raise RuntimeError(f'{code}: 拿不到净值')
         _nav[code] = sorted((dt.datetime.fromtimestamp(x['x'] / 1000, TZ).strftime('%Y-%m-%d'), float(x['y'])) for x in json.loads(m.group(1)) if float(x['y']) > 0)
+        _nav[code] = [row for row in _nav[code] if row[0] <= CLOSE_DAY]
         if not _nav[code]:
             raise RuntimeError('没有可用基金净值')
     return _nav[code]
@@ -140,7 +142,7 @@ def revalue(data, markets):
         series = markets['series']
         if (proxy.get('type') == 'btc×usdcny' or h.get('class') == 'btc') and h.get('units') is not None:
             price, fx = series['btc']['points'], series['usdcny']['points']
-            if h.get('navDate', '') > price[-1][0]:
+            if price[-1][0] < h.get('navDate', '') <= CLOSE_DAY:
                 continue
             h['navDate'] = price[-1][0]
             fx_now = on(fx, h['navDate'])
@@ -204,8 +206,12 @@ def revalue(data, markets):
         totals[k] = r2(total)
 
     dates = [h['navDate'] for h in data['holdings'] if h.get('navDate')]
-    today = dt.datetime.now(TZ).date().isoformat()
-    data['asOf'] = max(data['asOf'], today)
+    today = CLOSE_DAY
+    if data['asOf'] > today:
+        if not data.get('source','').endswith('自动估值') or any(f.get('date','')>today for f in data['flows']) or any(t.get('date','')>today for a in data['accounts'].values() for t in a.get('trades',[])):
+            raise RuntimeError('存在收盘后手工记录，保留原快照')
+    data['asOf'] = today
+    print('VALUATION_CLOSE',today,'all priced holdings current' if all(h.get('navDate',today)==today for h in data['holdings']) else 'some NAVs have publication lag')
     month, total = data['asOf'][:7], r2(sum(totals.values()))
     if data['monthly'] and data['monthly'][-1][0] == month:
         data['monthly'][-1][1] = total
@@ -1183,7 +1189,13 @@ def update(a):
     before = {k: r2(sum(h['amount'] for h in data['holdings'] if h['account'] == k) + v.get('cash', 0)) for k, v in data['accounts'].items()}
     with open(os.path.join(ROOT, 'src/data/markets.json'), encoding='utf-8') as f:
         markets = json.load(f)
-    archive.append(deepcopy(data))
+    for item in markets['series'].values():
+        item['points'] = [p for p in item['points'] if p[0]<=CLOSE_DAY]
+    if markets['series']['btc']['points'][-1][0] < CLOSE_DAY:
+        raise RuntimeError('等待完整 BTC 日线')
+    archive = [s for s in archive if s['asOf']<=CLOSE_DAY]
+    if data['asOf']<=CLOSE_DAY:
+        archive.append(deepcopy(data))
     totals, total, notes = revalue(data, markets)
     audit = {'days': {}, 'trades': []}
     problems = rebuild_history(data, archive, markets, audit)
@@ -1280,7 +1292,7 @@ console.log(JSON.stringify([split,weekly,series.map(p=>[p.date,p.v,p.r,p.cum])])
     }
     print("LEDGER_CHECK " + " ".join(k+('=OK' if ok else '=CHECK') for k,ok in checks.items()))
     if not all(checks.values()):
-        print('::warning::存在尚未核实的账户口径，请检查 LEDGER_CHECK')
+        raise RuntimeError('账户核验未通过')
     if a.out:
         with open(a.out, 'w', encoding='utf-8') as f:
             json.dump(data, f, ensure_ascii=False, indent=1)

@@ -17,8 +17,10 @@ try { previous = JSON.parse(await readFile(outPath, 'utf8')); } catch {}
 
 const fmtDate = (ts) => new Date(ts * 1000).toISOString().slice(0, 10);
 
-async function fromYahoo(symbol, adjusted = false) {
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=10y&interval=1d`;
+const cutoff = new Date(Date.now() - 16*3600000).toISOString().slice(0,10);
+for (const item of Object.values(previous.series)) item.points=item.points.filter(([d])=>d<=cutoff);
+async function fromYahoo(symbol, adjusted = false, span='10y') {
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${span}&interval=1d`;
   const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (personal-website data fetcher)' } });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const json = await res.json();
@@ -32,8 +34,20 @@ async function fromYahoo(symbol, adjusted = false) {
     const v = closes[i];
     if (typeof v === 'number' && Number.isFinite(v)) points.push([fmtDate(ts), Math.round(v * 1e4) / 1e4]);
   });
-  if (points.length < 20) throw new Error('too few points');
-  return points;
+  if (points.length < (span==='10y'?20:2)) throw new Error('too few points');
+  const history = new Map(points.filter(([d,v])=>d<=cutoff && v>0));
+  if(span==='10y' && !history.has(cutoff) && !symbol.endsWith('.SS') && !symbol.endsWith('.SZ')){
+    for(const range of ['1mo','5d','3mo']){
+      try{
+        const recent=await fromYahoo(symbol,adjusted,range);
+        const overlap=recent.filter(([d])=>history.has(d)).slice(-2);
+        if(overlap.length!==2 || overlap.some(([d,v])=>Math.abs(history.get(d)/v-1)>.0001))continue;
+        for(const [d,v] of recent)if(!history.has(d))history.set(d,v);
+        if(history.has(cutoff))break;
+      }catch(e){console.warn(symbol,range,e.message)}
+    }
+  }
+  return [...history].sort(([a],[b])=>a.localeCompare(b));
 }
 
 // 确定性的伪随机，让示例数据每次生成都一样
@@ -80,7 +94,7 @@ for (const s of config.series) {
     const last=previous.series[s.id]?.points?.at(-1);
     if(!demo && last && points.at(-1)[0]<last[0])throw new Error('source regressed');
     out.series[s.id] = { points };
-    console.log(`ok   ${s.id} (${points.length} points)`);
+    console.log(`ok   ${s.id} (${points.length} points through ${points.at(-1)[0]})`);
   } catch (e) {
     failed++;
     console.error(`FAIL ${s.id}: ${e.message}`);
