@@ -1,0 +1,47 @@
+name: Check public index data
+on:
+  push:
+    branches: [check/000985-calc]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q akshare lxml
+      - run: |
+          python -u - <<'PY'
+          import akshare as ak,requests,json,time,math,collections
+          f=ak.index_stock_cons_csindex(symbol='000985')
+          codes=[('sh' if c[0]=='6' else 'sz' if c[0] in '03' else 'bj')+c for c in f['成分券代码'].astype(str).str.zfill(6)]
+          print('LIVE',len(codes),collections.Counter(c[:2] for c in codes))
+          def quotes(codes):
+              session=requests.Session()
+              for i in range(0,len(codes),250):
+                  batch=codes[i:i+250]
+                  r=session.get('https://qt.gtimg.cn/q='+','.join(batch),timeout=16)
+                  r.raise_for_status()
+                  for line in r.content.decode('gbk',errors='replace').split(';'):
+                      if '="' not in line:continue
+                      k,s=line.strip().split('="',1)
+                      row=s.strip('"').split('~')
+                      if len(row)>46 and k[2:] in batch:yield k[2:],row
+                  time.sleep(1)
+          rows=dict(quotes(codes+['sh000985']))
+          print('QUOTE',len(rows),rows.get('sh000985',['']*4)[3],list(set(codes)-set(rows))[:10])
+          print('FIELDS',[(i,v) for i,v in enumerate(next(iter(rows.values()))) if i>38])
+          print('DATES',collections.Counter(v[30][:8] for v in rows.values()).most_common(6))
+          a=[]
+          for c in codes:
+              if c not in rows:continue
+              r=rows[c]
+              try:a.append((float(r[45]),float(r[46]),r[30][:8],c))
+              except:pass
+          for b in (a,[x for x in a if x[1]>0]):
+              mv=sum(x for x,p,d,c in b if p)
+              net=sum(x/p for x,p,d,c in b if p)
+              print('PB',len(b),sum(1 for x,p,d,c in b if not p),mv,net,mv/net)
+          print('LAG',[(c,d) for x,p,d,c in a if d<'20261225'][:10])
+          PY
