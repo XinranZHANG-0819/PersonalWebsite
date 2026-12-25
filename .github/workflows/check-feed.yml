@@ -1,0 +1,36 @@
+name: Check public index data
+on:
+  push:
+    branches: [check/market-pb-1225]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q akshare lxml
+      - run: |
+          python -u - <<'PY'
+          import akshare as ak,requests,sys,json
+          sys.path.insert(0,'scripts')
+          import research_feed as f
+          try:
+              data=f.public_table('000985')
+              print("LIVE",sorted(data.items())[-4:])
+          except Exception as e:print("LIVE",type(e).__name__,str(e)[:140],getattr(e,"headers",{}).get("Retry-After"))
+          try:
+              from types import FunctionType
+              fn=ak.stock_index_pb_lg
+              print('selectors',str(fn.__code__.co_consts)[:650])
+              if '000985.SH' not in fn.__code__.co_consts:
+                  fn=FunctionType(fn.__code__.replace(co_consts=tuple('000985.SH' if x=='000300.SH' else x for x in fn.__code__.co_consts)),fn.__globals__)
+              df=fn(symbol='沪深300' if '000985.SH' not in ak.stock_index_pb_lg.__code__.co_consts else '中证全指')
+              print('LEG',df.tail(5).to_string(index=False))
+          except Exception as e:print('LEG',type(e).__name__,str(e)[:100])
+          try:
+              df=ak.stock_zh_index_value_csindex(symbol='000985')
+              print('CSI',df.tail(4).to_string(index=False))
+          except Exception as e:print('CSI',type(e).__name__,str(e)[:100])
+          PY
