@@ -6,6 +6,9 @@ import { quotes, arrow, fmt, isDemo, updatedAt, fetchedAtBeijing } from '../lib-
 
 import {snapshot} from '../scripts/strategy.mjs';
 const plan=snapshot(markets,history);
+const computedPB:Record<string,number>=(history as any).wideComputed??{};
+const quotePB=(await import('../data/pb-window.json')).default.wide.at(-1);
+const pbLabel=quotePB ? (computedPB[quotePB[0]]!=null ? '成分股汇总 PB ≈ ' : '理杏仁 PB ') + Number(quotePB[1]).toFixed(3) : '';
 const readings:Record<string,string>={
   'cn-stock':plan.rows[0][4],growth:plan.rows[2][4],temp:plan.rows[1][4],
   'us-stock':plan.us,btc:plan.btc,gold:'持有'
@@ -119,6 +122,7 @@ const charts = Object.fromEntries(cards.filter((x) => x.chart).map((x) => [x.id,
           {!s.chart && <p class="nodata">暂无免费数据源，待接入</p>}
           <div class="bottom">
             {m && <div>{s.id==='us-stock'?'纳斯达克100':m.name} · {m.points.at(-1)?.[0]}</div>}
+            {s.id==='cn-stock' && quotePB && <div>{quotePB[0]} · {pbLabel}</div>}
             {c.spec && <div>{c.spec.label} · {last ? last[0]+(readings[s.id]?' · '+fmtN(last[1],c.spec.decimals??2)+(c.spec.suffix||''):'') : '待更新'}</div>}
             <div class="rd"><div class="reading mono">{readings[s.id] ?? (last ? fmtN(last[1],c.spec.decimals??2)+(c.spec.suffix||'') : c.spec?'待更新':heads[s.id]?.value)}</div></div>
           </div>

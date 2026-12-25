@@ -19,7 +19,7 @@ def lx(code, start, end, key):
     return {row['date'][:10]:float(row[key]) for row in obj['data']
             if row['stockCode']==code and row.get(key) is not None}
 
-def public_table(code, browser=False):
+def public_table(code):
     from lxml import html
     url,title={
         '399006':('sz/399006/399006/fundamental/valuation/pb?metrics-type=median','历史市净率(中位数)'),
@@ -27,21 +27,8 @@ def public_table(code, browser=False):
     }[code]
     req=Request('https://www.lixinger.com/equity/index/detail/'+url,
                 headers={'User-Agent':'Mozilla/5.0 (personal investment tracker)','Accept-Language':'zh-CN'})
-    if browser:
-        from playwright.sync_api import sync_playwright
-        with sync_playwright() as pw:
-            chrome=pw.chromium.launch(channel='chrome',headless=True)
-            try:
-                page=chrome.new_page(locale='zh-CN')
-                response=page.goto(req.full_url,wait_until='domcontentloaded',timeout=30000)
-                if not response or not response.ok:raise ValueError('page HTTP '+str(response.status if response else 'none'))
-                page.locator('table tr td').first.wait_for(timeout=10000)
-                doc=html.fromstring(page.content())
-            finally:
-                chrome.close()
-    else:
-        with urlopen(req,timeout=20) as f:
-            doc=html.fromstring(f.read().decode('utf-8'))
+    with urlopen(req,timeout=20) as f:
+        doc=html.fromstring(f.read().decode('utf-8'))
     text=''.join(doc.text_content().split()).replace('（','(').replace('）',')')
     if title not in text or code not in text:raise ValueError('unconfirmed metric')
     values={}
@@ -132,6 +119,59 @@ def save_legu(data,rows,prices,cutoff):
     print('LEGUPB 399006.SZ',latest,valid[latest],'matched',len(overlap),'month ends',len(completed))
 
 
+def computed_tail(window,days,expected,closes,book):
+    tail=list(window)
+    ranks=[]
+    for d in sorted(day for day in days if window[-1][0]<day<=expected):
+        row=book[d]
+        if not 4500<row['count']<9000 or abs(row['close']-closes[d])>.02:
+            raise ValueError('CSI universe or close mismatch '+d)
+        v=row['pb']
+        if not math.isfinite(v) or not 0<v<20 or abs(row['cap']/row['equity']-v)>.000501:
+            raise ValueError('invalid aggregate '+d)
+        if abs(v/tail[-1][1]-1)>.15:raise ValueError('PB jump '+d)
+        tail=tail[1:]+[[d,v]]
+        ranks.append([d,round(100*sum(x<=v for _,x in tail)/N,2)])
+    return tail,ranks
+
+def update_wide(windows,data,days,archive,closes):
+    import csi_pb
+    window=windows['wide']
+    if len(window)!=N or window[-1][0]!=data['wide'][-1][0]:raise ValueError('invalid starting window')
+    expected=max(days)
+    if window[-1][0]==expected:
+        print('000985 already verified',window[-1])
+        return
+    if expected not in closes:raise ValueError('missing 000985 market close')
+    sources=(['api'] if os.getenv('LIXINGER_TOKEN') else [])+['html','constituents','archive']
+    book=csi_pb.read()
+    for source in sources:
+        try:
+            if source=='constituents':
+                if expected not in book:book=csi_pb.collect(expected)
+                tail,extra=computed_tail(window,days,expected,closes,book)
+            else:
+                if source=='api':fresh=lx('000985',window[-30][0],expected,'pb.mcw')
+                elif source=='archive':fresh=archive
+                else:fresh=public_table('000985')
+                if expected not in fresh:continue
+                tail,extra=extend(window,fresh,days,expected)
+            if not extra or tail[-1][0]!=expected:raise ValueError('date mismatch')
+            print('000985 PB verified',source,tail[-1],extra[-1],len(extra),'new sessions')
+            for d,pb in tail[-len(extra):]:
+                if d in book and source!='constituents':
+                    delta=round(book[d]['pb']-pb,6)
+                    print('000985 comparison',d,book[d]['pb'],pb,delta)
+                    if abs(delta)>.002:print('::warning::000985 provider discrepancy',d,delta)
+                if source=='constituents':
+                    data.setdefault('wideComputed',{})[d]=pb
+                    if d in archive:print('000985 independent reference',d,archive[d],pb)
+            windows['wide']=tail
+            data['wide'].extend(extra)
+            return
+        except Exception as exc:
+            print('::warning::000985',source,type(exc).__name__,getattr(exc,'code',''),str(exc)[:90] if isinstance(exc,ValueError) and source!='api' else '')
+
 def update(calendar):
     if calendar is None: return
     days=set(calendar)
@@ -163,28 +203,8 @@ def update(calendar):
         existing.update({d:v for d,v in fresh.items() if d in days and d<=today.isoformat()})
         data['medianPb']=[list(x) for x in sorted(existing.items())]
     except Exception as e:print('::warning::399006',type(e).__name__,str(e)[:80])
-    window=windows['wide']
-    assert len(window)==N and window[-1][0]==data['wide'][-1][0]
-    expected=max(days)
-    sources=(['api'] if os.getenv('LIXINGER_TOKEN') else [])+['html','browser','archive']
-    for source in sources:
-        try:
-            if source=='api':
-                fresh=lx('000985',window[-30][0],expected,'pb.mcw')
-            elif source=='archive':
-                fresh=cached('wide')
-            else:
-                fresh=public_table('000985',source=='browser')
-            if expected not in fresh:raise ValueError('latest available '+str(max(fresh,default=None)))
-            tail,extra=extend(window,fresh,days,expected)
-            if tail[-1][0]!=expected:raise ValueError('date mismatch')
-            windows['wide']=tail
-            data['wide'].extend(extra)
-            print('000985 PB verified',source,tail[-1],data['wide'][-1],len(extra),'new sessions')
-            if max(fresh)>expected:print('000985 later observation excluded',max(fresh),fresh[max(fresh)])
-            break
-        except Exception as exc:
-            print('::warning::000985',source,type(exc).__name__,getattr(exc,'code',''),str(exc)[:90] if isinstance(exc,ValueError) and source!='api' else '')
+    closes=dict(json.loads((ROOT/'markets.json').read_text())['series']['sh000985']['points'])
+    update_wide(windows,data,days,cached('wide'),closes)
     # A separate daily median history must span the full six-year lookback.
     if os.getenv('LIXINGER_TOKEN'):
         try:
@@ -226,7 +246,8 @@ def update(calendar):
 
 if __name__=='__main__':
     m=json.loads((ROOT/'markets.json').read_text())['series']
-    calendar=[d for d,v in m['sh000300']['points']]
+    cutoff=(datetime.now(timezone(timedelta(hours=8))).date()-timedelta(days=1)).isoformat()
+    calendar=[d for d,v in m['sh000300']['points'] if d<=cutoff]
     update(calendar)
     values=json.loads((ROOT/'strategy-ranks.json').read_text())
     today=datetime.now(timezone(timedelta(hours=8)))

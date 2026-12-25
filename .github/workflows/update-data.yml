@@ -17,8 +17,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: claude/nifty-einstein-12pt6v
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      - run: python3 tests/test_csi_pb.py
       - run: node scripts/fetch-data.mjs
         continue-on-error: true
       - uses: actions/setup-python@v5
@@ -40,6 +43,7 @@ jobs:
           HAOMAI_CSV_URL: ${{ secrets.HAOMAI_CSV_URL }}
         run: python scripts/research_feed.py
       - name: 续算含 BTC 五资产逐日理论净值
+        if: always() && !cancelled()
         continue-on-error: true
         timeout-minutes: 4
         run: |
@@ -48,10 +52,11 @@ jobs:
       - name: 提交有变化的数据
         if: always() && !cancelled()
         run: |
-          if [ -n "$(git status --porcelain src/data)" ]; then
+          if [ -n "$(git status --porcelain src/data scripts/csi-pb-closes.json)" ]; then
             git config user.name "data-bot"
             git config user.email "data-bot@users.noreply.github.com"
             git add src/data
+            if test -f scripts/csi-pb-closes.json; then git add scripts/csi-pb-closes.json; fi
             git commit -m "chore: 更新行情数据"
             git push
           fi
