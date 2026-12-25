@@ -1,0 +1,29 @@
+name: Check public index data
+on:
+  push:
+    branches: [check/market-pb-public-1225]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q akshare lxml
+      - run: |
+          python -u - <<'PY'
+          import akshare as ak,requests,sys,json
+          try:
+              df=ak.index_value_csindex(symbol='000985')
+              print('LIVE CSI',df.tail(5).to_string(index=False))
+          except Exception as e:print('LIVE CSI',type(e).__name__,str(e)[:100])
+          print('OPTIONS',[i for i in dir(ak) if 'index' in i and ('value' in i or 'valuation' in i or 'pb' in i)])
+          for url in ['https://www.etf.cn/compare/valuation-000985.html','https://r.jina.ai/https://www.lixinger.com/equity/index/detail/sh/000985/985/fundamental/valuation/pb']:
+              try:
+                  r=requests.get(url,timeout=45)
+                  r.encoding='utf8'
+                  print('PUBLIC',url,r.status_code,len(r.content),r.text[:160])
+                  for l in [l for l in r.text.splitlines() if any(v in l for v in ['2026-12-2','总市值加权','数据来源'])][:10]:print(l[:145])
+              except Exception as e:print(type(e).__name__)
+          PY
