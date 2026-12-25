@@ -64,21 +64,7 @@ export async function onRequestPut({ request, env }) {
     if (result) return fail(result);
     return saveSnapshot(db, previous, old, d);
   }
-  if (!bySession && old && d.asOf < old.asOf) {
-    // One-time transition from the Dec 25 run-date snapshot to the Dec 24 close.
-    // Keep the old snapshot in history and retain the version and ledger checks.
-    const closeMigration = !byLegacy && version && old.asOf === '2026-12-25' &&
-      d.asOf === '2026-12-24' && Date.now() < Date.parse('2026-12-26T00:00:00+08:00') &&
-      old.source?.startsWith('2026-12-25 自动估值') && d.source?.startsWith('2026-12-24 自动估值') &&
-      JSON.stringify(old.flows) === JSON.stringify(d.flows) &&
-      old.flows.every(f => f.date <= d.asOf) &&
-      Object.keys(old.accounts).every(k => {
-        const trades = old.accounts[k].trades || [];
-        return trades.every(t => !t.date || t.date <= d.asOf) &&
-          JSON.stringify(trades) === JSON.stringify(d.accounts[k]?.trades || []);
-      });
-    if (!closeMigration) return privJson({ error: 'older snapshot' }, 409);
-  }
+  if (!bySession && old && d.asOf < old.asOf) return privJson({ error: 'older snapshot' }, 409);
   const ids = new Set(ledgerIds(d));
   const previousIds = ledgerIds(old);
   if (previousIds.length && (!version || previousIds.some((id) => !ids.has(id)))) {
