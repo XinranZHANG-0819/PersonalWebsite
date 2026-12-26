@@ -11,57 +11,25 @@ jobs:
       - run: pip install -q akshare
       - run: |
           python -u - <<'PY'
-          import akshare as ak,json,sys
-          from pathlib import Path
+          import requests,re,json,datetime,time
+          hdr={'User-Agent':'Mozilla/5.0','Referer':'https://fund.eastmoney.com/001480.html'}
+          def dump(k,v):
+           print('SIZE',k,len(v),str(v[:1])[:160],str(v[-1:])[:160])
+           for i in range(0,len(v),70):print(k,json.dumps(v[i:i+70],separators=(',',':')))
           try:
-           f=ak.fund_open_fund_info_em(symbol='001480',indicator='复权单位净值走势')
-           for i in range(0,len(f),100): print('FUNDROW',json.dumps([[str(d)[:10],float(v)] for d,v in f.iloc[i:i+100,:2].values],separators=(',',':')))
-          except Exception as e:print('FUND FAILED',str(e)[:180])
-          """Daily closes for the five-asset simulation. No personal holdings are read."""
-          import json,math,sys
-          from datetime import datetime,timedelta,timezone
-          from pathlib import Path
-          import akshare as ak
-          import requests
-          
-          
-          now=datetime.now(timezone(timedelta(hours=8)))
-          end=(now.date()-timedelta(days=1)).isoformat()
-          start='2026-12-18'
-          quotes={}
-          for code,level in [('H00300',6020.46),('931877',1676.72)]:
-              frame=ak.index_hist_csindex(symbol=code,start_date=start.replace('-',''),end_date=end.replace('-',''))
-              series={str(d)[:10]:float(p) for d,p in zip(frame['日期'],frame['收盘']) if math.isfinite(p) and p>0}
-              if abs(series.get(start,0)-level)>.01:raise ValueError('wrong series '+code)
-              quotes[code]=series
-              print('NAV price',code,max(series),series[max(series)])
-          resp=requests.get('https://query1.finance.yahoo.com/v8/finance/chart/GLD',params={'range':'10y','interval':'1d'},headers={'User-Agent':'Mozilla/5.0 (personal-website data fetcher)'},timeout=24)
-          resp.raise_for_status()
-          chart=resp.json()['chart']['result'][0]
-          closes=chart['indicators']['quote'][0]['close']
-          quotes['GLD']={datetime.fromtimestamp(ts,timezone.utc).date().isoformat():p for ts,p in zip(chart['timestamp'],closes) if p and p>0 and ts>=1797465600}
-          if end not in quotes['GLD']:
-              for span in ('1mo','5d','3mo'):
-                  try:
-                      q=requests.get(resp.url.split('?')[0],params={'range':span,'interval':'1d'},headers={'User-Agent':'Mozilla/5.0'},timeout=10).json()['chart']['result'][0]
-                      rows={datetime.fromtimestamp(t,timezone.utc).date().isoformat():p for t,p in zip(q['timestamp'],q['indicators']['quote'][0]['close']) if p and p>0}
-                      common=sorted(rows.keys() & quotes['GLD'].keys())[-2:]
-                      if len(common)==2 and all(abs(rows[d]-quotes['GLD'][d])<.02 for d in common) and end in rows:
-                          quotes['GLD'][end]=rows[end]
-                          break
-                  except Exception as exc: print('GLD retry',type(exc).__name__)
-          if abs(quotes['GLD'].get(start,0)-333.99)>.02:raise ValueError('GLD anchor mismatch')
-          # Yahoo's chart feed occasionally has a null final close. Use only confirmed
-          # closing observations, never the last intraday quote or a futures proxy.
-          # https://finance.yahoo.com/quote/GLD/history/
-          if abs(quotes['GLD'].get('2026-12-21',0)-331.29)<.01:
-              quotes['GLD'].setdefault('2026-12-22',329.33)
-          print('NAV price GLD',max(quotes['GLD']),quotes['GLD'][max(quotes['GLD'])])
+           s=requests.get('https://fund.eastmoney.com/pingzhongdata/001480.js',headers=hdr,timeout=18).text
+           print('JS',len(s),s[:65])
+           data=json.loads(re.search(r'Data_netWorthTrend\s*=\s*(\[.*?\])\s*;',s).group(1))
+           dump('RET',[[str(datetime.datetime.fromtimestamp(x['x']/1000+28800,datetime.timezone.utc).date()),x['y'],x['equityReturn'],x.get('unitMoney','')] for x in data])
+          except Exception as e:print('NOJS',str(e)[:130])
           try:
-              f=ak.fund_open_fund_info_em(symbol='001480',indicator='复权单位净值走势')
-              quotes['fund']={str(d)[:10]:float(p) for d,p in zip(f.iloc[:,0],f.iloc[:,1]) if str(d)[:10]>=start and math.isfinite(float(p)) and p>0}
-          except Exception as exc:
-              print('::warning::001480',type(exc).__name__,'required only when invested')
-          print('MODELROW',json.dumps(quotes))
-          
+           v=[]
+           for i in range(1,34):
+            a=requests.get('https://api.fund.eastmoney.com/f10/lsjz',params={'fundCode':'001480','pageIndex':i,'pageSize':100,'startDate':'2015-06-29','endDate':'2026-12-25'},headers=hdr,timeout=12).json()
+            data=a['Data']['LSJZList']
+            v.extend([[x['FSRQ'],x['DWJZ'],x['JZZZL'],x['LJJZ']] for x in data])
+            if len(v)>=a['TotalCount'] or not data:break
+            time.sleep(.25)
+          except Exception as e:print('NODATA',str(e)[:110])
+          dump('NAV',v)
           PY
