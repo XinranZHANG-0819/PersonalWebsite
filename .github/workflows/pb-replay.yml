@@ -46,24 +46,12 @@ jobs:
                           row=s.strip('"').split('~')
                           if len(row)>46 and k[2:] in batch and row[2]==k[4:]:
                               yield k[2:],row
-                      if d=='2026-12-25':base=pairs
-              if len(pairs)!=5210:continue
-              scale={k:pairs[k][0]/base[k][0] for k in codes}
-              def aggregate(digits):
-                  cap=eq=0
-                  for k in sorted(codes):
-                      m=float(qt[k][45])*scale[k]
-                      p=float(qt[k][46])*scale[k]
-                      if digits:p=round(p,digits) or p
-                      cap+=m
-                      eq+=m/p
-                  return round(cap/eq,7)
-              print('REPLAY',d,aggregate(None),aggregate(2),aggregate(3),sum(1 for k in codes if abs(pairs[k][0]/pairs[k][1]/(base[k][0]/base[k][1])-1)>.0001))
-              time.sleep(.4)
+                      time.sleep(.6)
           
           
           symbols=[('sh' if c[0]=='6' else 'sz' if c[0] in '03' else 'bj')+c for c in sorted(codes)]
           qt={k[2:]:v for k,v in quotes(symbols)}
+          if len(qt)<5210:qt.update({k[2:]:v for k,v in quotes([s for s in symbols if s[2:] not in qt])})
           print('SNAPSHOT',len(qt),set(r[30][:8] for r in qt.values()),sum(float(r[45]) for r in qt.values()),sum(float(r[45])/float(r[46]) for r in qt.values()),[v[46] for v in list(qt.values())[:10]])
           assert len(qt)==5210 and all(v[30][:8]=='20261225' for v in qt.values())
           for d in ['2026-12-25','2026-12-24','2026-12-23','2026-12-22','2026-12-21','2026-12-18','2026-12-16','2026-12-14']:
@@ -78,5 +66,18 @@ jobs:
               cap=sum(m for m,p in pairs.values())
               eq=sum(m/p for m,p in pairs.values())
               print('RESULT',d,len(pairs),cap,eq,cap/eq,round(cap/eq,3),sum(p<0 for m,p in pairs.values()),sorted(codes-pairs.keys())[:24])
-              time.sleep(1)
+              if d=='2026-12-25':base=pairs
+              if len(pairs)!=5210:continue
+              scale={k:pairs[k][0]/base[k][0] for k in codes}
+              def aggregate(digits):
+                  cap=eq=0
+                  for k in sorted(codes):
+                      m=float(qt[k][45])*scale[k]
+                      p=float(qt[k][46])*scale[k]
+                      if digits:p=round(p,digits) or p
+                      cap+=m
+                      eq+=m/p
+                  return round(cap/eq,7)
+              print('REPLAY',d,aggregate(None),aggregate(2),aggregate(3),sum(1 for k in codes if abs(pairs[k][0]/pairs[k][1]/(base[k][0]/base[k][1])-1)>.0001))
+              time.sleep(.4)
           PY
