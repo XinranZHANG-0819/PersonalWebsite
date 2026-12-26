@@ -25,8 +25,50 @@ jobs:
                       print('ERR',host,r.status_code,r.text[:180])
                   except Exception as e:print('ERR',host,str(e)[:130])
               raise ValueError('no rows')
+          """Public CSI All Share constituents and Tencent closing quotes. No portfolio data."""
+          import json, math, time
+          from datetime import datetime, date, timezone, timedelta
+          from pathlib import Path
+          
+          ARCHIVE = Path(__file__).with_name('csi-pb-closes.json')
+          BJ = timezone(timedelta(hours=8))
+          
+          def quotes(codes):
+              import requests
+              with requests.Session() as session:
+                  for i in range(0,len(codes),250):
+                      batch=codes[i:i+250]
+                      r=session.get('https://qt.gtimg.cn/q='+','.join(batch),timeout=20)
+                      r.raise_for_status()
+                      for line in r.content.decode('gbk',errors='replace').split(';'):
+                          if '="' not in line:continue
+                          k,s=line.strip().split('="',1)
+                          row=s.strip('"').split('~')
+                          if len(row)>46 and k[2:] in batch and row[2]==k[4:]:
+                              yield k[2:],row
+                      if d=='2026-12-25':base=pairs
+              if len(pairs)!=5210:continue
+              scale={k:pairs[k][0]/base[k][0] for k in codes}
+              def aggregate(digits):
+                  cap=eq=0
+                  for k in sorted(codes):
+                      m=float(qt[k][45])*scale[k]
+                      p=float(qt[k][46])*scale[k]
+                      if digits:p=round(p,digits) or p
+                      cap+=m
+                      eq+=m/p
+                  return round(cap/eq,7)
+              print('REPLAY',d,aggregate(None),aggregate(2),aggregate(3),sum(1 for k in codes if abs(pairs[k][0]/pairs[k][1]/(base[k][0]/base[k][1])-1)>.0001))
+              time.sleep(.4)
+          
+          
+          symbols=[('sh' if c[0]=='6' else 'sz' if c[0] in '03' else 'bj')+c for c in sorted(codes)]
+          qt={k[2:]:v for k,v in quotes(symbols)}
+          print('SNAPSHOT',len(qt),set(r[30][:8] for r in qt.values()),sum(float(r[45]) for r in qt.values()),sum(float(r[45])/float(r[46]) for r in qt.values()),[v[46] for v in list(qt.values())[:10]])
+          assert len(qt)==5210 and all(v[30][:8]=='20261225' for v in qt.values())
           for d in ['2026-12-25','2026-12-24','2026-12-23','2026-12-22','2026-12-21','2026-12-18','2026-12-16','2026-12-14']:
-              a=fetch(d,1)
+              try:a=fetch(d,1)
+              except Exception:continue
               rows=a['data']
               print('DATA',d,len(rows),a['pages'],str(rows[0])[:800] if d.endswith('25') else '')
               for page in range(2,min(a['pages']+1,12)):
