@@ -119,7 +119,7 @@ const charts = Object.fromEntries(cards.filter((x) => x.chart).map((x) => [x.id,
           {!s.chart && <p class="nodata">暂无免费数据源，待接入</p>}
           <div class="bottom">
             {m && <div>{s.id==='us-stock'?'纳斯达克100':m.name} · {m.points.at(-1)?.[0]}</div>}
-            {c.spec && <div>{c.spec.label} · {last ? last[0]+(readings[s.id]?' · '+fmtN(last[1],c.spec.decimals??2)+(c.spec.suffix||''):'') : '待更新'}</div>}
+            {c.spec && <div data-comparison={s.id==='us-stock'?'spx':undefined} hidden={s.id==='us-stock'}>{c.spec.label} · {last ? last[0]+(readings[s.id]?' · '+fmtN(last[1],c.spec.decimals??2)+(c.spec.suffix||''):'') : '待更新'}</div>}
             <div class="rd"><div class="reading mono">{readings[s.id] ?? (last ? fmtN(last[1],c.spec.decimals??2)+(c.spec.suffix||'') : c.spec?'待更新':heads[s.id]?.value)}</div></div>
           </div>
         </article>
@@ -236,7 +236,10 @@ const charts = Object.fromEntries(cards.filter((x) => x.chart).map((x) => [x.id,
       const m = mk[c.main];
       const panels: any[] = [{ label: id==='us-stock'?'纳斯达克100':m.name, points: m.points, decimals: m.decimals, prefix: m.prefix, suffix: m.suffix, color: 'var(--accent)', height: ['growth','cn-stock','temp'].includes(id)?288:210, area: true, caption: false }];
       if (c.bands) { panels[0].bands = c.bands.halvings.map((h: string) => [addMonths(h, -c.bands.before), addMonths(h, c.bands.after)]); panels[0].bandLabel = c.bands.label; }
-      if (c.ind && c.spec) panels.push({ label: c.spec.label, sparse: id==="growth", points: c.ind, decimals: c.spec.decimals, suffix: c.spec.suffix, color: 'var(--series2)', height: 210, overlay: true, domain: c.spec.domain, ticks: c.spec.ticks, refs: c.spec.refs });
+      const showComparison = id !== 'us-stock' || days !== 7;
+      const comparison = card.querySelector<HTMLElement>('[data-comparison="spx"]');
+      if (comparison) comparison.hidden = !showComparison;
+      if (showComparison && c.ind && c.spec) panels.push({ label: c.spec.label, sparse: id==="growth", points: c.ind, decimals: c.spec.decimals, suffix: c.spec.suffix, color: 'var(--series2)', height: 210, overlay: true, domain: c.spec.domain, ticks: c.spec.ticks, refs: c.spec.refs });
       const note = box.querySelector('.nodata');
       box.textContent = '';
       if (note) box.appendChild(note);
@@ -246,7 +249,7 @@ const charts = Object.fromEntries(cards.filter((x) => x.chart).map((x) => [x.id,
       const st = mountChart(holder, panels, days, { L: narrow ? 58 : 66, R: narrow ? 44 : 50 });
       if(st){
         setReturn(card,m.kind,st.first,st.last);
-        if(id==='us-stock'&&c.ind){
+        if(id==='us-stock' && showComparison && c.ind){
           const pair=c.ind.filter(([d])=>d>=st.firstDate&&d<=st.lastDate);
           const out=card.querySelector('[data-ret]')!;
           if(pair.length>1){
