@@ -228,6 +228,17 @@ def patch_markets():
                     m["series"][sid]["points"]=kept
                     changed+=1
                 known=dict(kept)
+                # Use the independently archived index quote if it covers every missing session.
+                import csi_pb
+                book=csi_pb.read()
+                needed=[d for d,v in m['series']['sh000300']['points'] if max(known)<d<=cutoff]
+                if needed and all(d in book and book[d]['close']>0 and book[d]['count']>4500 for d in needed):
+                    if all(abs(known[d]-book[d]['close'])<=.02 for d in known.keys() & book.keys()):
+                        kept.extend([[d,book[d]['close']] for d in needed])
+                        m['series'][sid]['points']=kept
+                        print('000985 archived close',kept[-1])
+                        changed+=1
+                        continue
                 if known and max(known)==cutoff:
                     print("000985 confirmed through",max(known),known[max(known)])
                     continue
@@ -235,7 +246,7 @@ def patch_markets():
                     try:
                         if source=="csindex":
                             start=(now.date()-timedelta(days=60)).strftime("%Y%m%d")
-                            df=ak.stock_zh_index_hist_csindex(symbol="000985",start_date=start,end_date=cutoff.replace("-",""))
+                            df=ak.index_hist_csindex(symbol="000985",start_date=start,end_date=cutoff.replace("-",""))
                             df=df.rename(columns={"日期":"date","收盘":"close","收盘点位":"close"})
                         else:
                             df=ak.index_zh_daily_em(symbol=sym)

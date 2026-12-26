@@ -6,6 +6,9 @@ on:
     # Retry off the hour at 06:17 and 07:13 Beijing. Read HEAD after acquiring the lock.
     - cron: '17 22 * * *'
     - cron: '13 23 * * *'
+    # The BTC UTC close is only final after 08:00 Beijing. Retry delayed publications.
+    - cron: '37 0 * * *'
+    - cron: '23 3 * * *'
   push:
     branches: [claude/nifty-einstein-12pt6v]
     paths: ['scripts/theory_prices.py', 'scripts/theory-update.mjs', 'scripts/close-input.json', 'scripts/research_feed.py', 'scripts/howbuy.py', 'scripts/fetch-data.mjs', 'scripts/fetch_cn.py']

@@ -23,6 +23,7 @@ def chart():
             page.get_by_text('全部',exact=True).first.click(timeout=12000)
         body=result.value.json()['body']
         browser.close()
+    print('HOWBUY source date',body['marketTemperature']['marketTemperatureDate'])
     return parse(body)
 
 def parse(body):

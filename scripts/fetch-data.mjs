@@ -47,6 +47,22 @@ async function fromYahoo(symbol, adjusted = false, span='10y') {
       }catch(e){console.warn(symbol,range,e.message)}
     }
   }
+  if(symbol==='BTC-USD' && span==='10y' && !history.has(cutoff)){
+    // A completed final UTC hourly bar can precede the daily archive.
+    const end=Date.parse(cutoff+'T00:00:00Z')+86400000;
+    if(Date.now()>=end)try{
+      const resp=await fetch('https://query1.finance.yahoo.com/v8/finance/chart/BTC-USD?range=5d&interval=1h',
+        {headers:{'User-Agent':'Mozilla/5.0 (personal-website data fetcher)'}});
+      const bars=(await resp.json()).chart.result[0];
+      if(bars.meta.symbol!=='BTC-USD')throw Error('unexpected symbol');
+      const i=bars.timestamp.indexOf(end/1000-3600);
+      const last=bars.indicators.quote[0].close[i];
+      if(i>=0 && Number.isFinite(last)&&last>0 && bars.timestamp.at(-1)>=end/1000){
+        history.set(cutoff,Math.round(last*1e4)/1e4);
+        console.log('BTC-USD completed UTC hourly close',cutoff,last);
+      }
+    }catch(e){console.warn('BTC hourly:',e.message)}
+  }
   return [...history].sort(([a],[b])=>a.localeCompare(b));
 }
 
