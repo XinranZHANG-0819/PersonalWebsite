@@ -40,9 +40,16 @@ for(let k=1;k<calendar.length;k++){
   const choice=d<'2027-01-01'?'QQQ':momentum(m.series,d)?.prev;
   if(!choice)throw Error('missing US signal');
   const nextUs={QQQ:'qqqTR',SPY:'spyTR','中债':'bond'}[choice];
-  const rb=ratio('bond',d,prev),fx=ratio('usdcny',d,prev);
+  // NYSE published full closures through this model's March 2027 horizon.
+  const closedUS=['2026-12-25','2027-01-01','2027-01-18','2027-02-15','2027-03-26'].includes(d);
+  const fxDay=t=>Object.keys(prices.usdcny).filter(x=>x<=t).sort().at(-1);
+  const fxNow=fxDay(d),fxPrev=fxDay(prev);
+  if(!fxNow||!fxPrev||(!closedUS&&fxNow!==d))throw Error('missing USD/CNY close');
+  const rb=ratio('bond',d,prev),fx=ratio('usdcny',fxNow,fxPrev);
+  if(closedUS)console.log('NYSE closed',d,'FX date',fxNow);
   const usTrading=prices.spyTR[d]||prices.qqqTR[d]||prices.GLD[d];
   const usd=id=>{
+    if(closedUS && prices[id][prev]>0)return fx;
     if(!usTrading){
       if(Object.keys(prices[id]).sort().at(-1)<d)throw Error('pending US close');
       return fx;

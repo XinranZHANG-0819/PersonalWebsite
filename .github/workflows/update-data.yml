@@ -3,6 +3,9 @@ on:
   schedule:
     # UTC 22:00 = 次日北京时间 06:00。周六读取周五收盘，月初、年初共用本轮。
     - cron: '0 22 * * *'
+    # Retry off the hour at 06:17 and 07:13 Beijing. Read HEAD after acquiring the lock.
+    - cron: '17 22 * * *'
+    - cron: '13 23 * * *'
   push:
     branches: [claude/nifty-einstein-12pt6v]
     paths: ['scripts/theory_prices.py', 'scripts/theory-update.mjs', 'scripts/close-input.json', 'scripts/research_feed.py', 'scripts/howbuy.py', 'scripts/fetch-data.mjs', 'scripts/fetch_cn.py']
@@ -19,38 +22,65 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: claude/nifty-einstein-12pt6v
+      - name: 检查昨日行情、信号和理论组合是否已齐
+        id: freshness
+        if: github.event_name == 'schedule'
+        run: |
+          python3 - <<'PY'
+          from datetime import date, datetime, timezone, timedelta
+          import json,os
+          def read(key):
+              with open('src/data/'+key+'.json') as f:return json.load(f)
+          m=read('markets')
+          day=(datetime.now(timezone(timedelta(hours=8))).date()-timedelta(days=1)).isoformat()
+          end=lambda key:m['series'][key]['points'][-1][0]
+          cn=end('sh000300')
+          ranks=read('strategy-ranks')
+          ready=(not m.get('demo') and end('btc')==day and cn==end('sh000985')==end('sz399006')
+                 and (cn==day or (date.fromisoformat(day).weekday()>=5 and 0<=(date.fromisoformat(day)-date.fromisoformat(cn)).days<=2)) and read('theory')[-1][0]==cn and all(ranks[k][-1][0]==cn for k in ('wide','temp','leguCloses')))
+          print('Prior close',day,'already complete',ready)
+          if ready:
+              with open(os.environ['GITHUB_OUTPUT'],'a') as out:print('ready=yes',file=out)
+          PY
       - uses: actions/setup-node@v4
+        if: steps.freshness.outputs.ready != 'yes'
         with: { node-version: 22 }
       - run: python3 tests/test_csi_pb.py
+        if: steps.freshness.outputs.ready != 'yes'
       - run: node scripts/fetch-data.mjs
+        if: steps.freshness.outputs.ready != 'yes'
         continue-on-error: true
       - uses: actions/setup-python@v5
+        if: steps.freshness.outputs.ready != 'yes'
         with: { python-version: '3.12' }
       - name: 抓取 PB 分位与国内债净值（失败不影响其他数据）
+        if: steps.freshness.outputs.ready != 'yes'
         continue-on-error: true
         run: |
           pip install akshare pandas lxml
           python scripts/fetch_cn.py
       - name: 核对好买官方 H5 全历史及最新周五温度
+        if: steps.freshness.outputs.ready != 'yes'
         continue-on-error: true
         timeout-minutes: 3
         run: |
           pip install -q playwright
           python -u scripts/howbuy.py
       - name: 更新全指加权 PB、创业板中位数和好买温度，报告各项日期
+        if: steps.freshness.outputs.ready != 'yes'
         env:
           LIXINGER_TOKEN: ${{ secrets.LIXINGER_TOKEN }}
           HAOMAI_CSV_URL: ${{ secrets.HAOMAI_CSV_URL }}
         run: python scripts/research_feed.py
       - name: 续算含 BTC 五资产逐日理论净值
-        if: always() && !cancelled()
+        if: always() && !cancelled() && steps.freshness.outputs.ready != 'yes'
         continue-on-error: true
         timeout-minutes: 4
         run: |
           python scripts/theory_prices.py "$RUNNER_TEMP/model-prices.json"
           node scripts/theory-update.mjs "$RUNNER_TEMP/model-prices.json"
       - name: 提交有变化的数据
-        if: always() && !cancelled()
+        if: always() && !cancelled() && steps.freshness.outputs.ready != 'yes'
         run: |
           if [ -n "$(git status --porcelain src/data scripts/csi-pb-closes.json)" ]; then
             git config user.name "data-bot"
