@@ -1,0 +1,40 @@
+name: PB replay
+on:
+  push:
+    branches: [check/000985-history-1226]
+permissions: {}
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: pip install -q akshare
+      - run: |
+          python -u - <<'PY'
+          import akshare as ak,requests,time,math
+          f=ak.index_stock_cons_csindex(symbol='000985')
+          codes=set(f['成分券代码'].astype(str).str.zfill(6))
+          print('SET',len(codes),f['日期'].iloc[0])
+          def fetch(d,page):
+              for host in ['datacenter-web','datacenter']:
+                  try:
+                      p=dict(reportName='RPT_VALUEANALYSIS_DET',columns='ALL',filter=f"(TRADE_DATE='{d}')",pageNumber=page,pageSize=6000,sortColumns='SECURITY_CODE',sortTypes=1,source='WEB',client='WEB')
+                      r=requests.get('https://'+host+'.eastmoney.com/api/data/v1/get',params=p,timeout=12)
+                      js=r.json()
+                      if js.get('result'):return js['result']
+                      print('ERR',host,r.status_code,r.text[:180])
+                  except Exception as e:print('ERR',host,str(e)[:130])
+              raise ValueError('no rows')
+          for d in ['2026-12-25','2026-12-24','2026-12-23','2026-12-22','2026-12-21','2026-12-18','2026-12-16','2026-12-14']:
+              a=fetch(d,1)
+              rows=a['data']
+              print('DATA',d,len(rows),a['pages'],str(rows[0])[:800] if d.endswith('25') else '')
+              for page in range(2,min(a['pages']+1,12)):
+                  time.sleep(.6)
+                  rows+=fetch(d,page)['data']
+              pairs={r['SECURITY_CODE']:(r['TOTAL_MARKET_CAP'],r['PB_MRQ']) for r in rows if r['SECURITY_CODE'] in codes and r['TRADE_DATE'][:10]==d and r['TOTAL_MARKET_CAP'] and r['PB_MRQ']}
+              cap=sum(m for m,p in pairs.values())
+              eq=sum(m/p for m,p in pairs.values())
+              print('RESULT',d,len(pairs),cap,eq,cap/eq,round(cap/eq,3),sum(p<0 for m,p in pairs.values()),sorted(codes-pairs.keys())[:24])
+              time.sleep(1)
+          PY
