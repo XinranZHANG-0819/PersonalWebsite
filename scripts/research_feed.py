@@ -254,11 +254,12 @@ if __name__=='__main__':
     cutoff=(today.date()-timedelta(days=1)).isoformat()
     sessions=[d for d in calendar if d<=cutoff]
     expected=sessions[-1]
-    latest={k:(values.get(k) or [['—']])[-1][0] for k in ['wide','medianPb','leguCloses','temp','medianDaily']}
+    latest={k:(values.get(k) or [['—']])[-1][0] for k in ['wide','leguCloses','temp']}
     lines=['### Daily close check','China session '+expected]
     for k,d in latest.items():
         lines.append('- '+k+' '+d)
-        if d=='—' or d<expected:print('::warning::'+k+' stale through '+d+' (expected '+expected+')')
+        required=sessions[-2] if k=='temp' else expected
+        if d=='—' or d<required:print('::warning::'+k+' stale through '+d+' (expected '+required+')')
     for k in ('sh000300','sz399006','spyTR','qqqTR','btc','gold'):
         last=m.get(k,{}).get('points',[['—']])[-1][0]
         lines.append('- '+k+' '+last)

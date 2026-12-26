@@ -2,7 +2,7 @@ name: 每日更新私人资产估值
 
 on:
   workflow_run:
-    workflows: ['更新行情数据', '部署 xinran.wiki']
+    workflows: ['更新行情数据']
     branches: [claude/nifty-einstein-12pt6v]
     types: [completed]
   workflow_dispatch:
@@ -19,9 +19,7 @@ jobs:
   revalue:
     if: >-
       github.ref == 'refs/heads/claude/nifty-einstein-12pt6v' &&
-      (github.event_name != 'workflow_run' ||
-        github.event.workflow_run.name == '更新行情数据' ||
-        (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:

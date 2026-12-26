@@ -22,12 +22,12 @@ const examples=[false,true].map(four=>{
   </div>)}
   <p>收盘确认，次一交易日执行。黄金和中债底仓长期持有，全部减仓款买入中债新综合财富指数，不留现金或货基。</p>
   <details><summary>核对 A 股信号</summary>
-    <p>宽基取周五全指分位，001480 取月末创业板中位数分位。好买温度仅用已确认的周五收盘值，周中极值不触发交易。分位 ≤20%、≤10%、≤5% 依次建至半仓、满仓、满仓加一半对应债仓。温度 ≤0℃ 划入全部对应债仓。中债底仓按 2∶1∶1 分配，分位 ≥35% 归还。加仓期间不因分位回升而逐档卖出。</p>
-    <p>分位 ≥70% 且温度 ≥70℃ 减至 50%，随后任一低于门槛即清仓。温度 ≥90℃ 独立清仓。清仓后锁定，直至分位 ≤20% 才重新入场。</p>
+    <p>宽基取周五全指分位，001480 取月末创业板中位数分位。好买温度均用前一交易日读数。分位 ≤20%、≤10%、≤5% 依次建至半仓、满仓、满仓加一半对应债仓。分位 ≤20% 且温度 ≤0℃ 划入全部对应债仓。中债底仓按 2∶1∶1 分配，分位 ≥35% 归还。加仓期间不因分位回升而逐档卖出。</p>
+    <p>分位 ≥70% 且温度 ≥70℃ 减至 50%，随后任一低于门槛即清仓。分位 ≥70% 且温度 ≥90℃ 直接清仓。清仓后锁定，直至分位 ≤20% 才重新入场。</p>
     <form class="calc-cn">
       <label>此前仓位<select name="position"><option value="empty">普通空仓</option><option value="locked">清仓后锁定</option><option value="half">半仓</option><option value="full">满仓</option><option value="borrow">已划入一半</option><option value="all">已全部划入</option><option value="sold">高位已减半</option></select></label>
       <label>六年分位 %<input name="rank" type="number" step="any" min="0" max="100" required /></label>
-      <label>周五好买温度 ℃<input name="temp" type="number" step="any" required /></label>
+      <label>前一交易日好买温度 ℃<input name="temp" type="number" step="any" required /></label>
       <button>核对规则</button>
       <output aria-live="polite"></output>
     </form>

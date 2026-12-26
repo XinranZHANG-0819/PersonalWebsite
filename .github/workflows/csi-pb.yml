@@ -1,11 +1,5 @@
 name: 归档中证全指收盘 PB
 on:
-  schedule:
-    # Preserve the closing tape before the next session, including a retry.
-    - cron: '37 11,15 * * 1-5'
-  push:
-    branches: [claude/nifty-einstein-12pt6v]
-    paths: ['scripts/csi_pb.py', '.github/workflows/csi-pb.yml']
   workflow_dispatch:
 permissions:
   contents: write

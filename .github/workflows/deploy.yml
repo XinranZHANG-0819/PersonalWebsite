@@ -64,6 +64,8 @@ jobs:
                grep -Fq '/me/#market' "${RUNNER_TEMP}/portfolio.html" &&
                ! grep -Fq 'href="/portfolio/"' "${RUNNER_TEMP}/home.html" &&
                grep -Fq '现有仓位 → 建议仓位' "${RUNNER_TEMP}/me.html" &&
+               grep -Fq '前一交易日好买温度' "${RUNNER_TEMP}/me.html" &&
+               grep -Fq 'PB ≥70% 且温度 ≥90℃ 清仓' "${RUNNER_TEMP}/me.html" &&
                grep -Fq '近一周' "${RUNNER_TEMP}/me.html" &&
                grep -Fq 'id="market"' "${RUNNER_TEMP}/me.html" &&
                grep -Fq "最近文章" "${RUNNER_TEMP}/home.html" &&

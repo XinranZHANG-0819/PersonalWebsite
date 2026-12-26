@@ -9,7 +9,7 @@ test('daily ledger and interval base',()=>{
  const q=dailyWindow(data,'2023-01-09','2026-12-18');
  assert.equal(q[0].ret,0);assert.equal(q[0].dd,0);
  assert(q.length>950);
- assert(Math.abs(q.at(-1).ret-100*(23.917617/12.1565-1))<1e-8);
+ assert(Math.abs(q.at(-1).ret-100*(25.15574/10.685146-1))<1e-8);
 });
 test('month-internal peak, drawdown and recovery',()=>{
  const a=[['2024-01-01',100],['2024-01-02',120],['2024-01-05',90],['2024-01-31',125]];
@@ -25,5 +25,5 @@ test('annual endpoints compound to the whole period',()=>{
   const end=dailyWindow(data,y===2023?'2023-01-09':(y-1)+'-12-31',y===2026?'2026-12-18':y+'-12-31').at(-1);
   factor*=1+end.ret/100;
  }
- assert(Math.abs(factor-23.917617/12.1565)<1e-10);
+ assert(Math.abs(factor-25.15574/10.685146)<1e-10);
 });

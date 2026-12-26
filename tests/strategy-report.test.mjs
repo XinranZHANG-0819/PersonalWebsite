@@ -14,7 +14,8 @@ test('入场、划转、还款和两阶段退出',()=>{
  assert.match(cnStep('full',5,25),/50%/);
  assert.match(cnStep('half',18,0),/100%/);
  assert.match(cnStep('all',35,20),/归还/);
- assert.match(cnStep('full',67,90),/清仓/);
+ assert.equal(cnStep('full',67,90),'保持原仓位');
+ assert.match(cnStep('full',70,90),/清仓/);
  assert.match(cnStep('full',70,70),/减半/);
  assert.match(cnStep('sold',75,69),/清仓/);
 });
@@ -37,26 +38,26 @@ test('五个实盘指标分开取值，周中温度和月中 PB 不能覆盖检�
   assert.equal(plan.rows.length,5);
   assert.equal(plan.growth.at(-1)[1],43.84);
   assert.match(plan.monthText,/11-30.*49.3%/);
-  assert.match(plan.wideText,/28.4%/);
-  assert.match(plan.tempText,/12-04.*31.6/);
+  assert.match(plan.wideText,/28\.40%/);
+  assert.match(plan.tempText,/前一交易日温度待更新/);
   assert.equal(plan.aligned,false);
   assert.match(plan.us,/8.40%.*6.78%/);
 });
 import {replay} from '../src/scripts/strategy.mjs';
-test('日线不改变周五或月末持仓，缺周五温度时暂停',()=>{
- const dates=['2026-12-22','2026-12-25','2026-12-31'];
- const h={wide:[[dates[0],2],[dates[1],9]],temp:[[dates[0],92]]};
+test('日线不改变周五或月末持仓，缺前一交易日温度时暂停',()=>{
+ const dates=['2026-12-24','2026-12-25','2026-12-31'];
+ const h={wide:[[dates[0],2],[dates[1],9]],temp:[[dates[1],32]]};
  const run=d=>replay(h,dates,new Map([[dates[2],18]]),d);
  assert.equal(run(dates[0]).wide,'half');
  assert.equal(run(dates[2]).missing,dates[1]);
- h.temp.push([dates[1],32]);
+ h.temp.push([dates[0],92]);
  assert.equal(run(dates[1]).wide,'full');
  assert.equal(run(dates[1]).growth,'empty');
  assert.equal(run(dates[2]).growth,'half');
 });
 import {signal} from '../src/scripts/strategy.mjs';
 test('两种退出均锁仓，极冷不得越过重启门槛',()=>{
- for(const exit of [signal('sold',69,75),signal('full',undefined,90)]){
+ for(const exit of [signal('sold',69,75),signal('full',70,90)]){
    assert.equal(exit.next,'locked');
    assert.equal(signal(exit.next,20.01,0).next,'locked');
    assert.equal(signal(exit.next,20,1).next,'half');
@@ -76,8 +77,8 @@ test('持仓转负且另一只为正时忽略缓冲',()=>{
 });
 test('回放清仓后保持锁定，成长独立按月末计算',()=>{
  const d=['2026-12-25','2026-12-31','2027-01-01','2027-01-08'];
- const history={wide:[[d[0],70],[d[2],69],[d[3],21]],temp:[[d[0],70],[d[2],70],[d[3],0]]};
- const r=replay(history,d,new Map([[d[1],10]]),d[3]);
+ const history={wide:[[d[0],70],[d[2],69],[d[3],21]],temp:[['2026-12-24',70],[d[0],70],[d[1],70],[d[2],0]]};
+ const r=replay(history,["2026-12-24",...d],new Map([[d[1],10]]),d[3]);
  assert.equal(r.wide,'locked');assert.equal(r.growth,'full');
 });
 import {landing} from '../src/scripts/strategy.mjs';
@@ -102,4 +103,15 @@ test('月末用乐咕 399006，排除月中预览和理杏仁日值',()=>{
  assert.equal(s.growth.some(([d])=>d==='2026-12-18'),false);
  assert.match(s.monthText,/2026-12-31/);
  assert.ok(s.growth.at(-1)[1]>1);
+});
+
+test('对称阈值与前一交易日，包括跨休市和月末',()=>{
+ assert.equal(signal('half',20.01,0).next,'half');
+ assert.equal(signal('borrow',23,-2).next,'borrow');
+ assert.equal(signal('half',20,0).next,'all');
+ assert.equal(signal('full',undefined,90).next,'full');
+ const days=['2026-12-23','2026-12-25','2026-12-30','2026-12-31'];
+ const history={wide:[[days[1],75]],temp:[[days[0],90],[days[1],45],[days[2],0],[days[3],90]]};
+ const r=replay(history,days,new Map([[days[3],20]]),days[3]);
+ assert.equal(r.wide,'locked'); assert.equal(r.growth,'all');
 });

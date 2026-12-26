@@ -619,10 +619,19 @@ function render(data: any, meta: any) {
   const weights=weekly.querySelectorAll<HTMLElement>('[data-actual]');
   const usMatch=group('us-stock').holdings.some((h:any)=>h.amount>0&&(pos==='QQQ'?/纳斯达克|纳指|QQQ/i:/标普|SPY/i).test(h.name));
   const advice=[wide,'双创50 '+wide+'\n财通 '+growth,'持有底仓\n接收余款',pos==='中债'?(actual[3]?'转中债':'保持空仓'):!actual[3]?'策略买入 '+pos:usMatch?'持有 '+pos:'核对标的 · '+pos,actual[4]?'继续持有':'按预算配置',actual[5]>0?'清仓转中债':'保持空仓'];
-  actions[6].closest('tr')!.querySelector('.week-info')!.textContent=(state.year-1)+' 年末\n最大偏离 ≥10 个百分点';
+  const yearInfo=actions[6].closest('tr')!.querySelector('.week-info')!;
+  const current=(yearBook as any).latest;
+  const preview=current?.date.startsWith(state.year+'-12-') ? review(current.weights) : null;
   const showYear=(amounts?:number[])=>{
     const model=(yearBook as any)[state.year-1];
     const personal=amounts||data.logicalYearEnd?.[state.year-1];
+    yearInfo.textContent=(state.year-1)+' 年末\n最大偏离 ≥10 个百分点';
+    if(!personal&&preview){
+      yearInfo.textContent='理论组合 · '+current.date+'\nA股 '+percent(current.weights[0]);
+      actions[6].textContent=preview.trigger?'若维持至年末\n调回目标比例':'年末复核';
+      weights[6].textContent='最大偏离 '+Number(preview.max.toFixed(2))+' 个百分点';
+      return;
+    }
     amounts=personal||model?.weights;
     const r=Array.isArray(amounts)?review(amounts):null;
     actions[6].textContent=!r?'待填上年末余额':r.trigger?'全部调回预算':'不调仓';

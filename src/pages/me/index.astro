@@ -6,8 +6,8 @@ import ranks from '../../data/strategy-ranks.json';
 import MarketBoard from '../../components/MarketBoard.astro';
 import {names} from '../../scripts/strategy.mjs';
 const {us,btc,wideText,tempText,monthText,state,targets}=snapshot(market,ranks);
-const buy='PB ≤20% 建半仓\nPB ≤10% 满仓\nPB ≤5% 借一半中债\n温度 ≤0℃ 借全部中债';
-const sell='PB ≥35% 还债\nPB、温度均达 70 减半\n减半后任一回落至 70 以下清仓\n≥90℃ 直接清仓';
+const buy='PB ≤20% 建半仓\nPB ≤10% 满仓\nPB ≤5% 借一半中债\nPB ≤20% 且温度 ≤0℃ 借全部中债';
+const sell='PB ≥35% 还债\nPB、温度均达 70 减半\n减半后任一回落至 70 以下清仓\nPB ≥70% 且温度 ≥90℃ 清仓';
 const lines=(text:string)=>text.replace(/ · /g,' ').replace(' 周五 ',' ');
 const advice=[
  ['A股 · 均衡宽基','沪深300  15%',buy,sell,'周五收盘 · 全指加权 PB 分位\n'+lines(wideText)+'\n好买 '+lines(tempText)],
@@ -68,13 +68,13 @@ import '../../styles/me.css';
         <table class="week-list"><thead><tr>{['资产','交易标的','跟踪指标','交易建议','现有仓位 → 建议仓位','买入策略','卖出策略'].map(t=><th>{t}</th>)}</tr></thead>
         <tbody>{advice.map(([asset,instrument,buy,sell,info])=><tr><th scope="row">{asset.split(" · ").map(line=><span style="display:block">{line}</span>)}</th><td class="week-instrument">{instrument}</td><td class="week-info">{info}</td><td class="week-action" data-action></td><td class="week-weight" data-actual></td><td class="week-buy">{buy}</td><td class="week-sell">{sell}</td></tr>)}</tbody></table></div>
         <p class="note" id="exposure-note"></p>
-        <p class="note">每天 06:00 更新 · 周六看周五收盘，月初、年初复核。<br/>收盘确认，下一交易日执行。建议仓位按预算折算，允许自然漂移。<br/>A股看六年 PB 分位。借债限对应中债份额，清仓后分位 ≤20% 才重启。</p>
+        <p class="note">每天 06:00 更新 · 宽基看周五，财通看月末。好买均取前一交易日。<br/>收盘确认，下一交易日执行。建议仓位按预算折算，允许自然漂移。<br/>A股看六年 PB 分位。借债限对应中债份额，清仓后分位 ≤20% 才重启。</p>
         <details class="trial"><summary>仓位试算</summary>
           <form id="cn-trial">
             <label>标的<select name="kind"><option>均衡宽基</option><option>科技成长</option></select></label>
             <label>前次仓位<select name="position">{[['empty','普通空仓'],['locked','清仓后锁定'],['half','半仓'],['full','满仓'],['borrow','已划入一半'],['all','已全部划入'],['sold','高位已减半']].map(([v,t])=><option value={v}>{t}</option>)}</select></label>
             <label>六年 PB 分位 %<input name="pb" type="number" min="0" max="100" step="any" required/></label>
-            <label>周五好买温度 ℃<input name="temp" type="number" min="-50" max="100" step="any" required/></label>
+            <label>前一交易日好买温度 ℃<input name="temp" type="number" min="-50" max="100" step="any" required/></label>
             <button type="submit">试算 A 股</button><output></output>
           </form>
           <p class="note">年末最后交易日填逻辑账户余额（元），债券含中债和境外债。暂存款计回原资产，借出的中债计回债券。任一偏离 ≥10 个百分点时全部归位，再按信号配置。</p>
@@ -106,7 +106,7 @@ import '../../styles/me.css';
             <div class="readout" id="readout" aria-live="polite"></div>
             <div class="chart" id="ch"></div>
             <p class="note" id="theory-note">含 BTC 五资产按日净值计算，回撤按区间内每日收盘净值相对前期峰值计算。<span id="model-dates"></span></p>
-            <details class="note"><summary>理论组合数据口径</summary>截至 2026-12-18 使用五资产逐日回测账本，2013 年末起净值为 23.92 倍，与<a href="/blog/timing-rules/">文章</a>的 22.23 倍版本有差异。之后按每日收盘行情续算，信号确认后下一交易日执行，行情不全时暂停。区间起点归零，年度按上年末至当年末的净值计算，首尾年份按持仓覆盖期截取。缺少当日净值时明细留空。</details>
+            <details class="note"><summary>理论组合数据口径</summary>含 BTC 五资产按日计价，好买滞后一个交易日。区间起点归零，年度按上年末至当年末计算。</details>
           </div>
           <div class="panel">
             <div class="panel-h"><b>年度</b><div class="keys"><span><i class="kb me"></i>我的</span><span><i class="kb bm"></i>沪深300</span><span><i class="kb theory"></i>理论组合</span></div></div>

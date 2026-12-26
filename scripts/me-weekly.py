@@ -1193,7 +1193,13 @@ def update(a):
         markets = json.load(f)
     for item in markets['series'].values():
         item['points'] = [p for p in item['points'] if p[0]<=CLOSE_DAY]
-    if markets['series']['btc']['points'][-1][0] < CLOSE_DAY:
+    # Only require the most recent completed UTC candle at the market snapshot.
+    fetched = dt.datetime.fromisoformat(markets['updatedAt'].replace('Z','+00:00'))
+    last_utc = (fetched.astimezone(dt.timezone.utc).date()-dt.timedelta(days=1)).isoformat()
+    required = min(CLOSE_DAY,last_utc)
+    if (fetched.astimezone(TZ).date()-dt.timedelta(days=1)).isoformat()<CLOSE_DAY:
+        raise RuntimeError('行情快照未更新')
+    if markets['series']['btc']['points'][-1][0] < required:
         raise RuntimeError('等待完整 BTC 日线')
     archive = [s for s in archive if s['asOf']<=CLOSE_DAY]
     if data['asOf']<=CLOSE_DAY:

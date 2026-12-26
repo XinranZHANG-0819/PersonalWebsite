@@ -6,7 +6,7 @@ const m=read('markets'),r=read('strategy-ranks'),old=read('theory'),anchor='2026
 if(m.demo)throw Error('demo');
 const input=JSON.parse(fs.readFileSync(process.argv[2]));
 const data=old.filter(([d])=>d<=anchor);
-if(data.at(-1)[1]!==23.917617)throw Error('wrong five-asset ledger');
+if(data.at(-1)[1]!==25.15574)throw Error('wrong five-asset ledger');
 const prices={...input,bond:Object.fromEntries(read('indicators').series.cbond.points)};
 for(const id of ['spyTR','qqqTR','usdcny','btc'])prices[id]=Object.fromEntries(m.series[id].points);
 const calendar=m.series.sh000300.points.map(([d])=>d).filter(d=>d>=anchor);
@@ -20,12 +20,13 @@ const ratio=(id,d,prev)=>{
  if(!(p?.[d]>0&&p?.[prev]>0))throw Error('missing '+id+' '+d);
  return p[d]/p[prev];
 };
-// Logical sleeves recovered by replaying daily_holdings_orig_5asset.csv through Dec 18.
-// Keep uninvested assets in bonds; negative reserves are principal owed to bonds.
-const initial=[3.69716704,1.89025258,1.84535836,7.38143344,5.01211346,2.86105328,1.23023891];
-let shares=[initial[0]/2,initial[1]/2,0],reserves=initial.slice(0,3).map((v,i)=>v-shares[i]);
-let [bond,us,gold,coin]=initial.slice(3),positions=[.5,.5,0],usId='qqqTR';
-const logical=()=>[sum(shares)+sum(reserves),bond-sum(reserves.map(v=>Math.min(0,v))),us,gold,coin];
+// 2026-12-18 closing subaccounts from the T-1, dual-threshold five-asset backtest.
+// Total sleeve values include their own parked bonds, excluding any borrowed principal.
+const part=[.5,.25,.25];
+let cn=[3.10458905,1.92749793,6.42479413];
+let bond=5.31989013,us=4.16133263,gold=3.21925731,coin=.99837874;
+let positions=[.5,.5,0],usId='qqqTR';
+const logical=()=>[sum(cn),bond,us,gold,coin];
 const yearBook=read('theory-year');
 const today=new Date(Date.parse(m.updatedAt)+8*36e5).toISOString().slice(0,10);
 for(let k=1;k<calendar.length;k++){
@@ -57,29 +58,28 @@ for(let k=1;k<calendar.length;k++){
     const last=Object.keys(prices[id]).filter(t=>t<=prev).sort().at(-1);
     return ratio(id,d,last)*fx;
   };
-  shares=shares.map((v,i)=>v?v*ratio(['H00300','931877','fund'][i],d,prev):0);
-  reserves=reserves.map(v=>v>0?v*rb:v);
-  bond*=rb; coin*=rb; gold*=usd('GLD'); us*=usId==='bond'?rb:usd(usId);
-  const totals=logical(),nav=sum(totals);
-  const target=reset?[.3,.3,.2,.15,.05].map(x=>x*nav):totals;
-  const change=positions.map((v,i)=>reset||v!==next[i]);
-  const part=[.5,.25,.25];
-  const base=shares.map((v,i)=>reset?part[i]*target[0]:v+reserves[i]);
-  let free=target[1]+sum(reserves.map((v,i)=>change[i]?0:Math.min(0,v)));
-  for(let i=0;i<3;i++)if(change[i]){
-    const loan=Math.min(free,part[i]*target[1]*Math.max(0,next[i]-1));
-    const gross=base[i]*Math.min(1,next[i])+loan;
-    const fee=Math.abs(gross-shares[i])*(i===2?.0015:.0005);
-    free-=loan;reserves[i]=base[i]-gross;shares[i]=gross;
-    if(gross>0)shares[i]-=fee;else reserves[i]-=fee;
+  // An exit or entry confirmed on prev executes at today's close.
+  // Only the unloaned base earns interest; parked cash stays in its own sleeve.
+  const loans=positions.map((v,i)=>part[i]*bond*Math.max(0,v-1));
+  const free=Math.max(0,bond-sum(loans));
+  cn=cn.map((v,i)=>{
+    const own=v*Math.min(1,positions[i]),equity=own+loans[i];
+    const gain=equity ? equity*(ratio(['H00300','931877','fund'][i],d,prev)-1) : 0;
+    return (v+gain+(v-own)*(rb-1))*(1-Math.abs(next[i]-positions[i])*(i===2?.0015:.0005));
+  });
+  bond+=free*(rb-1);
+  coin*=rb; gold*=usd('GLD');
+  us*=(usId==='bond'?rb:usd(usId))*(nextUs===usId?1:.999);
+  usId=nextUs;positions=next;
+  if(reset){
+    const total=sum(logical());
+    cn=part.map(p=>p*.3*total);
+    [bond,us,gold,coin]=[.3,.2,.15,.05].map(p=>p*total);
   }
-  bond=free;positions=next;
-  us=target[2]-(usId===nextUs?Math.abs(target[2]-us):target[2])*.001;
-  usId=nextUs;
-  gold=target[3]-Math.abs(gold-target[3])*.0005;coin=target[4];
   const value=sum(logical());
   if(!Number.isFinite(value)||value<=0||bond<0)throw Error('invalid NAV');
   data.push([d,+value.toFixed(8)]);
+  yearBook.latest={date:d,weights:logical().map(v=>v/value*100)};
   const year=d.slice(0,4);
   if(year<today.slice(0,4)&&d.slice(5,7)==='12'&&+d.slice(8)>=25&&calendar[k+1]?.slice(0,4)!==year){
     yearBook[year]={date:d,weights:logical().map(v=>v/value*100)};

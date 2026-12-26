@@ -91,6 +91,8 @@ async function fromYahoo(symbol, adjusted = false, span='10y') {
       }
     }
   }
+  // At 06:00 Beijing the prior UTC crypto candle is still open.
+  if(symbol==='BTC-USD' && Date.now()<Date.parse(cutoff+'T00:00:00Z')+86400000)history.delete(cutoff);
   return [...history].sort(([a],[b])=>a.localeCompare(b));
 }
 
