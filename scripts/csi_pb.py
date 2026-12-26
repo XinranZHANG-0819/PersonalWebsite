@@ -72,5 +72,47 @@ def collect(expected=None):
     ARCHIVE.write_text(json.dumps(book,sort_keys=True,indent=2)+'\n')
     return book
 
+def audit(book, window, references):
+    # Freeze the prior N-1 observations before they roll out of pb-window.
+    from research_feed import N
+    if len(window)!=N or len(dict(window))!=N or window!=sorted(window):
+        raise ValueError('invalid PB history')
+    for d in sorted(book)[-30:]:
+        row=book[d]
+        prior=[v for day,v in window if day<d][-(N-1):]
+        if len(prior)==N-1 and 'priorSorted' not in row and 'comparison' not in row:
+            row['priorSorted']=sorted(prior)
+        ref=references.get(d,row.get('lixingerPB'))
+        if ref is None or not math.isfinite(ref) or not .1<ref<20:continue
+        prior=row.get('priorSorted',prior)
+        if len(prior)!=N-1:
+            if 'comparison' not in row:row['lixingerPB']=ref
+            continue
+        def rank(x):return round(100*(1+sum(y<=x for y in prior))/N,2)
+        a,b=rank(row['pb']),rank(ref)
+        moved=(any((a<=t)!=(b<=t) for t in (5,10,20)) or
+               any((a>=t)!=(b>=t) for t in (35,70)))
+        row['comparison']=dict(lixingerPB=ref,delta=round(row['pb']-ref,6),
+                               computedRank=a,lixingerRank=b,thresholdChanged=moved)
+        row.pop('priorSorted',None)
+        row.pop('lixingerPB',None)
+        print('000985 paired',d,row['comparison'])
+        if moved or abs(row['comparison']['delta'])>.002:
+            print('::warning::000985 check valuation on '+d)
+    paired=[d for d in sorted(book) if 'comparison' in book[d]]
+    print('000985 paired sessions',len(paired),'latest',paired[-1:] or 'pending')
+
 if __name__=='__main__':
-    print('000985 latest snapshot:',max(collect()))
+    book=collect()
+    print('000985 latest snapshot:',max(book))
+    try:
+        from research_feed import ROOT,public_table
+        refs=public_table('000985')
+    except Exception as exc:
+        print('::warning::000985 Lixinger comparison pending',type(exc).__name__)
+        refs={}
+    try:
+        audit(book,json.loads((ROOT/'pb-window.json').read_text())['wide'],refs)
+        ARCHIVE.write_text(json.dumps(book,sort_keys=True,indent=2)+'\n')
+    except Exception as exc:
+        print('::warning::000985 comparison skipped',type(exc).__name__)
