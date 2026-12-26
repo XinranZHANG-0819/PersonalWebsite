@@ -143,7 +143,7 @@ export function snapshot(markets,history){
   const cnAction='宽基'+label[state.wide]+'，成长'+label[state.growth]+note;
   const targets=[label[state.wide]+' / '+label[state.growth],'底仓＋暂存',us.split(' → ')[1]||'待核对','持有',btc.startsWith('窗口外')?'空仓':'待核对'];
   return {us,btc,wideText,tempText,monthText,growth,daily,aligned,cnAction,targets,state,rows:[
-    ['A 股宽基','周五收盘','沪深 300 / 双创 50','000985 总市值加权 PB · 六年分位',wideText+' · '+targets[0].split(' / ')[0]+(state.wideGap||tempNote?'（待复核）':'')],
+    ['A 股宽基','周五收盘','沪深 300 / 双创 50','000985 总市值加权 PB · 六年分位',wideText+' · '+targets[0].split(' / ')[0]],
     ['好买温度计','周五收盘','市场温度','仅取周五收盘值',tempText+tempNote],
     ['A 股成长','月末收盘','财通成长优选 A · 001480','399006 非加权 PB 中位数 · 六年分位',monthText+' · '+label[state.growth]+(state.growthGap?'（待复核）':'')],
     ['美股','月末收盘','SPY / QQQ','12 个月美元含息全收益 · 领先 >5 个百分点或持仓转负且对方为正时切换',us],
