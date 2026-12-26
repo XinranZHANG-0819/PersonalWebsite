@@ -63,6 +63,34 @@ async function fromYahoo(symbol, adjusted = false, span='10y') {
       }
     }catch(e){console.warn('BTC hourly:',e.message)}
   }
+  if(symbol==='BTC-USD' && span==='10y' && !history.has(cutoff)){
+    const end=Date.parse(cutoff+'T00:00:00Z')/1000+86400;
+    const start=end-86400;
+    const prev=history.get(fmtDate(start-86400));
+    if(Date.now()/1000>=end && prev>0){
+      const feeds=[
+        ['Yahoo', 'https://query1.finance.yahoo.com/v8/finance/chart/BTC-USD?period1='+(start-3*86400)+'&period2='+end+'&interval=1d',json=>{
+          const q=json.chart.result[0];
+          if(q.meta.symbol!=='BTC-USD')throw Error('symbol mismatch');
+          return q.timestamp.map((t,i)=>[t,q.indicators.quote[0].close[i]]);
+        }],
+        ['Coinbase','https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=86400',json=>json.map(row=>[row[0],row[4]])],
+        ['Bitstamp','https://www.bitstamp.net/api/v2/ohlc/btcusd/?step=86400&limit=7&exclude_current_candle=true',json=>json.data.ohlc.map(row=>[+row.timestamp,+row.close])]
+      ];
+      for(const [name,url,parse] of feeds){
+        try{
+          const res=await fetch(url,{signal:AbortSignal.timeout(12000),headers:{'User-Agent':'Mozilla/5.0 (personal-website data fetcher)'}});
+          if(!res.ok)throw Error('HTTP '+res.status);
+          const bars=new Map(parse(await res.json()));
+          const price=bars.get(start),check=bars.get(start-86400);
+          if(!Number.isFinite(check)||!Number.isFinite(price)||price<=0||Math.abs(check/prev-1)>.005||Math.abs(price/prev-1)>.3)throw Error('missing UTC close or overlap mismatch');
+          history.set(cutoff,Math.round(price*1e4)/1e4);
+          console.log('BTC-USD UTC completed',name,cutoff,price);
+          break;
+        }catch(e){console.warn('BTC-USD',name,e.message)}
+      }
+    }
+  }
   return [...history].sort(([a],[b])=>a.localeCompare(b));
 }
 

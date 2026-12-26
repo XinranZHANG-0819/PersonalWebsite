@@ -19,10 +19,24 @@ def chart():
         with page.expect_response(history,timeout=40000) as initial:
             page.goto(PAGE,wait_until='domcontentloaded',timeout=45000)
         initial.value.finished()
+        first=initial.value.json()['body']
+        print('HOWBUY current headline',first.get('marketTemperature',{}).get('marketTemperatureDate'))
         with page.expect_response(history,timeout=35000) as result:
             page.get_by_text('全部',exact=True).first.click(timeout=12000)
         body=result.value.json()['body']
         browser.close()
+        # A shorter chart may already contain a published session absent in the full chart.
+        if first.get('historyTemperaturePerformance') and first.get('marketTemperature'):
+            recent=first['historyTemperaturePerformance']
+            long=body['historyTemperaturePerformance']
+            rd=recent['dateStr'].split('|')
+            rt=recent['marketTemperatureStr'].split('|')
+            ld=long['dateStr'].split('|')
+            lt=long['marketTemperatureStr'].split('|')
+            if len(rd)==len(rt) and len(rd)>6 and rd[-1]>ld[-1] and rd[-6:-1]==ld[-5:] and list(map(float,rt[-6:-1]))==list(map(float,lt[-5:])) and rd[-1].endswith(first['marketTemperature']['marketTemperatureDate']):
+                long['dateStr']+='|'+rd[-1]
+                long['marketTemperatureStr']+='|'+rt[-1]
+                body['marketTemperature']=first['marketTemperature']
     print('HOWBUY source date',body['marketTemperature']['marketTemperatureDate'])
     return parse(body)
 
