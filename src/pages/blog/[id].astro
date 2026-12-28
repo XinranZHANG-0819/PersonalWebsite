@@ -50,17 +50,14 @@ table{font-variant-numeric:tabular-nums}
 @media print{:host{--ink:black;--ink-2:#333;--link:#164785;--code-bg:white}}
 `;
 const cycleSkin = post.id === 'ai-industry-cycle' ? `
-:host{--teal-text:var(--link);--accent-2-text:var(--link);--accent-2:var(--link);--teal:var(--link);--band-bg:var(--band);--band-ink:var(--ink);--band-mute:var(--ink-2);--band-hair:var(--hair)}
-.paper .full-band .big-stat,.paper .full-band .big-stat.amber-light{color:var(--link)}
-.paper .law-card p,.paper .tag-skip{color:var(--ink-2)}
-.paper svg{background:#fff;border-radius:8px}
+:host{--teal-text:var(--down);--band-bg:#0f172a;--band-ink:#f8fafc;--band-hair:#334155}
 .full-band{margin-inline:0;padding:clamp(18px,4vw,40px)}
 .paper .measure{max-width:none}
 .paper :is(.law-card,.spec-box){background:var(--band);border-color:var(--hair)}
 .paper :is(.spec-box p,.law-num,.scroll-hint){color:var(--ink-2)}
-.paper :is(.spec-label,.law-card h4,h3[style],h4[style]){color:var(--ink)!important}
-.paper .spec-box{border-left:3px solid var(--link)}
-.paper .law-card{border-top-color:var(--link)}
+.paper :is(.spec-label,.law-card h4,h3[style]){color:var(--ink)!important}
+.paper .etf-box{border-left:3px solid var(--down)}
+.paper .skip-box{border-left:3px solid var(--up)}
 .paper .p3-table-wrap table{overflow-wrap:normal;word-break:normal}
 .paper .p3-table-wrap td{min-width:150px}
 .paper .chain-svg,.paper svg.chart{min-width:800px;background:white}
