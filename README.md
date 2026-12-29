@@ -1,12 +1,13 @@
 # xinran.wiki
 
-个人网站：博客、知识库、市场看板。基于 [Astro](https://astro.build)，部署在 Cloudflare。
+植屿 IsleCraft 的个人网站，包含博客、研究文章与私人资产页。基于 [Astro](https://astro.build)，部署在 Cloudflare Pages。
+
+**Antigravity 接手请先读 [AGENTS.md](AGENTS.md) 和 [维护手册](docs/MAINTENANCE.md)。**
 
 ## 本地开发
 
 ```bash
-npm install
-npm run fetch-data:demo   # 生成示例行情数据（离线预览）
+npm ci
 npm run dev               # http://localhost:4321
 ```
 
@@ -15,11 +16,9 @@ npm run dev               # http://localhost:4321
 - 文章：`src/content/blog/*.md`（可用标签区分主题；改过的文章加 `updated` 日期）
 - 字段说明见 `src/content.config.ts`；`draft: true` 的内容不会发布
 
-## 行情看板
+## 行情与私人估值
 
-- 品种在 `src/data/markets.config.json` 里增删
-- `npm run fetch-data` 从 Yahoo Finance 抓取，写入 `src/data/markets.json`
-- GitHub Actions（`.github/workflows/update-data.yml`）工作日定时抓取并提交，Cloudflare 随后自动重新构建
+行情集中在 `/me/#market`。全指 PB 在收盘后归档，每天北京时间 06:00 计划更新数据。行情成功后独立触发部署和私人估值。调度、数据源和恢复步骤见[维护手册](docs/MAINTENANCE.md)。
 
 ## 部署（Cloudflare）
 
