@@ -12,6 +12,7 @@ def read_json(req):
         return json.load(f)
 
 def lx(code, start, end, key):
+    if code!='399006':raise ValueError('unsupported index')
     body = dict(token=os.environ['LIXINGER_TOKEN'], stockCodes=[code],
                 startDate=start, endDate=end, metricsList=[key])
     obj = read_json(Request('https://open.lixinger.com/api/cn/index/fundamental',
@@ -23,7 +24,6 @@ def public_table(code):
     from lxml import html
     url,title={
         '399006':('sz/399006/399006/fundamental/valuation/pb?metrics-type=median','历史市净率(中位数)'),
-        '000985':('sh/000985/985/fundamental/valuation/pb','历史市净率(总市值加权)')
     }[code]
     req=Request('https://www.lixinger.com/equity/index/detail/'+url,
                 headers={'User-Agent':'Mozilla/5.0 (personal investment tracker)','Accept-Language':'zh-CN'})
@@ -32,7 +32,6 @@ def public_table(code):
     text=''.join(doc.text_content().split()).replace('（','(').replace('）',')')
     if title not in text or code not in text:raise ValueError('unconfirmed metric')
     values={}
-    closes=dict(json.loads((ROOT/'markets.json').read_text())['series']['sh000985']['points']) if code=='000985' else {}
     for tr in doc.xpath('//table//tr'):
         cells=[''.join(e.text_content().split()) for e in tr.xpath('./td|./th')]
         if len(cells)<4:continue
@@ -41,33 +40,10 @@ def public_table(code):
             val=float(cells[2])
         except ValueError:continue
         if 0<val<100 and '%' in cells[3]:
-            if day in closes and abs(float(cells[1].replace(',',''))-closes[day])>.02:
-                raise ValueError('000985 close mismatch '+day)
             values[day]=val
     if len(values)<3:raise ValueError('empty PB table')
     print(code,'Lixinger public rows',len(values),max(values),values[max(values)])
     return values
-
-def extend(window, fresh, calendar, through):
-    old=dict(window)
-    last=window[-1][0]
-    overlap=sorted(set(old)&set(fresh))[-20:]
-    revisions=[d for d in overlap if abs(old[d]-fresh[d])>.00051]
-    if len(overlap)<5 or overlap[-1]!=last or len(revisions)>1 or any(not math.isfinite(fresh[d]) or abs(old[d]-fresh[d])>.00101 for d in overlap):
-        raise ValueError('weighted PB source mismatch')
-    if revisions:print('000985 retained original rounding',revisions)
-    sessions=sorted(d for d in calendar if last<d<=min(through,max(fresh)))
-    if not sessions:return window,[]
-    if any(d not in fresh for d in sessions):
-        raise ValueError('missing trading day')
-    tail=window.copy()
-    ranks=[]
-    for d in sessions:
-        v=fresh[d]
-        if not math.isfinite(v) or v<=0 or abs(v/tail[-1][1]-1)>.25: raise ValueError('PB jump')
-        tail=tail[1:]+[[d,v]]
-        ranks.append([d,round(100*sum(x<=v for _,x in tail)/N,2)])
-    return tail,ranks
 
 def legu_index():
     """Use the installed AKShare index loader with a private copy of the symbol map.
@@ -152,7 +128,6 @@ def update_wide(windows,data,days,archive,closes):
         except Exception as exc:print('::warning::000985 live snapshot unavailable',type(exc).__name__)
     computed={}
     fallback=dict(archive)
-    tried_history=False
     tail=window
     extra=[]
     for d in pending:
@@ -165,19 +140,9 @@ def update_wide(windows,data,days,archive,closes):
                 continue
             except (ValueError,KeyError,TypeError,ZeroDivisionError):
                 print('::warning::000985 invalid snapshot',d)
-        if d not in fallback and not tried_history:
-            tried_history=True
-            # Only consult the historical table for an actual hole. Check
-            # against the original series before combining different sources.
-            for source in (['api','html'] if os.getenv('LIXINGER_TOKEN') else ['html']):
-                try:
-                    fresh=lx('000985',window[-30][0],expected,'pb.mcw') if source=='api' else public_table('000985')
-                    if d not in fresh:continue
-                    extend(window,fresh,days,d)
-                    fallback.update(fresh)
-                    break
-                except Exception as exc:print('::warning::000985 history',source,type(exc).__name__)
-        if d not in fallback:break
+        if d not in fallback:
+            print('::warning::000985 absent from verified local archives',d)
+            break
         v=fallback[d]
         if not math.isfinite(v) or v<=0 or abs(v/tail[-1][1]-1)>.15:break
         tail=tail[1:]+[[d,v]]

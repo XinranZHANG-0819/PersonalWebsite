@@ -3,28 +3,46 @@ on:
   schedule:
     # 17:17 Beijing, after A-share close. Only save the aggregate.
     - cron: '17 9 * * 1-5'
+    # Second chance at 22:37 Beijing; cached dates need no quote requests.
+    - cron: '37 14 * * 1-5'
+  push:
+    branches: [claude/nifty-einstein-12pt6v]
+    paths: ['scripts/csi_pb.py','scripts/research_feed.py','tests/test_csi_pb.py']
   workflow_dispatch:
 permissions:
   contents: write
 concurrency:
-  group: xinran-wiki-market-data
+  group: ${{ github.event_name == 'push' && 'pb-offline-tests' || 'xinran-wiki-market-data' }}
   cancel-in-progress: false
 jobs:
-  collect:
+  verify:
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
-    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tests/test_csi_pb.py
+  collect:
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           ref: claude/nifty-einstein-12pt6v
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
-      - run: pip install -q akshare
+      - name: 只在缺少收盘记录时安装抓取依赖
+        run: |
+          if ! python -c "from scripts.csi_pb import BJ,datetime,timedelta,read; now=datetime.now(BJ); day=now.date()-timedelta(days=int(now.hour<16)); raise SystemExit(day.isoformat() not in read())"; then
+            pip install -q akshare
+          fi
       - name: 归档收盘，短暂异常自动重试
         run: |
           for delay in 0 40 100; do
             sleep "$delay"
-            if python -u scripts/csi_pb.py; then exit 0; fi
+            if timeout 210s python -u scripts/csi_pb.py; then exit 0; fi
           done
           exit 1
       - name: 仅保存公开汇总，不触发盘中调仓

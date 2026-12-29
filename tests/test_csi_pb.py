@@ -52,19 +52,58 @@ class IndexPB(unittest.TestCase):
         w=[[(date(2026,12,26)-timedelta(days=N-i)).isoformat(),1.52 if i<290 else 1.55] for i in range(N)]
         windows={'wide':w}
         data={'wide':[['2026-12-25',20.44]]}
-        with patch('csi_pb.read',return_value={b:r}), patch('research_feed.public_table',side_effect=TimeoutError) as source, patch.dict('os.environ',{'LIXINGER_TOKEN':''}):
+        with patch('csi_pb.read',return_value={b:r}), patch('research_feed.public_table',side_effect=TimeoutError) as source, patch('research_feed.lx',side_effect=AssertionError) as api:
             update_wide(windows,data,days,{},closes)
             self.assertEqual(data['wide'][-1][0],'2026-12-25')
-            self.assertEqual(source.call_count,1)
+            source.assert_not_called()
+            api.assert_not_called()
             update_wide(windows,data,days,{a:1.52},closes)
             self.assertEqual(data['wide'][1],[a,19.89])
             self.assertEqual(data['wideComputed'],{b:1.524})
             self.assertEqual(len(windows['wide']),N)
             update_wide(windows,data,days,{},closes)
             self.assertEqual(len(data['wide']),3)
-            self.assertEqual(source.call_count,1)
-        with patch('csi_pb.read',return_value={b:r}), patch('research_feed.public_table',return_value={**dict(w),a:1.52}), patch.dict('os.environ',{'LIXINGER_TOKEN':''}):
-            data={'wide':[['2026-12-25',20.44]]}
-            update_wide({'wide':w},data,days,{},closes)
-            self.assertEqual(data['wide'][1:],[ [a,19.89],[b,19.89] ])
+            source.assert_not_called()
+            api.assert_not_called()
+    def test_morning_recovers_missing_archive(self):
+        from unittest.mock import patch
+        from research_feed import update_wide
+        day='2026-12-29'
+        w=[[str(date(2026,12,29)-timedelta(days=N-j)),1.52] for j in range(N)]
+        row=dict(close=4825.99,count=5210,pb=1.522,cap=1072030.12,equity=704219.916004)
+        windows={'wide':w}
+        data={'wide':[['2026-12-28',100]]}
+        with patch('csi_pb.read',return_value={}), patch('csi_pb.collect',side_effect=[TimeoutError(),{day:row}]) as collect, patch('research_feed.urlopen',side_effect=AssertionError) as web:
+            update_wide(windows,data,{day},{},{day:4825.99})
+            self.assertEqual(len(data['wide']),1)
+            update_wide(windows,data,{day},{},{day:4825.99})
+            self.assertEqual(data['wideComputed'][day],1.522)
+            self.assertEqual(collect.call_count,2)
+            web.assert_not_called()
+
+    def test_replay_archived_close_offline(self):
+        import json,csi_pb
+        from research_feed import ROOT,update_wide
+        from unittest.mock import patch
+        # Replay the archived 2026-12-29 close against the original prior window.
+        day='2026-12-29'
+        row=csi_pb.read()[day]
+        self.assertEqual(row['count'],5210)
+        self.assertEqual(round(row['cap']/row['equity'],3),1.522)
+        w=json.loads((ROOT/'pb-window.json').read_text())['wide']
+        if w[-1][0]!='2026-12-28':
+            # Once the live window has rolled, replay the saved distribution.
+            if 'priorSorted' not in row:
+                self.assertEqual(row['comparison']['computedRank'],20.58)
+                return
+            self.assertEqual(len(row['priorSorted']),N-1)
+            w=[[str(date(2026,12,29)-timedelta(days=N-j)),v] for j,v in enumerate([0]+row['priorSorted'])]
+        data={'wide':[['2026-12-28',19.89]]}
+        windows={'wide':w}
+        with patch('research_feed.urlopen',side_effect=AssertionError),patch('csi_pb.collect',side_effect=AssertionError):
+            update_wide(windows,data,{day},{},{day:4825.99})
+        self.assertEqual(data['wideComputed'][day],1.522)
+        self.assertEqual(data['wide'][-1],[day,20.58])
+        self.assertEqual(len(windows['wide']),N)
+
 if __name__=='__main__':unittest.main()

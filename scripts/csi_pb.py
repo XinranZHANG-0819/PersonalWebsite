@@ -11,8 +11,14 @@ def quotes(codes):
     with requests.Session() as session:
         for i in range(0,len(codes),250):
             batch=codes[i:i+250]
-            r=session.get('https://qt.gtimg.cn/q='+','.join(batch),timeout=20)
-            r.raise_for_status()
+            for wait in (0,2,6):
+                if wait:time.sleep(wait)
+                try:
+                    r=session.get('https://qt.gtimg.cn/q='+','.join(batch),timeout=15)
+                    r.raise_for_status()
+                    break
+                except requests.RequestException:
+                    if wait==6:raise
             for line in r.content.decode('gbk',errors='replace').split(';'):
                 if '="' not in line:continue
                 k,s=line.strip().split('="',1)
@@ -46,7 +52,6 @@ def read():
     return json.loads(ARCHIVE.read_text()) if ARCHIVE.exists() else {}
 
 def collect(expected=None):
-    import akshare as ak
     now=datetime.now(BJ)
     latest=now.date()-timedelta(days=int(now.hour<16))
     book=read()
@@ -60,6 +65,7 @@ def collect(expected=None):
         print('::warning::000985 most recent quote still dated',day)
     d=day.isoformat()
     if d in book:return book
+    import akshare as ak
     f=ak.index_stock_cons_csindex(symbol='000985')
     if set(f['指数代码'].astype(str).str.zfill(6))!={'000985'} or f['日期'].nunique()!=1:
         raise ValueError('unexpected constituent file')
@@ -67,7 +73,7 @@ def collect(expected=None):
     if not 4500<len(codes)<9000:raise ValueError('unexpected universe')
     rows=dict(quotes(codes+['sh000985']))
     missing=sorted(set(codes)-rows.keys())
-    if 0<len(missing)<=250:rows.update(quotes(missing))
+    if missing:rows.update(quotes(missing))
     row=aggregate(codes,rows,d,str(f['日期'].iloc[0])[:10])
     if row['close']!=float(idx[3]):raise ValueError('quote changed')
     if book and abs(row['pb']/book[max(book)]['pb']-1)>.15:raise ValueError('unexpected PB change')
