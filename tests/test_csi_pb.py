@@ -42,4 +42,29 @@ class IndexPB(unittest.TestCase):
         r['pb']=1.525
         self.assertRaises(ValueError,run)
         self.assertRaises(KeyError,computed_tail,w,{d},d,{d:4817.3},{})
+    def test_close_recovery(self):
+        from unittest.mock import patch
+        from research_feed import update_wide
+        a,b='2026-12-28','2026-12-29'
+        days={a,b}
+        closes={a:4805.08,b:4825.99}
+        r=dict(close=4825.99,count=5210,pb=1.524,cap=1524,equity=1000)
+        w=[[(date(2026,12,26)-timedelta(days=N-i)).isoformat(),1.52 if i<290 else 1.55] for i in range(N)]
+        windows={'wide':w}
+        data={'wide':[['2026-12-25',20.44]]}
+        with patch('csi_pb.read',return_value={b:r}), patch('research_feed.public_table',side_effect=TimeoutError) as source, patch.dict('os.environ',{'LIXINGER_TOKEN':''}):
+            update_wide(windows,data,days,{},closes)
+            self.assertEqual(data['wide'][-1][0],'2026-12-25')
+            self.assertEqual(source.call_count,1)
+            update_wide(windows,data,days,{a:1.52},closes)
+            self.assertEqual(data['wide'][1],[a,19.89])
+            self.assertEqual(data['wideComputed'],{b:1.524})
+            self.assertEqual(len(windows['wide']),N)
+            update_wide(windows,data,days,{},closes)
+            self.assertEqual(len(data['wide']),3)
+            self.assertEqual(source.call_count,1)
+        with patch('csi_pb.read',return_value={b:r}), patch('research_feed.public_table',return_value={**dict(w),a:1.52}), patch.dict('os.environ',{'LIXINGER_TOKEN':''}):
+            data={'wide':[['2026-12-25',20.44]]}
+            update_wide({'wide':w},data,days,{},closes)
+            self.assertEqual(data['wide'][1:],[ [a,19.89],[b,19.89] ])
 if __name__=='__main__':unittest.main()

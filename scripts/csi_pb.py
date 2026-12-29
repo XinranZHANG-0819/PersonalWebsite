@@ -53,7 +53,11 @@ def collect(expected=None):
     if (expected or latest.isoformat()) in book:return book
     idx=dict(quotes(['sh000985']))['sh000985']
     day=datetime.strptime(idx[30][:8],'%Y%m%d').date()
-    if day>latest or (expected and day.isoformat()!=expected):raise ValueError('quote is not the requested close')
+    if day>latest or (expected and day.isoformat()!=expected) or idx[30][8:14]<'150000':
+        raise ValueError('quote is not the requested close')
+    if now.weekday()<5 and now.hour>=16 and not expected and day!=latest:
+        # Holidays can legitimately return the prior session.
+        print('::warning::000985 most recent quote still dated',day)
     d=day.isoformat()
     if d in book:return book
     f=ak.index_stock_cons_csindex(symbol='000985')
@@ -105,12 +109,8 @@ def audit(book, window, references):
 if __name__=='__main__':
     book=collect()
     print('000985 latest snapshot:',max(book))
-    try:
-        from research_feed import ROOT,public_table
-        refs=public_table('000985')
-    except Exception as exc:
-        print('::warning::000985 Lixinger comparison pending',type(exc).__name__)
-        refs={}
+    from research_feed import ROOT
+    refs=dict(json.loads(ARCHIVE.with_name('close-input.json').read_text())['wide'])
     try:
         audit(book,json.loads((ROOT/'pb-window.json').read_text())['wide'],refs)
         ARCHIVE.write_text(json.dumps(book,sort_keys=True,indent=2)+'\n')

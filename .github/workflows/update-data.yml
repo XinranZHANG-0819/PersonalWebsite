@@ -27,7 +27,7 @@ jobs:
         continue-on-error: true
         run: |
           pip install akshare pandas lxml
-          python -u scripts/csi_pb.py || echo "::warning::000985 snapshot unavailable, trying published data"
+          timeout 240s python -u scripts/csi_pb.py || echo "::warning::000985 live snapshot unavailable; checking saved closes"
           python scripts/fetch_cn.py
       - name: 读取好买日线
         continue-on-error: true

@@ -142,35 +142,51 @@ def update_wide(windows,data,days,archive,closes):
     if window[-1][0]==expected:
         print('000985 already verified',window[-1])
         return
-    if expected not in closes:raise ValueError('missing 000985 market close')
-    sources=(['api'] if os.getenv('LIXINGER_TOKEN') else [])+['html','constituents','archive']
+    if expected not in closes:print('::warning::missing 000985 market close',expected)
     book=csi_pb.read()
-    for source in sources:
-        try:
-            if source=='constituents':
-                if expected not in book:book=csi_pb.collect(expected)
-                tail,extra=computed_tail(window,days,expected,closes,book)
-            else:
-                if source=='api':fresh=lx('000985',window[-30][0],expected,'pb.mcw')
-                elif source=='archive':fresh=archive
-                else:fresh=public_table('000985')
-                if expected not in fresh:continue
-                tail,extra=extend(window,fresh,days,expected)
-            if not extra or tail[-1][0]!=expected:raise ValueError('date mismatch')
-            print('000985 PB verified',source,tail[-1],extra[-1],len(extra),'new sessions')
-            for d,pb in tail[-len(extra):]:
-                if d in book and source!='constituents':
-                    delta=round(book[d]['pb']-pb,6)
-                    print('000985 comparison',d,book[d]['pb'],pb,delta)
-                    if abs(delta)>.002:print('::warning::000985 provider discrepancy',d,delta)
-                if source=='constituents':
-                    data.setdefault('wideComputed',{})[d]=pb
-                    if d in archive:print('000985 independent reference',d,archive[d],pb)
-            windows['wide']=tail
-            data['wide'].extend(extra)
-            return
-        except Exception as exc:
-            print('::warning::000985',source,type(exc).__name__,getattr(exc,'code',''),str(exc)[:90] if isinstance(exc,ValueError) and source!='api' else '')
+    pending=sorted(d for d in days if window[-1][0]<d<=expected)
+    # Prefer verified constituent snapshots. A single missed session must not
+    # discard later snapshots or silently shorten the six-year window.
+    if expected not in book and expected not in archive:
+        try:book=csi_pb.collect(expected)
+        except Exception as exc:print('::warning::000985 live snapshot unavailable',type(exc).__name__)
+    computed={}
+    fallback=dict(archive)
+    tried_history=False
+    tail=window
+    extra=[]
+    for d in pending:
+        if d not in closes:break
+        if d in book:
+            try:
+                tail,rank=computed_tail(tail,{d},d,closes,book)
+                extra.extend(rank)
+                computed[d]=tail[-1][1]
+                continue
+            except (ValueError,KeyError,TypeError,ZeroDivisionError):
+                print('::warning::000985 invalid snapshot',d)
+        if d not in fallback and not tried_history:
+            tried_history=True
+            # Only consult the historical table for an actual hole. Check
+            # against the original series before combining different sources.
+            for source in (['api','html'] if os.getenv('LIXINGER_TOKEN') else ['html']):
+                try:
+                    fresh=lx('000985',window[-30][0],expected,'pb.mcw') if source=='api' else public_table('000985')
+                    if d not in fresh:continue
+                    extend(window,fresh,days,d)
+                    fallback.update(fresh)
+                    break
+                except Exception as exc:print('::warning::000985 history',source,type(exc).__name__)
+        if d not in fallback:break
+        v=fallback[d]
+        if not math.isfinite(v) or v<=0 or abs(v/tail[-1][1]-1)>.15:break
+        tail=tail[1:]+[[d,v]]
+        extra.append([d,round(100*sum(x<=v for _,x in tail)/N,2)])
+    if extra:
+        windows['wide']=tail
+        data['wide'].extend(extra)
+        if computed:data.setdefault('wideComputed',{}).update(computed)
+        print('000985 PB verified',tail[-1],extra[-1],len(computed),'computed of',len(extra))
 
 def update(calendar):
     if calendar is None: return
@@ -269,4 +285,4 @@ if __name__=='__main__':
         with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:print(chr(10).join(lines),file=f)
 
     if latest['wide']!=expected:
-        raise SystemExit('000985 total-market-cap PB missing for '+expected+'; last confirmed '+latest['wide'])
+        print('::warning::000985 missing for '+expected+'; preserving verified dates only, retry next run')
