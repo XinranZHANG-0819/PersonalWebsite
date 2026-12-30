@@ -73,12 +73,12 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent-2); outl
 
 /* 内容宽度：read 文章 · 默认 列表 · home 首页 · wide 资产看板；27 寸（≥1900）整体放宽 */
 .wrap { --w: 880px; width: 100%; max-width: var(--w); margin: 0 auto; padding-inline: clamp(16px, 4vw, 48px); }
-.wrap.read { --w: 760px; }
+.wrap.read { --w: 920px; padding-inline: clamp(18px, 3.5vw, 40px); }
 .wrap.home { --w: 1040px; }
 .wrap.wide { --w: 1400px; }
 @media (min-width: 1900px) {
   .wrap { --w: 1000px; }
-  .wrap.read { --w: 840px; }
+  .wrap.read { --w: 1020px; }
   .wrap.home { --w: 1240px; }
   .wrap.wide { --w: 1560px; }
   body { font-size: 17px; }
@@ -129,22 +129,40 @@ h1.page-title { margin: 56px 0 0; font-size: clamp(28px, 4vw, 40px); line-height
 .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .tag { font-size: 12.5px; color: var(--ink-2); border: 1px solid var(--card-line); border-radius: 999px; padding: 1px 10px; }
 
-.prose { margin-top: 40px; font-size: 17px; line-height: 1.95; }
-@media (min-width: 1900px) { .prose { font-size: 19px; } }
-.prose > * + * { margin-top: 1.25em; }
-.prose h2 { font-size: 1.3em; line-height: 1.4; margin-top: 2.2em; font-weight: 650; }
-.prose h3 { font-size: 1.1em; margin-top: 1.8em; font-weight: 650; }
+.wrap.read h1.page-title { margin: 32px 0 0; font-size: clamp(24px, 2.8vw, 32px); line-height: 1.3; }
+.prose { margin-top: 28px; font-size: 15.5px; line-height: 1.82; letter-spacing: 0.01em; }
+@media (min-width: 1900px) { .prose { font-size: 16px; } }
+.prose > * + * { margin-top: 1.05em; }
+.prose h2 { font-size: 1.24em; line-height: 1.4; margin-top: 2.1em; padding-bottom: 0.35em; border-bottom: 1px solid var(--line); font-weight: 650; }
+.prose h3 { font-size: 1.08em; line-height: 1.45; margin-top: 1.65em; font-weight: 650; }
+.prose h4 { font-size: 1em; line-height: 1.5; margin-top: 1.35em; font-weight: 650; color: var(--link); }
 .prose a { color: var(--link); border-bottom: 1px solid color-mix(in srgb, var(--link) 40%, transparent); }
-.prose blockquote { margin-inline: 0; padding-left: 18px; border-left: 2px solid var(--accent); color: var(--ink-2); }
+.prose blockquote { margin: 1.3em 0; padding: 12px 16px; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); border-radius: 0 10px 10px 0; color: var(--ink-2); }
+.prose blockquote p { margin: 0; }
+.prose blockquote p + p { margin-top: 0.6em; }
+.prose blockquote strong { color: var(--ink); }
 .prose code { font-family: var(--mono); font-size: 0.88em; background: var(--code-bg); padding: 2px 6px; border-radius: 4px; }
 .prose pre { overflow-x: auto; padding: 16px 18px; border-radius: 10px; font-size: 14px; line-height: 1.7; border: 1px solid var(--card-line); }
 .prose pre code { background: none; padding: 0; }
 .prose img { max-width: 100%; height: auto; border-radius: 8px; }
-.prose hr { border: 0; border-top: 1px solid var(--line); margin-block: 2.4em; }
-.prose table { display: block; overflow-x: auto; border-collapse: collapse; font-size: 15px; }
-.prose th, .prose td { padding: 8px 14px; border-bottom: 1px solid var(--line); text-align: left; }
+.prose hr { border: 0; border-top: 1px solid var(--line); margin-block: 2.2em; }
+.prose table { display: table; width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14.5px; line-height: 1.68; margin-block: 1.3em; border: 1px solid var(--card-line); border-radius: 10px; overflow: hidden; }
+.prose thead th { background: var(--code-bg); color: var(--ink); font-weight: 600; padding: 10px 14px; border-bottom: 1px solid var(--card-line); text-align: left; white-space: nowrap; }
+.prose th, .prose td { padding: 10px 14px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.prose td { white-space: normal; overflow-wrap: anywhere; }
+.prose td:first-child { width: 18%; min-width: 6.5em; font-weight: 600; color: var(--ink); }
+.prose table:has(thead th:nth-child(3):last-child) { table-layout: fixed; }
+.prose table:has(thead th:nth-child(3):last-child) :is(th, td):first-child { width: 16%; }
+.prose table:has(thead th:nth-child(3):last-child) :is(th, td):nth-child(2) { width: 31%; }
+.prose table:has(thead th:nth-child(3):last-child) :is(th, td):nth-child(3) { width: 53%; }
+.prose tbody tr:last-child td { border-bottom: 0; }
 .prose ul, .prose ol { padding-left: 1.4em; }
 .prose li + li { margin-top: 0.35em; }
+.prose .diagram-card { margin: 1.8em 0; padding: 16px; border: 1px solid var(--card-line); border-radius: 14px; background: var(--card); }
+.prose .diagram-card img { display: block; width: 100%; height: auto; border-radius: 8px; margin: 0; }
+.prose .diagram-card figcaption { margin-top: 10px; font-size: 12.5px; line-height: 1.6; color: var(--ink-3); text-align: center; }
+:root:not([data-theme="light"]) .only-light { display: none !important; }
+:root[data-theme="light"] .only-dark { display: none !important; }
 /* 代码高亮：深色为默认（配置里把深色主题放在“light”位），浅色版改用 --shiki-dark 存的浅色配色 */
 /* 深色版代码块底色跟随主题的深蓝 */
 :root:not([data-theme="light"]) .prose pre.astro-code { background-color: var(--code-bg) !important; }
@@ -166,6 +184,21 @@ html[data-theme="light"] .astro-code, html[data-theme="light"] .astro-code span 
 .page-hero h1.page-title, .page-hero .page-lead, .page-hero .meta, .page-hero .tags { pointer-events: auto; width: fit-content; max-width: 100%; }
 
 @media (max-width: 640px) {
+  .wrap { padding-inline: 18px; }
+  .wrap.read { padding-inline: 18px; }
+  .page-hero > .wrap.read { padding-top: 64px; padding-bottom: 4px; }
+  .wrap.read h1.page-title { margin-top: 20px; font-size: 23px; line-height: 1.35; }
+  .prose { margin-top: 20px; font-size: 15px; line-height: 1.75; }
+  .prose .diagram-card { padding: 10px; }
+  .prose table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .prose table:has(thead th:nth-child(3):last-child) { table-layout: auto; }
+  .prose th, .prose td { padding: 8px 10px; font-size: 13.5px; line-height: 1.6; }
+  .prose td:first-child,
+  .prose table:has(thead th:nth-child(3):last-child) :is(th, td):first-child { width: auto; min-width: 6.2em; }
+  .prose td:nth-child(2),
+  .prose table:has(thead th:nth-child(3):last-child) :is(th, td):nth-child(2) { width: auto; min-width: 12em; }
+  .prose td:nth-child(3),
+  .prose table:has(thead th:nth-child(3):last-child) :is(th, td):nth-child(3) { width: auto; min-width: 16em; }
   .post-row { flex-direction: column; gap: 2px; }
   .block { padding-top: 48px; }
   .top nav { gap: 18px; }
@@ -173,5 +206,3 @@ html[data-theme="light"] .astro-code, html[data-theme="light"] .astro-code span 
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
 
 .prose a[href^="/research/"] img { display:block; width:100%; background:white; cursor:zoom-in; }
-.prose table th, .prose table td:not(:first-child) { white-space: nowrap; }
-@media(max-width:600px){.prose table :is(th,td){padding:8px 7px;font-size:13px}.prose td:first-child{min-width:7em}}

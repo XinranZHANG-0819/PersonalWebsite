@@ -1,0 +1,196 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 700" width="960" height="700" role="img" aria-label="人生意义框架架构与运行机制示意图">
+  <defs>
+    <linearGradient id="bg-dark" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0F1B44" />
+      <stop offset="100%" stop-color="#060B1E" />
+    </linearGradient>
+    <pattern id="grid-dark" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#182657" stroke-width="0.6" opacity="0.45" />
+    </pattern>
+    <marker id="arr-cyan-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#38E1FF" />
+    </marker>
+    <marker id="arr-accent-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#4D7CFF" />
+    </marker>
+    <marker id="arr-green-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#3DD68C" />
+    </marker>
+  </defs>
+
+  <style>
+    .t { font-family: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', system-ui, -apple-system, sans-serif; }
+    .m { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+
+  <!-- Canvas background -->
+  <rect x="0" y="0" width="960" height="700" rx="14" fill="url(#bg-dark)" />
+  <rect x="0" y="0" width="960" height="700" rx="14" fill="url(#grid-dark)" />
+  <rect x="1" y="1" width="958" height="698" rx="13" fill="none" stroke="#253A7A" stroke-width="1" />
+
+  <!-- Top Header -->
+  <text x="480" y="42" text-anchor="middle" class="t" font-size="21" font-weight="700" fill="#EAF0FF">人生意义框架 · 架构与运行机制</text>
+  <text x="480" y="66" text-anchor="middle" class="t" font-size="12.5" fill="#7F90C0">以存在为地基 · 感受与行动如呼吸互补 · 四大领域独立评判、暗中相互滋养</text>
+
+  <!-- ==================== MIDDLE LEFT: 感受性意义 ==================== -->
+  <g transform="translate(32, 92)">
+    <rect x="0" y="0" width="236" height="302" rx="12" fill="#0D1638" stroke="#38E1FF" stroke-width="1.4" />
+    <!-- Top accent bar -->
+    <rect x="0" y="0" width="236" height="34" rx="12" fill="#0E2D40" />
+    <rect x="0" y="18" width="236" height="16" fill="#0E2D40" />
+    <line x1="0" y1="34" x2="236" y2="34" stroke="#38E1FF" stroke-width="0.9" opacity="0.55" />
+    <text x="16" y="22" class="t" font-size="13" font-weight="700" fill="#7CEBFF">中层左侧 · 感受性意义</text>
+    <rect x="180" y="8" width="44" height="19" rx="9.5" fill="#0D1638" stroke="#38E1FF" stroke-width="0.8" />
+    <text x="202" y="21.5" text-anchor="middle" class="t" font-size="10.5" font-weight="600" fill="#7CEBFF">吸气</text>
+
+    <!-- Core Proposition -->
+    <rect x="16" y="50" width="204" height="58" rx="8" fill="#0E2D40" stroke="#38E1FF" stroke-width="0.8" opacity="0.95" />
+    <text x="118" y="75" text-anchor="middle" class="t" font-size="15" font-weight="700" fill="#EAF0FF">我感受，故我存在</text>
+    <text x="118" y="96" text-anchor="middle" class="t" font-size="11.5" fill="#7CEBFF">感受生命的美好</text>
+
+    <!-- Attributes -->
+    <text x="18" y="132" class="t" font-size="11.5" font-weight="600" fill="#EAF0FF">性质</text>
+    <rect x="52" y="118" width="52" height="20" rx="5" fill="#101B44" stroke="#253A7A" stroke-width="0.8" />
+    <text x="78" y="132" text-anchor="middle" class="t" font-size="10.5" fill="#B3C0E4">汲取性</text>
+    <rect x="110" y="118" width="52" height="20" rx="5" fill="#101B44" stroke="#253A7A" stroke-width="0.8" />
+    <text x="136" y="132" text-anchor="middle" class="t" font-size="10.5" fill="#B3C0E4">接纳性</text>
+    <rect x="168" y="118" width="52" height="20" rx="5" fill="#101B44" stroke="#253A7A" stroke-width="0.8" />
+    <text x="194" y="132" text-anchor="middle" class="t" font-size="10.5" fill="#B3C0E4">零门槛</text>
+
+    <line x1="16" y1="152" x2="220" y2="152" stroke="#253A7A" stroke-width="0.8" />
+
+    <!-- Practices -->
+    <text x="18" y="174" class="t" font-size="11.5" font-weight="600" fill="#EAF0FF">日常留白</text>
+    <circle cx="24" cy="195" r="2.5" fill="#38E1FF" />
+    <text x="34" y="199" class="t" font-size="11.5" fill="#B3C0E4">散步不看手机 · 吃饭专心品尝</text>
+    <circle cx="24" cy="218" r="2.5" fill="#38E1FF" />
+    <text x="34" y="222" class="t" font-size="11.5" fill="#B3C0E4">通勤时抬头看一眼窗外天空</text>
+    <circle cx="24" cy="241" r="2.5" fill="#38E1FF" />
+    <text x="34" y="245" class="t" font-size="11.5" fill="#B3C0E4">一阵风、一缕阳光、一段心流</text>
+    <circle cx="24" cy="264" r="2.5" fill="#38E1FF" />
+    <text x="34" y="268" class="t" font-size="11.5" fill="#B3C0E4">不要求产出 · 不要求成就</text>
+
+    <text x="118" y="290" text-anchor="middle" class="t" font-size="10.5" fill="#7F90C0">生物前提：睡眠 · 运动 · 健康维护</text>
+  </g>
+
+  <!-- ==================== CENTER BREATHING ARROWS ==================== -->
+  <g>
+    <!-- Top arrow: left to right (吸气 · 充能) -->
+    <text x="322" y="207" text-anchor="middle" class="t" font-size="10.5" font-weight="600" fill="#7CEBFF">吸气 · 充能</text>
+    <line x1="276" y1="218" x2="366" y2="218" stroke="#38E1FF" stroke-width="2" marker-end="url(#arr-cyan-dark)" />
+
+    <!-- Center badge -->
+    <rect x="284" y="230" width="76" height="24" rx="12" fill="#101B44" stroke="#253A7A" stroke-width="1" />
+    <text x="322" y="246" text-anchor="middle" class="t" font-size="10.5" font-weight="600" fill="#B3C0E4">生命呼吸</text>
+
+    <!-- Bottom arrow: right to left (呼气 · 注入内容) -->
+    <line x1="368" y1="268" x2="278" y2="268" stroke="#4D7CFF" stroke-width="2" marker-end="url(#arr-accent-dark)" />
+    <text x="322" y="286" text-anchor="middle" class="t" font-size="10.5" font-weight="600" fill="#9BBCFF">呼气 · 注入内容</text>
+  </g>
+
+  <!-- ==================== MIDDLE RIGHT: 建构性意义 ==================== -->
+  <g transform="translate(376, 92)">
+    <rect x="0" y="0" width="552" height="302" rx="12" fill="#0D1638" stroke="#4D7CFF" stroke-width="1.4" />
+    <rect x="0" y="0" width="552" height="34" rx="12" fill="#162A63" />
+    <rect x="0" y="18" width="552" height="16" fill="#162A63" />
+    <line x1="0" y1="34" x2="552" y2="34" stroke="#4D7CFF" stroke-width="0.9" opacity="0.55" />
+    <text x="16" y="22" class="t" font-size="13" font-weight="700" fill="#9BBCFF">中层右侧 · 建构性意义（行动与角色）</text>
+    <rect x="494" y="8" width="44" height="19" rx="9.5" fill="#0D1638" stroke="#4D7CFF" stroke-width="0.8" />
+    <text x="516" y="21.5" text-anchor="middle" class="t" font-size="10.5" font-weight="600" fill="#9BBCFF">呼气</text>
+
+    <!-- Domain 1: 家庭 -->
+    <g transform="translate(14, 46)">
+      <rect x="0" y="0" width="256" height="108" rx="9" fill="#101B44" stroke="#FF7EA5" stroke-width="1.1" />
+      <text x="12" y="21" class="t" font-size="12.5" font-weight="700" fill="#FFB0C8">① 家庭领域</text>
+      <rect x="12" y="30" width="232" height="24" rx="5" fill="#36182D" />
+      <text x="20" y="46" class="t" font-size="11" font-weight="600" fill="#EAF0FF">北极星：安心、自由、做自己</text>
+      <text x="14" y="73" class="t" font-size="10.8" fill="#B3C0E4">陪伴共度 → 支撑托底 → 维护氛围</text>
+      <text x="14" y="93" class="t" font-size="10.2" fill="#7F90C0">少控制说教 · 冲突先降温 · 不带回KPI</text>
+    </g>
+
+    <!-- Domain 2: 工作 -->
+    <g transform="translate(282, 46)">
+      <rect x="0" y="0" width="256" height="108" rx="9" fill="#101B44" stroke="#4D7CFF" stroke-width="1.1" />
+      <text x="12" y="21" class="t" font-size="12.5" font-weight="700" fill="#9BBCFF">② 工作 / 事业领域</text>
+      <rect x="12" y="30" width="232" height="24" rx="5" fill="#162A63" />
+      <text x="20" y="46" class="t" font-size="11" font-weight="600" fill="#EAF0FF">北极星：能力与贡献</text>
+      <text x="14" y="73" class="t" font-size="10.8" fill="#B3C0E4">生存自立 → 心流与贡献 → 使命召唤</text>
+      <text x="14" y="93" class="t" font-size="10.2" fill="#7F90C0">横向维度：与志同道合者并肩</text>
+    </g>
+
+    <!-- Domain 3: 社会 -->
+    <g transform="translate(14, 166)">
+      <rect x="0" y="0" width="256" height="108" rx="9" fill="#101B44" stroke="#FFB454" stroke-width="1.1" />
+      <text x="12" y="21" class="t" font-size="12.5" font-weight="700" fill="#FFD08E">③ 社会 / 公民领域</text>
+      <rect x="12" y="30" width="232" height="24" rx="5" fill="#342614" />
+      <text x="20" y="46" class="t" font-size="11" font-weight="600" fill="#EAF0FF">北极星：公正与善意</text>
+      <text x="14" y="73" class="t" font-size="10.8" fill="#B3C0E4">日常礼仪 → 超越私利 → 发声担当</text>
+      <text x="14" y="93" class="t" font-size="10.2" fill="#7F90C0">顶层：构建理性与善意的共同体</text>
+    </g>
+
+    <!-- Domain 4: 自我 -->
+    <g transform="translate(282, 166)">
+      <rect x="0" y="0" width="256" height="108" rx="9" fill="#101B44" stroke="#3DD68C" stroke-width="1.1" />
+      <text x="12" y="21" class="t" font-size="12.5" font-weight="700" fill="#79EAB3">④ 自我 / 个人领域</text>
+      <rect x="12" y="30" width="232" height="24" rx="5" fill="#0F2F28" />
+      <text x="20" y="46" class="t" font-size="11" font-weight="600" fill="#EAF0FF">北极星：热忱与好奇（享受人生）</text>
+      <text x="14" y="73" class="t" font-size="10.8" fill="#B3C0E4">底：健康与财务 → 中：精进 × 接纳螺旋</text>
+      <text x="14" y="93" class="t" font-size="10.2" fill="#7F90C0">顶：初学者眼光 · 非功利兴趣</text>
+    </g>
+
+    <!-- Rule footer inside right wing -->
+    <text x="276" y="293" text-anchor="middle" class="t" font-size="11" font-weight="600" fill="#7F90C0">四域独立评判  ·  北极星各不混用（混用即痛苦之源） ·  但坚守一域可暗中滋养他域</text>
+  </g>
+
+  <!-- ==================== VERTICAL CONNECTORS TO BASE ==================== -->
+  <!-- Left: "门" dashed arrow -->
+  <line x1="150" y1="398" x2="150" y2="438" stroke="#38E1FF" stroke-width="2" stroke-dasharray="5,4" marker-end="url(#arr-cyan-dark)" />
+  <rect x="64" y="405" width="172" height="22" rx="11" fill="#080E26" stroke="#38E1FF" stroke-width="0.9" />
+  <text x="150" y="420" text-anchor="middle" class="t" font-size="10.5" font-weight="600" fill="#7CEBFF">“门”：以感受实证底层存在</text>
+
+  <!-- Right: upward support arrow -->
+  <line x1="652" y1="440" x2="652" y2="400" stroke="#4D7CFF" stroke-width="2" marker-end="url(#arr-accent-dark)" />
+  <rect x="526" y="405" width="252" height="22" rx="11" fill="#080E26" stroke="#4D7CFF" stroke-width="0.9" />
+  <text x="652" y="420" text-anchor="middle" class="t" font-size="10.5" font-weight="600" fill="#9BBCFF">无条件托底 · 挫折时不坠入虚无</text>
+
+  <!-- ==================== BASE LAYER: 存在性意义 ==================== -->
+  <g transform="translate(32, 444)">
+    <rect x="0" y="0" width="896" height="122" rx="12" fill="#0C1840" stroke="#4D7CFF" stroke-width="1.8" />
+    <rect x="0" y="0" width="896" height="32" rx="12" fill="#162A63" />
+    <rect x="0" y="16" width="896" height="16" fill="#162A63" />
+    <line x1="0" y1="32" x2="896" y2="32" stroke="#4D7CFF" stroke-width="0.9" opacity="0.55" />
+    <text x="20" y="21" class="t" font-size="13" font-weight="700" fill="#9BBCFF">底层地基 · 存在性意义（不依赖任何行动或成就）</text>
+    <text x="876" y="21" text-anchor="end" class="t" font-size="11.5" font-weight="700" fill="#EAF0FF">核心命题：我的存在本身，就有意义</text>
+
+    <!-- Fact 1 -->
+    <rect x="18" y="44" width="420" height="62" rx="8" fill="#0D1638" stroke="#253A7A" stroke-width="1" />
+    <text x="34" y="68" class="t" font-size="12.5" font-weight="700" fill="#EAF0FF">关系性的存在（客观事实 ①）</text>
+    <text x="34" y="90" class="t" font-size="11.5" fill="#B3C0E4">我的存在已不可撤销地改变了家人的生命网络</text>
+
+    <!-- Fact 2 -->
+    <rect x="458" y="44" width="420" height="62" rx="8" fill="#0D1638" stroke="#253A7A" stroke-width="1" />
+    <text x="474" y="68" class="t" font-size="12.5" font-weight="700" fill="#EAF0FF">参与性的存在（客观事实 ②）</text>
+    <text x="474" y="90" class="t" font-size="11.5" fill="#B3C0E4">此刻正参与人类文明进程与自然世界的运转</text>
+  </g>
+
+  <!-- ==================== FOOTER: 三个关键边界 ==================== -->
+  <g transform="translate(32, 582)">
+    <rect x="0" y="0" width="896" height="94" rx="12" fill="#0B1330" stroke="#2A3E7D" stroke-width="1" />
+    <text x="20" y="24" class="t" font-size="11.5" font-weight="700" fill="#CEC0FF">三个关键边界（框架的使用护栏）</text>
+
+    <!-- Boundary 1 -->
+    <rect x="18" y="34" width="276" height="48" rx="7" fill="#0D1638" stroke="#253A7A" stroke-width="0.9" />
+    <text x="30" y="53" class="t" font-size="11.5" font-weight="700" fill="#EAF0FF">① 苦难边界</text>
+    <text x="30" y="71" class="t" font-size="10.5" fill="#B3C0E4">只对不可避免的苦难赋态度意义；不公应被消灭</text>
+
+    <!-- Boundary 2 -->
+    <rect x="310" y="34" width="276" height="48" rx="7" fill="#0D1638" stroke="#253A7A" stroke-width="0.9" />
+    <text x="322" y="53" class="t" font-size="11.5" font-weight="700" fill="#EAF0FF">② 感受力边界</text>
+    <text x="322" y="71" class="t" font-size="10.5" fill="#B3C0E4">感受需主动维护；暂时丧失时不退场即胜利</text>
+
+    <!-- Boundary 3 -->
+    <rect x="602" y="34" width="276" height="48" rx="7" fill="#0D1638" stroke="#253A7A" stroke-width="0.9" />
+    <text x="614" y="53" class="t" font-size="11.5" font-weight="700" fill="#EAF0FF">③ 人类尺度边界</text>
+    <text x="614" y="71" class="t" font-size="10.5" fill="#B3C0E4">不追问宇宙本质，只管一个人此生如何安放</text>
+  </g>
+</svg>
