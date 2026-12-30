@@ -190,7 +190,7 @@
 
     <!-- Boundary 3 -->
     <rect x="602" y="34" width="276" height="48" rx="7" fill="#FFFFFF" stroke="#CBD6F5" stroke-width="0.9" />
-    <text x="614" y="53" class="t" font-size="11.5" font-weight="700" fill="#0B1230">③ 人类尺度边界</text>
+    <text x="614" y="53" class="t" font-size="11.5" font-weight="700" fill="#0B1230">③ 人生尺度边界</text>
     <text x="614" y="71" class="t" font-size="10.5" fill="#3E4B73">不追问宇宙本质，只管一个人此生如何安放</text>
   </g>
 </svg>
