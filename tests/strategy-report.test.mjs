@@ -3,17 +3,20 @@ import assert from 'node:assert/strict';
 import {review,cnStep,rotate,momentum,budgets} from '../src/scripts/strategy.mjs';
 test('年度预算只在偏离达到十个百分点时触发',()=>{
  for(const f of [true,false])assert.equal(budgets(f).reduce((a,b)=>a+b),100);
- assert.equal(review([39.99,20.01,20,15,5]).trigger,false);
- assert.equal(review([40,20,20,15,5]).trigger,true);
- assert.deepEqual(review([45,20,20,15,0],true).changes,[-10,10,0,0,0]);
+ assert.deepEqual(budgets(false),[35,35,25,0,5]);
+ assert.deepEqual(budgets(true),[35,40,25,0,0]);
+ assert.equal(review([44.99,25.01,25,0,5]).trigger,false);
+ assert.equal(review([45,25,25,0,5]).trigger,true);
+ assert.deepEqual(review([45,30,25,0,0],true).changes,[-10,10,0,0,0]);
  assert.equal(review([0,0,0,0,0]),null);
 });
-test('入场、划转、还款和两阶段退出',()=>{
+test('入场、划转、取消 35% 中途还债与两阶段退出',()=>{
  assert.equal(cnStep('empty',20,55),'建半仓');
  assert.equal(cnStep('half',10,55),'满仓');
  assert.match(cnStep('full',5,25),/50%/);
  assert.match(cnStep('half',18,0),/100%/);
- assert.match(cnStep('all',35,20),/归还/);
+ assert.equal(cnStep('all',35,20),'保留原划转');
+ assert.equal(cnStep('borrow',65,50),'保留原划转');
  assert.equal(cnStep('full',67,90),'保持原仓位');
  assert.match(cnStep('full',70,90),/清仓/);
  assert.match(cnStep('full',70,70),/减半/);
@@ -56,7 +59,7 @@ test('日线不改变周五或月末持仓，缺前一交易日温度时暂停',
  assert.equal(run(dates[2]).growth,'half');
 });
 import {signal} from '../src/scripts/strategy.mjs';
-test('两种退出均锁仓，极冷不得越过重启门槛',()=>{
+test('两种退出均锁仓，极冷不得越过重启门槛，取消 35% 中途还债',()=>{
  for(const exit of [signal('sold',69,75),signal('full',70,90)]){
    assert.equal(exit.next,'locked');
    assert.equal(signal(exit.next,20.01,0).next,'locked');
@@ -64,8 +67,11 @@ test('两种退出均锁仓，极冷不得越过重启门槛',()=>{
    assert.equal(signal(exit.next,5,0).next,'all');
  }
  assert.equal(signal('borrow',12,0).next,'all');
- assert.equal(signal('all',35,0).next,'full');
+ assert.equal(signal('all',35,0).next,'all');
+ assert.equal(signal('borrow',35,20).next,'borrow');
+ assert.equal(signal('borrow',69.9,69.9).next,'borrow');
  assert.equal(signal('all',70,70).next,'sold');
+ assert.equal(signal('borrow',70,90).next,'locked');
  assert.equal(signal('sold',70,70).next,'sold');
  assert.equal(signal('full',15,25).next,'full');
 });
@@ -83,9 +89,10 @@ test('回放清仓后保持锁定，成长独立按月末计算',()=>{
 });
 import {landing} from '../src/scripts/strategy.mjs';
 test('归位后仅用自有底仓，各种信号合计均为 100%',()=>{
- assert.deepEqual(landing('half','empty','QQQ',false).weights,[11.25,53.75,20,15,0]);
+ assert.deepEqual(landing('half','empty','QQQ',false).weights,[13.125,61.875,25,0,0]);
+ assert.deepEqual(landing('half','half','QQQ',false).weights,[17.5,57.5,25,0,0]);
  for(const four of [true,false]){
-   assert.deepEqual(landing('all','all','中债',false,four).weights,[four?65:60,four?20:25,0,15,0]);
+   assert.deepEqual(landing('all','all','中债',false,four).weights,[four?75:70,four?25:30,0,0,0]);
    for(const a of ['empty','locked','sold','half','full','borrow','all'])
     for(const b of ['empty','locked','sold','half','full','borrow','all']){
      const r=landing(a,b,'SPY',true,four);

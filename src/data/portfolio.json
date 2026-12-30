@@ -8,7 +8,7 @@
     {
       "id": "cn-stock",
       "asset": "A 股",
-      "weight": 30,
+      "weight": 35,
       "metric": "沪深300 PB · 5 年日度分位（韭圈儿）",
       "reading": "46.03%",
       "gauge": {
@@ -43,7 +43,6 @@
             10,
             20,
             30,
-            35,
             70
           ]
         }
@@ -53,7 +52,7 @@
     {
       "id": "us-stock",
       "asset": "美股",
-      "weight": 20,
+      "weight": 25,
       "metric": "超额 CAPE 收益率（TIPS 版）",
       "reading": "-0.31%",
       "gauge": {
@@ -108,7 +107,7 @@
     {
       "id": "cn-bond",
       "asset": "国内债",
-      "weight": 30,
+      "weight": 35,
       "metric": "10 年国债收益率",
       "reading": "年度复核",
       "gauge": null,
@@ -149,7 +148,7 @@
     {
       "id": "gold",
       "asset": "黄金",
-      "weight": 15,
+      "weight": 0,
       "metric": "24 个月动量",
       "reading": "+35.4%",
       "gauge": null,

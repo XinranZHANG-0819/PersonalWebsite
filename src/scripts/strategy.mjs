@@ -1,6 +1,6 @@
 // Public strategy only. Amounts in the private account are never inputs to market signals.
 export const ids=['cn-stock','cn-bond','us-stock','gold','btc'];
-export const budgets=(four=false)=>four?[35,30,20,15,0]:[30,30,20,15,5];
+export const budgets=(four=false)=>four?[35,40,25,0,0]:[35,35,25,0,5];
 export const names=['A 股','债券','美股','黄金','比特币'];
 // Normalized illustration after a reset only. Never rebalance a drifting account here.
 export function landing(wide,growth,us,btc,four=false){
@@ -33,7 +33,6 @@ export function signal(prev,p,t){
   if(prev==='locked'&&p>20)return hold('保持锁仓，等待 PB ≤20%');
   if(p>=70&&t>=70&&prev!=='empty')return {next:'sold',action:'首次减半至 50%，其余转中债'};
   if(prev==='all'||prev==='borrow'){
-    if(p>=35)return {next:'full',action:'归还划转，恢复满仓'};
     if(prev==='all'||p>20||t>0)return hold('保留原划转');
   }
   if(p<=20&&t<=0)return {next:'all',action:'满仓并划入对应中债份额的 100%'};
@@ -148,7 +147,7 @@ export function snapshot(markets,history){
   const aligned=!!wf&&!!tf&&!state.missing;
   const note=aligned?'':' · 信号不全，待复核';
   const cnAction='宽基'+label[state.wide]+'，成长'+label[state.growth]+note;
-  const targets=[label[state.wide]+' / '+label[state.growth],'底仓＋暂存',us.split(' → ')[1]||'待核对','持有',btc.startsWith('窗口外')?'空仓':'待核对'];
+  const targets=[label[state.wide]+' / '+label[state.growth],'底仓＋暂存',us.split(' → ')[1]||'待核对','目标 0%',btc.startsWith('窗口外')?'空仓':'待核对'];
   return {us,btc,wideText,tempText,monthText,growth,daily,aligned,cnAction,targets,state,rows:[
     ['A 股宽基','周五收盘','沪深 300 / 双创 50','000985 总市值加权 PB · 六年分位',wideText+' · '+targets[0].split(' / ')[0]],
     ['好买温度计','前一交易日','市场温度','宽基周五、财通月末均取前一交易日',tempText],

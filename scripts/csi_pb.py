@@ -100,8 +100,7 @@ def audit(book, window, references):
             continue
         def rank(x):return round(100*(1+sum(y<=x for y in prior))/N,2)
         a,b=rank(row['pb']),rank(ref)
-        moved=(any((a<=t)!=(b<=t) for t in (5,10,20)) or
-               any((a>=t)!=(b>=t) for t in (35,70)))
+        moved=(any((a<=t)!=(b<=t) for t in (5,10,20)) or (a>=70)!=(b>=70))
         row['comparison']=dict(lixingerPB=ref,delta=round(row['pb']-ref,6),
                                computedRank=a,lixingerRank=b,thresholdChanged=moved)
         row.pop('priorSorted',None)

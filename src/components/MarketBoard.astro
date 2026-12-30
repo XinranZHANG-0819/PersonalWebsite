@@ -8,7 +8,7 @@ import {snapshot} from '../scripts/strategy.mjs';
 const plan=snapshot(markets,history);
 const readings:Record<string,string>={
   'cn-stock':plan.rows[0][4],growth:plan.rows[2][4],temp:plan.rows[1][4],
-  'us-stock':plan.us,btc:plan.btc,gold:'持有'
+  'us-stock':plan.us,btc:plan.btc,gold:'目标 0%（参考行情）'
 };
 const all = quotes();
 type Indicator = { points: [string, number][] };
@@ -26,7 +26,7 @@ const plottedRanks=pbHistory.flatMap(([d,p])=>{
   if(sample.length<71)return [];
   return [[d,Number((100*(1+sample.filter(([,v])=>v<=p).length)/(1+sample.length)).toFixed(2))]];
 });
-const rank=(id:string,label:string)=>({id,label,decimals:2,suffix:'%',domain:[0,100],ticks:[5,10,20,35,70,100],refs:[5,10,20,35,70]});
+const rank=(id:string,label:string)=>({id,label,decimals:2,suffix:'%',domain:[0,100],ticks:[5,10,20,70,100],refs:[5,10,20,70]});
 
 const cards=(P.signals as any[]).map(s=>{
   if(s.id==='cn-stock')return {...s,asset:'均衡宽基',chart:{main:'sh000985',indicator:rank('wide','全指 PB 分位')}};

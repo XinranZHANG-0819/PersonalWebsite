@@ -22,7 +22,7 @@ export const labels = {
   'cn-stock':'中股', 'us-stock':'美股', 'cn-bond':'中债', 'us-bond':'外债',
   gold:'黄金', btc:'比特币', cash:'现金'
 };
-export const strategyTargets = {'cn-stock':30,'cn-bond':30,'us-stock':20,gold:15,btc:5,'us-bond':0,cash:0};
+export const strategyTargets = {'cn-stock':35,'cn-bond':35,'us-stock':25,gold:0,btc:5,'us-bond':0,cash:0};
 
 export function weights(h) {
   const info = fundAllocations[h.code];
@@ -185,11 +185,11 @@ export function pageAllocation(data){
       act:result.total?amt/result.total*100:0,ret:pnl!=null&&cost>0?pnl/cost*100:null,
       weekGain:stats?.weekGain,w1:stats?.w1,m1:stats?.m1,annual:stats?.annual,years:stats?.years};
   }
-  const split=['balanced','growth'].map(id=>bucket(id,id==='growth'?'科技成长':'均衡宽基',15,
+  const split=['balanced','growth'].map(id=>bucket(id,id==='growth'?'科技成长':'均衡宽基',17.5,
     stock.holdings.filter(h=>equityBucket(h)===id)));
   result.classes.splice(i,1,...split);
   const bonds=result.classes.filter(c=>['cn-bond','us-bond'].includes(c.id));
-  const combined=bucket('bonds','债券',30,bonds.flatMap(c=>c.holdings.map(h=>({...h,bondType:c.name})))
+  const combined=bucket('bonds','债券',35,bonds.flatMap(c=>c.holdings.map(h=>({...h,bondType:c.name})))
     .sort((a,b)=>b.amount-a.amount));
   result.classes=result.classes.filter(c=>c.id!=='us-bond').map(c=>c.id==='cn-bond'?combined:c);
   if(Math.abs(result.classes.reduce((v,c)=>v+c.amt,0)-result.total)>.005)throw Error('债券合并未对平');

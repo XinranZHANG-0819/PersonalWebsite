@@ -473,7 +473,7 @@ function renderAccount(data: any, C: any, byFund=false) {
   const years=PERF.C.years.map((y:any)=>y.y).reverse();
   const gt = el('div', 'gt'); gt.style.setProperty('--years',String(years.length)); gt.setAttribute('role', 'table'); gt.setAttribute('aria-label', a.name + '持仓');
   const hd = el('div', 'row hd'); hd.setAttribute('role', 'row');
-  [byFund?'标的':'资产', withTarget ? '占比 · 五资产预算' : '占比', '金额', '收益', '收益率', '近一周', '近一月', '年化', ...years].forEach((h, i) => { const c = el('div', i >= 2 ? 'r' : '', h); c.setAttribute('role', 'columnheader'); hd.appendChild(c); });
+  [byFund?'标的':'资产', withTarget ? '占比 · V4.1 预算' : '占比', '金额', '收益', '收益率', '近一周', '近一月', '年化', ...years].forEach((h, i) => { const c = el('div', i >= 2 ? 'r' : '', h); c.setAttribute('role', 'columnheader'); hd.appendChild(c); });
   gt.appendChild(hd);
   const row = (o: any) => {
     const r = el('div', 'row ' + o.t); r.setAttribute('role', 'row');
@@ -605,20 +605,22 @@ function render(data: any, meta: any) {
   $('week-date').textContent='持仓 '+data.asOf;
   const state=JSON.parse(weekly.dataset.state!);
   const pos=us.split(' → ')[1], outside=btc.startsWith('窗口外');
-  const plan=landing(state.wide,state.growth,pos,outside?false:null);
-  const cnBase=landing(state.wide,state.growth,'中债',false)!.cn;
-  const [wide,growth]=weekly.dataset.labels!.split(' / ');
+  const plan=landing(state.wide,state.wide,pos,outside?false:null);
+  const cnBase=landing(state.wide,state.wide,'中债',false)!.cn;
+  const [wide]=weekly.dataset.labels!.split(' / ');
   const group=(id:string)=>allocation.classes.find((c:any)=>c.id===id);
   const percent=(n:number)=>Number(n.toFixed(2))+'%';
   const actual=['balanced','growth','bonds',...strategyIds.slice(2)].map(id=>group(id).act);
-  const target=[cnBase[0],cnBase[1]+cnBase[2],plan?.weights[1],pos==='中债'?0:20,15,0];
+  const target=[cnBase[0],cnBase[1]+cnBase[2],plan?.weights[1],pos==='中债'?0:budgets()[2],budgets()[3],outside?0:budgets()[4]];
   $('exposure-note').textContent=['cash'].map(group).filter(c=>c.amt>0)
     .map(c=>c.name+' '+percent(c.act)+' → 0%').join('　');
-  const gaps=[state.wideGap,state.wideGap||state.growthGap,state.missing||!outside,!pos,false,!outside];
+  const gaps=[state.wideGap,state.wideGap,state.wideGap||!outside,!pos,false,!outside];
   const actions=weekly.querySelectorAll<HTMLElement>('[data-action]');
   const weights=weekly.querySelectorAll<HTMLElement>('[data-actual]');
   const usMatch=group('us-stock').holdings.some((h:any)=>h.amount>0&&(pos==='QQQ'?/纳斯达克|纳指|QQQ/i:/标普|SPY/i).test(h.name));
-  const advice=[wide,'双创50 '+wide+'\n财通 '+growth,'持有底仓\n接收余款',pos==='中债'?(actual[3]?'转中债':'保持空仓'):!actual[3]?'策略买入 '+pos:usMatch?'持有 '+pos:'核对标的 · '+pos,actual[4]?'继续持有':'按预算配置',actual[5]>0?'清仓转中债':'保持空仓'];
+  const goldDirect=group('gold').holdings.some((h:any)=>h.ratio===1&&h.amount>0);
+  const goldAdvice=goldDirect?'择机清仓转中债':actual[4]>0?'仅余 FOF 穿透\n不再续配':'不配置';
+  const advice=[wide,wide,'持有底仓\n接收余款',pos==='中债'?(actual[3]?'转中债':'保持空仓'):!actual[3]?'策略买入 '+pos:usMatch?'持有 '+pos:'核对标的 · '+pos,goldAdvice,actual[5]>0?'清仓转中债':'保持空仓'];
   const yearInfo=actions[6].closest('tr')!.querySelector('.week-info')!;
   const current=(yearBook as any).latest;
   const preview=current?.date.startsWith(state.year+'-12-') ? review(current.weights) : null;
@@ -639,7 +641,7 @@ function render(data: any, meta: any) {
     weights[6].textContent=!r?'待核对':('最大偏离 '+percent(r.max)+(r.trigger?' → 0%':''));
     if(r&&amounts){
       const sum=amounts.reduce((a,b)=>a+b,0);
-      weights[6].replaceChildren(el('small',null,'最大偏离 '+Number(r.max.toFixed(2))+' 个百分点'),...amounts.map((v,i)=>el('small',null,names[i]+' '+percent(v/sum*100)+' → '+(r.trigger?percent(budgets()[i]):'不变'))));
+      weights[6].replaceChildren(el('small',null,'最大偏离 '+Number(r.max.toFixed(2))+' 个百分点'),...amounts.flatMap((v,i)=>v===0&&budgets()[i]===0?[]:[el('small',null,names[i]+' '+percent(v/sum*100)+' → '+(r.trigger?percent(budgets()[i]):'不变'))]));
     }
   };
   showYear();
@@ -649,7 +651,6 @@ function render(data: any, meta: any) {
     const goal=target[j];
     node.textContent=pending?'信号待核对':advice[j];
     weights[j].textContent=(allocation.total?percent(actual[j]):'—')+' → '+(pending||goal==null?'待核对':percent(goal));
-    if(j===1&&!pending)weights[j].append(el('small',null,'双创50 '+percent(cnBase[1])+'\n财通 '+percent(cnBase[2])));
   });
   const saved=Array.from(actions,a=>a.textContent);
   const forms=weekly.querySelectorAll('form');
