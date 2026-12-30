@@ -7,14 +7,14 @@ import MarketBoard from '../../components/MarketBoard.astro';
 import {names} from '../../scripts/strategy.mjs';
 const {us,btc,wideText,tempText,monthText,state,targets}=snapshot(market,ranks);
 const buy='PB ≤20% 建半仓\nPB ≤10% 满仓\nPB ≤5% 借一半中债\nPB ≤20% 且温度 ≤0℃ 借全部中债';
-const sell='取消 35% 中途还债\nPB、温度均达 70 减半\n减半后任一回落至 70 以下清仓\nPB ≥70% 且温度 ≥90℃ 清仓';
+const sell='PB、温度均达 70 减半\n减半后任一回落至 70 以下清仓\nPB ≥70% 且温度 ≥90℃ 清仓';
 const lines=(text:string)=>text.replace(/ · /g,' ').replace(' 周五 ',' ');
 const advice=[
- ['A股 · 均衡宽基','沪深300基线  17.5%',buy,sell,'周五收盘 · 全指加权 PB 分位\n'+lines(wideText)+'\n好买 '+lines(tempText)],
- ['A股 · 科技成长','双创50基线  17.5%',buy,sell,'周五收盘 · 同全指宽基\n'+lines(wideText)+'\n好买 '+lines(tempText)],
- ['债券','中债新综合\n161119','接收全部减仓款','原资产入场时转回\n借债限自有底仓','中债底仓按 1∶1\n对应宽基与成长'],
+ ['A股 · 均衡宽基','沪深300  17.5%',buy,sell,'周五收盘 · 全指加权 PB 分位\n'+lines(wideText)+'\n好买 '+lines(tempText)],
+ ['A股 · 科技成长','双创50  8.75%\n财通成长优选  8.75%\n001480',buy,sell,'双创50 · 同宽基\n财通 · 月末创业板中位 PB 分位\n'+lines(monthText).replace(' 月末','')+'\n好买 '+lines(state.growthTemp)],
+ ['债券','中债新综合\n161119','接收全部减仓款','原资产入场时转回\n借债限自有底仓','中债底仓按 2∶1∶1\n对应三项 A 股标的'],
  ['美股','标普500（SPY）\n纳指100（QQQ）','至少一只为正\n空仓买强者','对方领先 >5 个百分点\n或持仓负、对方正时换仓\n两者均 ≤0% 清仓','月末 · 12 个月含息收益\n'+us.split(' →')[0].replace(' · ','\n').replace(' / ','\n')],
- ['黄金','黄金 ETF\n518850','不再配置（目标 0%）','已有持仓择机清仓\n资金转入中债','v4.1 不纳入模型'],
+ ['黄金','黄金 ETF\n518850','不配置（目标 0%）','已有持仓择机清仓\n资金转入中债','不纳入模型'],
  ['比特币','现货 BTC / IBIT','减半前 12 个月满仓','减半后 18 个月清仓',btc.replace(' · ','\n')],
  ['年度再平衡','逻辑账户\n35/35/25/0/5','补足低配项\n再按信号配置','减持超配项','年末核对']
 ];
@@ -68,7 +68,7 @@ import '../../styles/me.css';
         <table class="week-list"><thead><tr>{['资产','交易标的','跟踪指标','交易建议','现有仓位 → 建议仓位','买入策略','卖出策略'].map(t=><th>{t}</th>)}</tr></thead>
         <tbody>{advice.map(([asset,instrument,buy,sell,info])=><tr><th scope="row">{asset.split(" · ").map(line=><span style="display:block">{line}</span>)}</th><td class="week-instrument">{instrument}</td><td class="week-info">{info}</td><td class="week-action" data-action></td><td class="week-weight" data-actual></td><td class="week-buy">{buy}</td><td class="week-sell">{sell}</td></tr>)}</tbody></table></div>
         <p class="note" id="exposure-note"></p>
-        <p class="note">每天 06:00 更新 · A 股按沪深300与双创50各半基线，周五收盘看全指 PB、前一交易日好买温度。<br/>收盘确认，下一交易日执行。建议仓位按 V4.1 预算折算，允许自然漂移。<br/>A股看六年 PB 分位，取消 35% 中途还债。借债限对应中债份额，清仓后分位 ≤20% 才重启。</p>
+        <p class="note">每天 06:00 更新 · 宽基看周五，财通看月末。好买均取前一交易日。<br/>收盘确认，下一交易日执行。建议仓位按预算折算，允许自然漂移。<br/>A股看六年 PB 分位。借债限对应中债份额，清仓后分位 ≤20% 才重启。</p>
         <details class="trial"><summary>仓位试算</summary>
           <form id="cn-trial">
             <label>标的<select name="kind"><option>均衡宽基</option><option>科技成长</option></select></label>
@@ -105,8 +105,8 @@ import '../../styles/me.css';
             </div>
             <div class="readout" id="readout" aria-live="polite"></div>
             <div class="chart" id="ch"></div>
-            <p class="note" id="theory-note">V4.1 含 BTC 四资产（去金、A 股沪深300/双创50各半）按日净值计算，回撤按区间内每日收盘净值相对前期峰值计算。<span id="model-dates"></span></p>
-            <details class="note"><summary>理论组合数据口径</summary>V4.1 含 BTC 四资产（35% A股[沪深300/双创50各半] / 35% 中债 / 25% 美股 / 0% 黄金 / 5% BTC，取消 35% 中途还债）按日计价，好买滞后一个交易日。区间起点归零，年度按上年末至当年末计算。</details>
+            <p class="note" id="theory-note">含 BTC 四资产（A 股沪深300/双创50各半）按日净值计算，回撤按区间内每日收盘净值相对前期峰值计算。<span id="model-dates"></span></p>
+            <details class="note"><summary>理论组合数据口径</summary>含 BTC 四资产（A 股 35%[沪深300/双创50各半] / 中债 35% / 美股 25% / BTC 5%）按日计价，好买滞后一个交易日。区间起点归零，年度按上年末至当年末计算。</details>
           </div>
           <div class="panel">
             <div class="panel-h"><b>年度</b><div class="keys"><span><i class="kb me"></i>我的</span><span><i class="kb bm"></i>沪深300</span><span><i class="kb theory"></i>理论组合</span></div></div>
