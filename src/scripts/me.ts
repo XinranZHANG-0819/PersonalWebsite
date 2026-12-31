@@ -584,6 +584,8 @@ function spotlight() {
 }
 
 let snapshotVersion: number | null = null;
+let currentData: any = null;
+let pendingEntryId: string | null = null;
 
 function render(data: any, meta: any) {
   CSI=data.attribution?.benchmark||[];
@@ -596,6 +598,8 @@ function render(data: any, meta: any) {
 
   $('gate').hidden = true; $('app').hidden = false;
   snapshotVersion = meta.id;
+  currentData = data;
+  syncLedgerForm(data);
   renderHero(C, data);
   renderPerf(data,curve);
   renderAccount(data, C);
@@ -687,8 +691,199 @@ function render(data: any, meta: any) {
   window.dispatchEvent(new Event('resize'));
 }
 
+/* ===== 手动记账 ===== */
+function beijingToday() {
+  return new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+}
+function makeEntryId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const b = new Uint8Array(16);
+  crypto.getRandomValues(b);
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const hex = [...b].map(x => x.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+function eligibleHoldings(data: any, account: string) {
+  const rows = (data?.holdings || []).filter((h: any) => h.account === account && h.code);
+  const counts = new Map<string, number>();
+  for (const h of rows) counts.set(h.code, (counts.get(h.code) || 0) + 1);
+  return rows.filter((h: any) => counts.get(h.code) === 1 && Number.isFinite(h.units) && Number.isFinite(h.cost) && !h.pending && !h.proxy);
+}
+function setLedgerOpen(open: boolean) {
+  const panel = $('ledger-panel'), btn = $('ledger-toggle');
+  panel.hidden = !open;
+  btn.setAttribute('aria-expanded', String(open));
+  if (open) setTimeout(() => ($('l-amount') as HTMLInputElement).focus(), 20);
+}
+function updateLedgerFields() {
+  if (!currentData) return;
+  const kind = ($('l-kind') as HTMLSelectElement).value;
+  const account = ($('l-account') as HTMLSelectElement).value;
+  const holdingSel = $('l-holding') as HTMLSelectElement;
+  const classSel = $('l-class') as HTMLSelectElement;
+  const unitsEl = $('l-units') as HTMLInputElement;
+  const navEl = $('l-nav') as HTMLInputElement;
+  const codeEl = $('l-code') as HTMLInputElement;
+  const nameEl = $('l-name') as HTMLInputElement;
+  const isTrade = kind !== 'deposit';
+  const isBuy = kind === 'buy';
+
+  $('l-trade-fields').hidden = !isTrade;
+  $('l-nav-wrap').hidden = !isBuy;
+
+  const list = eligibleHoldings(currentData, account);
+  const prevHolding = holdingSel.value;
+  holdingSel.replaceChildren();
+  for (const h of list) {
+    const opt = document.createElement('option');
+    opt.value = h.code;
+    opt.textContent = `${h.name}（${h.code} · ${h.units} 份）`;
+    holdingSel.appendChild(opt);
+  }
+  if (isBuy) {
+    const opt = document.createElement('option');
+    opt.value = '__new__';
+    opt.textContent = '+ 新增基金';
+    holdingSel.appendChild(opt);
+  } else if (!list.length) {
+    const opt = document.createElement('option');
+    opt.value = '';
+    opt.textContent = '当前账户无可记账持仓';
+    opt.disabled = true;
+    opt.selected = true;
+    holdingSel.appendChild(opt);
+  }
+  if ([...holdingSel.options].some(o => o.value === prevHolding && !o.disabled)) holdingSel.value = prevHolding;
+
+  const isNewFund = isBuy && holdingSel.value === '__new__';
+  $('l-new-fund').hidden = !isNewFund;
+  const prevClass = classSel.value;
+  classSel.replaceChildren();
+  for (const c of (currentData.accounts?.[account]?.classes || []).filter((x: any) => !x.hidden)) {
+    const opt = document.createElement('option');
+    opt.value = c.id;
+    opt.textContent = c.name;
+    classSel.appendChild(opt);
+  }
+  if ([...classSel.options].some(o => o.value === prevClass)) classSel.value = prevClass;
+
+  holdingSel.required = isTrade;
+  unitsEl.required = isTrade;
+  navEl.required = isBuy;
+  codeEl.required = isNewFund;
+  nameEl.required = isNewFund;
+  classSel.required = isNewFund;
+
+  const acc = currentData.accounts?.[account];
+  const today = beijingToday();
+  const picked = list.find((h: any) => h.code === holdingSel.value);
+  const parts = [`当前待投资金 ${yuan(acc?.cash || 0, 2)}`];
+  if (kind === 'sell' && picked) parts.push(`可卖份额 ${picked.units}`);
+  parts.push(`可记日期 ${currentData.asOf} 至 ${today}`);
+  $('l-hint').textContent = parts.join(' · ');
+}
+function syncLedgerForm(data: any) {
+  $('ledger-toggle').hidden = false;
+  const accSel = $('l-account') as HTMLSelectElement;
+  const prevAcc = accSel.value;
+  const keys = ['invest', 'pension'].filter(k => data.accounts?.[k]);
+  accSel.replaceChildren();
+  for (const k of keys) {
+    const opt = document.createElement('option');
+    opt.value = k;
+    opt.textContent = data.accounts[k].name || (k === 'pension' ? '个人养老金' : '理财账户');
+    accSel.appendChild(opt);
+  }
+  if (keys.includes(prevAcc)) accSel.value = prevAcc;
+
+  const dateEl = $('l-date') as HTMLInputElement;
+  const today = beijingToday();
+  dateEl.min = data.asOf;
+  dateEl.max = today;
+  if (!dateEl.value || dateEl.value < data.asOf || dateEl.value > today) {
+    dateEl.value = today >= data.asOf ? today : data.asOf;
+  }
+  updateLedgerFields();
+}
+
+$('ledger-toggle').addEventListener('click', () => setLedgerOpen($('ledger-panel').hidden));
+$('ledger-close').addEventListener('click', () => setLedgerOpen(false));
+$('ledger-form').addEventListener('input', () => { pendingEntryId = null; });
+$('l-kind').addEventListener('change', () => { pendingEntryId = null; updateLedgerFields(); });
+$('l-account').addEventListener('change', () => { pendingEntryId = null; updateLedgerFields(); });
+$('l-holding').addEventListener('change', () => { pendingEntryId = null; updateLedgerFields(); });
+$('ledger-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!currentData || snapshotVersion == null) return;
+  const kind = ($('l-kind') as HTMLSelectElement).value;
+  const account = ($('l-account') as HTMLSelectElement).value;
+  const date = ($('l-date') as HTMLInputElement).value;
+  const amount = Number(($('l-amount') as HTMLInputElement).value);
+  const btn = $('l-submit') as HTMLButtonElement;
+  const msg = $('l-msg');
+  const payload: Record<string, any> = { entryId: (pendingEntryId ||= makeEntryId()), kind, account, date, amount };
+
+  if (kind !== 'deposit') {
+    const holding = ($('l-holding') as HTMLSelectElement).value;
+    if (!holding) { msg.className = 'msg err'; msg.textContent = '请先选择标的。'; return; }
+    payload.units = Number(($('l-units') as HTMLInputElement).value);
+    if (kind === 'buy') {
+      payload.nav = Number(($('l-nav') as HTMLInputElement).value);
+      if (holding === '__new__') {
+        payload.code = ($('l-code') as HTMLInputElement).value.trim();
+        payload.name = ($('l-name') as HTMLInputElement).value.trim();
+        payload.classId = ($('l-class') as HTMLSelectElement).value;
+      } else {
+        payload.code = holding;
+      }
+    } else {
+      payload.code = holding;
+    }
+  }
+
+  const accName = currentData.accounts?.[account]?.name || (account === 'pension' ? '个人养老金' : '理财账户');
+  const kindLabel = { deposit: '入金', buy: '买入', sell: '卖出' }[kind] || kind;
+  btn.disabled = true; msg.className = 'msg'; msg.textContent = '保存中…';
+  try {
+    const r = await fetch('/api/me/data', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json', 'if-match': `"${snapshotVersion}"` },
+      body: JSON.stringify(payload),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      msg.className = 'msg err';
+      msg.textContent = j.error || `保存失败（${r.status}）`;
+      if (r.status === 401) gate('login');
+      else if (r.status === 409) { pendingEntryId = null; await load(); }
+      return;
+    }
+    pendingEntryId = null;
+    ($('l-amount') as HTMLInputElement).value = '';
+    ($('l-units') as HTMLInputElement).value = '';
+    ($('l-nav') as HTMLInputElement).value = '';
+    ($('l-code') as HTMLInputElement).value = '';
+    ($('l-name') as HTMLInputElement).value = '';
+    await load();
+    msg.className = 'msg ok';
+    msg.textContent = `已记录 ${date} ${accName} ${kindLabel} ${yuan(amount, 2)}`;
+  } catch {
+    msg.className = 'msg err';
+    msg.textContent = '网络不通，请重试（防重标识已保留，不会重复入账）。';
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 /* ===== 登录与导入 ===== */
 function gate(state: 'login' | 'empty' | 'off' | 'error', text?: string) {
+  currentData = null; snapshotVersion = null; pendingEntryId = null;
+  $('ledger-toggle').hidden = true; $('ledger-toggle').setAttribute('aria-expanded', 'false');
+  $('ledger-panel').hidden = true;
+  ($('ledger-form') as HTMLFormElement).reset();
+  $('l-msg').textContent = '';
   $('owner-tools').hidden = state !== 'empty';
   $('weekly').querySelectorAll('[data-actual],[data-action],#week-date,#exposure-note,output').forEach(node=>node.textContent='');
   $('weekly').querySelectorAll('form').forEach(f=>f.reset());

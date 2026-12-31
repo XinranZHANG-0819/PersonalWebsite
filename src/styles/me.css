@@ -406,3 +406,24 @@ details.more summary:hover { color: var(--ink); }
 }
 #weekly .week-list .week-weight small{line-height:1.6}
 #weekly .week-list .week-action{font-weight:600}
+
+/* ===== 手动记账面板 ===== */
+.ledger-card{margin-bottom:20px}
+.ledger-head{align-items:center;margin-bottom:16px}
+.ledger-form{display:grid;gap:14px}
+.ledger-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.ledger-form label{display:grid;gap:6px;min-width:0;font-size:12.5px;color:var(--ink-2)}
+.ledger-form :is(input,select){
+  height:40px;padding:0 12px;min-width:0;border-radius:10px;
+  border:1px solid var(--card-line);
+  background:color-mix(in srgb,var(--bg) 50%,transparent);
+  color:var(--ink);font:inherit;font-size:14px;font-variant-numeric:tabular-nums
+}
+.ledger-form :is(input,select):focus{
+  outline:none;border-color:var(--accent-2);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--accent-2) 22%,transparent)
+}
+.ledger-hint{margin:0}
+.ledger-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+@media(max-width:520px){.ledger-grid{grid-template-columns:minmax(0,1fr)}}
+

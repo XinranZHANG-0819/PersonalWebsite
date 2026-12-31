@@ -37,6 +37,7 @@ import '../../styles/me.css';
   </div>
 
   <nav id="owner-tools" aria-label="私人页工具" hidden style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:18px">
+    <button type="button" id="ledger-toggle" class="btn ghost" aria-expanded="false" aria-controls="ledger-panel" hidden>新增记账</button>
     <a href="/me/write/" class="btn ghost">写文章</a>
     <a href="/admin/" class="btn ghost">批注管理</a>
     <button type="button" id="logout" class="btn ghost" style="margin:0 0 0 auto">退出登录</button>
@@ -60,6 +61,65 @@ import '../../styles/me.css';
   </section>
 
   <div id="app" hidden>
+    <section class="card ledger-card" id="ledger-panel" hidden aria-labelledby="ledger-title">
+      <div class="head ledger-head">
+        <div>
+          <div class="eb">Ledger</div>
+          <h2 id="ledger-title">新增记账</h2>
+        </div>
+        <button type="button" id="ledger-close" class="btn ghost">收起</button>
+      </div>
+      <form id="ledger-form" class="ledger-form">
+        <div class="ledger-grid">
+          <label>类型
+            <select id="l-kind" name="kind">
+              <option value="deposit">入金</option>
+              <option value="buy">买入</option>
+              <option value="sell">卖出</option>
+            </select>
+          </label>
+          <label>账户
+            <select id="l-account" name="account">
+              <option value="invest">理财账户</option>
+              <option value="pension">个人养老金</option>
+            </select>
+          </label>
+          <label>日期
+            <input id="l-date" name="date" type="date" required />
+          </label>
+          <label>金额（元）
+            <input id="l-amount" name="amount" type="number" min="0.01" max="1000000000" step="0.01" inputmode="decimal" required placeholder="例如 12000" />
+          </label>
+        </div>
+        <div class="ledger-grid" id="l-trade-fields" hidden>
+          <label>标的
+            <select id="l-holding" name="holding"></select>
+          </label>
+          <label>成交份额
+            <input id="l-units" name="units" type="number" min="0.00000001" max="1000000000000" step="any" inputmode="decimal" placeholder="例如 1000" />
+          </label>
+          <label id="l-nav-wrap">单位净值
+            <input id="l-nav" name="nav" type="number" min="0.00000001" max="1000000000" step="any" inputmode="decimal" placeholder="成交确认单净值" />
+          </label>
+        </div>
+        <div class="ledger-grid" id="l-new-fund" hidden>
+          <label>基金代码
+            <input id="l-code" name="code" type="text" inputmode="numeric" pattern="\d{6}" maxlength="6" placeholder="六位数字代码" />
+          </label>
+          <label>基金名称
+            <input id="l-name" name="name" type="text" maxlength="80" placeholder="基金简称" />
+          </label>
+          <label>资产分类
+            <select id="l-class" name="classId"></select>
+          </label>
+        </div>
+        <p class="note ledger-hint" id="l-hint"></p>
+        <div class="ledger-actions">
+          <button type="submit" class="btn" id="l-submit">提交记账</button>
+          <div class="msg" id="l-msg" aria-live="polite"></div>
+        </div>
+      </form>
+    </section>
     <div class="stack">
       <section class="card" id="weekly" aria-label="本周交易建议" data-state={JSON.stringify(state)} data-labels={targets[0]} data-btc={btc} data-us={us}>
         <div class="head"><h2>本周交易建议</h2><span class="week-date" id="week-date"></span></div>
