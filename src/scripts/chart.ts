@@ -45,13 +45,22 @@ function nearest(pts: Pt[], t: number): number {
 }
 
 /** 画图，并返回第一个面板在所选区间内的起止值（用来算区间收益率）。 */
-export function mountChart(box: HTMLElement, panels: Panel[], days: number, opts: { L?: number; R?: number } = {}): Stats | null {
+export function mountChart(box: HTMLElement, panels: Panel[], days: number | 'ytd', opts: { L?: number; R?: number } = {}): Stats | null {
   box.textContent = '';
   const main = panels[0];
   if (!main || main.points.length < 2) return null;
   const W = Math.max(box.clientWidth, 200);
   const tEnd = Math.max(...panels.filter(p=>p.points.length).map(p=>tm(p.points[p.points.length-1][0])));
-  const tStart = tEnd - days * 86400000;
+  let tStart: number;
+  if (days === 'ytd') {
+    const endDate = new Date(tEnd).toISOString().slice(0, 10);
+    const yearStart = endDate.slice(0, 4) + '-01-01';
+    const prev = main.points.findLast(([d]) => d < yearStart);
+    tStart = prev ? tm(prev[0]) : tm(yearStart);
+    if (!(tStart < tEnd)) tStart = tEnd - 7 * 86400000;
+  } else {
+    tStart = tEnd - days * 86400000;
+  }
 
   panels=panels.filter((p,i)=>!i||p.points.some(([d])=>tm(d)>=tStart&&tm(d)<=tEnd));
   const sliced = panels.map((p, i) => {

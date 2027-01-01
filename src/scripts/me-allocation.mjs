@@ -47,11 +47,14 @@ export function weights(h) {
   return Object.entries(parts).filter(([,v])=>v>0).map(([k,v])=>[k,v/sum]);
 }
 
+const activeAudit = (data) =>
+  data.attribution?.schema === 6 && data.attribution?.date && data.attribution.date <= data.asOf ? data.attribution : null;
+
 export function combine(data) {
   const groups = Object.fromEntries(Object.entries(labels).map(([id,name])=>
     [id,{id,name,target:strategyTargets[id],holdings:[],amt:0,pnl:0,pension:0}]));
   const trades=[], extra=[];
-  const audit=data.attribution?.date===data.asOf && data.attribution?.schema===6 ? data.attribution : null;
+  const audit=activeAudit(data);
   let total=0, pnl=0;
   for (const key of ['invest','pension']) {
     const account=data.accounts[key];
@@ -111,7 +114,10 @@ export function combine(data) {
     g.holdings.sort((a,b)=>b.amount-a.amount);
   }
   if (Math.abs(classes.reduce((s,g)=>s+g.amt,0)-total)>0.005) throw Error('持仓拆分未对平');
-  return {name:'大类资产',total,pnl,classes,trades:audit?.trades?.length?audit.trades:trades,extra};
+  const mergedTrades=audit?.trades?.length
+    ? (audit.date===data.asOf ? audit.trades : [...trades.filter(t=>String(t.date)>audit.date), ...audit.trades])
+    : trades;
+  return {name:'大类资产',total,pnl,classes,trades:mergedTrades,extra};
 }
 
 export function keyFor(h) {
@@ -171,7 +177,7 @@ export function isLockedHolding(h) {
 
 export function pageAllocation(data){
   const result=combine(data);
-  const audit=data.attribution?.date===data.asOf&&data.attribution?.schema===6?data.attribution:null;
+  const audit=activeAudit(data);
   function bucket(id,name,target,holdings){
     const amt=holdings.reduce((s,h)=>s+h.amount,0);
     const pnl=holdings.every(h=>Number.isFinite(h.pnl))?holdings.reduce((s,h)=>s+h.pnl,0):null;

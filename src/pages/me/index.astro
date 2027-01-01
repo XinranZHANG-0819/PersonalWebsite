@@ -120,27 +120,6 @@ import '../../styles/me.css';
       </form>
     </section>
     <div class="stack">
-      <section class="card" id="weekly" aria-label="本周交易建议" data-state={JSON.stringify(state)} data-labels={targets[0]} data-btc={btc} data-us={us}>
-        <div class="head"><h2>本周交易建议</h2><span class="week-date" id="week-date"></span></div>
-        <div class="swipe-note">左右滑动查看更多 →</div>
-        <div class="week-scroll" tabindex="0" role="region" aria-label="本周交易建议明细">
-        <table class="week-list"><thead><tr>{['资产','交易标的','跟踪指标','交易建议','现有仓位 → 建议仓位','买入策略','卖出策略'].map(t=><th>{t}</th>)}</tr></thead>
-        <tbody>{advice.map(([asset,instrument,buy,sell,info])=><tr><th scope="row">{asset.split(" · ").map(line=><span style="display:block">{line}</span>)}</th><td class="week-instrument">{instrument}</td><td class="week-info">{info}</td><td class="week-action" data-action></td><td class="week-weight" data-actual></td><td class="week-buy">{buy}</td><td class="week-sell">{sell}</td></tr>)}</tbody></table></div>
-        <p class="note" id="exposure-note"></p>
-        <p class="note">每天 06:00 更新 · 宽基看周五，财通看月末，低波红利长期持有。好买均取前一交易日。<br/>收盘确认，下一交易日执行。A股合并计算仓位；距离建议仓位 5% 以内或受养老金持有期限制无法卖出时显示 —，超 5% 给出买卖金额。<br/>A股看六年 PB 分位。借债限对应中债份额，清仓后分位 ≤20% 才重启。</p>
-        <details class="trial"><summary>仓位试算</summary>
-          <form id="cn-trial">
-            <label>标的<select name="kind"><option>宽基 / 双创50</option><option>财通成长</option></select></label>
-            <label>前次仓位<select name="position">{[['empty','普通空仓'],['locked','清仓后锁定'],['half','半仓'],['full','满仓'],['borrow','已划入一半'],['all','已全部划入'],['sold','高位已减半']].map(([v,t])=><option value={v}>{t}</option>)}</select></label>
-            <label>六年 PB 分位 %<input name="pb" type="number" min="0" max="100" step="any" required/></label>
-            <label>前一交易日好买温度 ℃<input name="temp" type="number" min="-50" max="100" step="any" required/></label>
-            <button type="submit">试算 A 股</button><output></output>
-          </form>
-          <p class="note">默认按当前实盘大类持仓对照目标仓位自动核对（养老金持有期锁定份额不建议卖出）；也可手动改填余额（元）试算。任一可调偏离 ≥10 个百分点时触发再平衡。</p>
-          <form id="year-trial">{names.map((asset,i)=><label>{i===3?'黄金（目标 0%）':asset}<input name={'v'+i} type="number" min="0" step="any" value={i===3?'0':undefined} required/></label>)}<button type="submit">试算年末调仓</button><output></output></form>
-        </details>
-      </section>
-      <MarketBoard />
       <section class="card" id="perf" aria-labelledby="h-perf">
         <div class="head"><h2 id="h-perf">收益走势</h2></div>
         <div class="perf-grid">
@@ -154,6 +133,7 @@ import '../../styles/me.css';
                 </div>
                 <div class="seg-ctl" role="group" aria-label="时间范围" id="range">
                   <button type="button" data-range="7" aria-pressed="true">近一周</button>
+                  <button type="button" data-range="ytd" aria-pressed="false">今年来</button>
                   <button type="button" data-range="30" aria-pressed="false">近一月</button>
                   <button type="button" data-range="182" aria-pressed="false">近半年</button>
                   <button type="button" data-range="365" aria-pressed="false">1 年</button>
@@ -178,6 +158,28 @@ import '../../styles/me.css';
           <div class="more-in dwrap"><table class="dtab" id="curve-table"><thead><tr><th>日期</th><th>账户总值（元）</th><th>其中现金（元）</th><th>时间加权收益率</th><th>回撤</th><th>沪深300 区间收益</th><th>理论区间收益</th><th>理论回撤</th></tr></thead><tbody></tbody></table></div>
         </details>
       </section>
+
+      <section class="card" id="weekly" aria-label="本周交易建议" data-state={JSON.stringify(state)} data-labels={targets[0]} data-btc={btc} data-us={us}>
+        <div class="head"><h2>本周交易建议</h2><span class="week-date" id="week-date"></span></div>
+        <div class="swipe-note">左右滑动查看更多 →</div>
+        <div class="week-scroll" tabindex="0" role="region" aria-label="本周交易建议明细">
+        <table class="week-list"><thead><tr>{['资产','交易标的','跟踪指标','交易建议','现有仓位 → 建议仓位','买入策略','卖出策略'].map(t=><th>{t}</th>)}</tr></thead>
+        <tbody>{advice.map(([asset,instrument,buy,sell,info])=><tr><th scope="row">{asset.split(" · ").map(line=><span style="display:block">{line}</span>)}</th><td class="week-instrument">{instrument}</td><td class="week-info">{info}</td><td class="week-action" data-action></td><td class="week-weight" data-actual></td><td class="week-buy">{buy}</td><td class="week-sell">{sell}</td></tr>)}</tbody></table></div>
+        <p class="note" id="exposure-note"></p>
+        <p class="note">每天 06:00 更新 · 宽基看周五，财通看月末，低波红利长期持有。好买均取前一交易日。<br/>收盘确认，下一交易日执行。A股合并计算仓位；距离建议仓位 5% 以内或受养老金持有期限制无法卖出时显示 —，超 5% 给出买卖金额。<br/>A股看六年 PB 分位。借债限对应中债份额，清仓后分位 ≤20% 才重启。</p>
+        <details class="trial"><summary>仓位试算</summary>
+          <form id="cn-trial">
+            <label>标的<select name="kind"><option>宽基 / 双创50</option><option>财通成长</option></select></label>
+            <label>前次仓位<select name="position">{[['empty','普通空仓'],['locked','清仓后锁定'],['half','半仓'],['full','满仓'],['borrow','已划入一半'],['all','已全部划入'],['sold','高位已减半']].map(([v,t])=><option value={v}>{t}</option>)}</select></label>
+            <label>六年 PB 分位 %<input name="pb" type="number" min="0" max="100" step="any" required/></label>
+            <label>前一交易日好买温度 ℃<input name="temp" type="number" min="-50" max="100" step="any" required/></label>
+            <button type="submit">试算 A 股</button><output></output>
+          </form>
+          <p class="note">默认按当前实盘大类持仓对照目标仓位自动核对（养老金持有期锁定份额不建议卖出）；也可手动改填余额（元）试算。任一可调偏离 ≥10 个百分点时触发再平衡。</p>
+          <form id="year-trial">{names.map((asset,i)=><label>{i===3?'黄金（目标 0%）':asset}<input name={'v'+i} type="number" min="0" step="any" value={i===3?'0':undefined} required/></label>)}<button type="submit">试算年末调仓</button><output></output></form>
+        </details>
+      </section>
+      <MarketBoard />
 
       <section class="card" id="acct-invest" aria-label="大类资产"></section>
       <section class="card" id="funds" aria-label="持仓基金"></section>

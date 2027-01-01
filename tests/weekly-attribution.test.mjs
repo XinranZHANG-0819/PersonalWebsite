@@ -119,3 +119,26 @@ test('债券合计按成本及每日盈亏归并，境外债不再单列',()=>{
  assert.equal(b.weekGain,14);
  assert.deepEqual([b.amt,b.act,b.target,b.pnl,Number(b.ret.toFixed(8)),b.w1,b.m1,b.years['2026']],[414,100,35,14,3.5,3.5,3.5,3.5]);
 });
+
+test('手动记账推进 asOf 后仍保留最近一次分期归因数据并合并新流水',()=>{
+ const data={
+  asOf:'2027-01-01',
+  accounts:{invest:{cash:1000,trades:[{date:'2027-01-01',name:'待投资金',side:'入金',amount:'1,000.00'}]}},
+  holdings:[{account:'invest',code:'161119',name:'中债',class:'cn-bond',amount:5000,cost:4800,pnl:200}],
+  flows:[{account:'invest',date:'2026-06-01',amount:4800},{account:'invest',date:'2027-01-01',amount:1000}],
+  attribution:{
+   schema:6,date:'2026-12-31',status:'OK',
+   groups:{bonds:{w1:0.5,m1:1.2,annual:4.1,years:{'2026':4.1}}},
+   products:{},funds:{},
+   trades:[{date:'2026-06-01',source:'理财',name:'中债',side:'买入',amount:4800}],
+  },
+ };
+ const {classes,trades}=pageAllocation(data);
+ const b=classes.find(c=>c.id==='bonds');
+ assert.equal(b.w1,0.5);
+ assert.equal(b.m1,1.2);
+ assert.equal(b.years['2026'],4.1);
+ assert.equal(trades[0].date,'2027-01-01');
+ assert.equal(trades[1].date,'2026-06-01');
+});
+
