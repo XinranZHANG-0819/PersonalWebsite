@@ -10,12 +10,12 @@
       "asset": "A 股",
       "weight": 35,
       "metric": "沪深300 PB · 5 年日度分位（韭圈儿）",
-      "reading": "55.95%",
+      "reading": "54.84%",
       "gauge": {
         "type": "range",
         "min": 0,
         "max": 100,
-        "value": 55.952381,
+        "value": 54.84127,
         "marks": [
           30,
           70
@@ -47,19 +47,19 @@
           ]
         }
       },
-      "readingAsOf": "2026-12-30"
+      "readingAsOf": "2026-12-31"
     },
     {
       "id": "us-stock",
       "asset": "美股",
       "weight": 25,
       "metric": "超额 CAPE 收益率（TIPS 版）",
-      "reading": "-0.33%",
+      "reading": "-0.31%",
       "gauge": {
         "type": "zero",
         "min": -3,
         "max": 3,
-        "value": -0.325,
+        "value": -0.3134,
         "unit": "%"
       },
       "chart": {
@@ -75,7 +75,7 @@
           ]
         }
       },
-      "readingAsOf": "2026-12-29",
+      "readingAsOf": "2026-12-30",
       "anchorAsOf": "2026-11-20"
     },
     {
@@ -150,7 +150,7 @@
       "asset": "黄金",
       "weight": 0,
       "metric": "24 个月动量",
-      "reading": "+35.0%",
+      "reading": "+35.9%",
       "gauge": null,
       "chart": {
         "main": "gold",
@@ -166,7 +166,7 @@
           ]
         }
       },
-      "readingAsOf": "2026-12-30"
+      "readingAsOf": "2026-12-31"
     },
     {
       "id": "usdcny",
