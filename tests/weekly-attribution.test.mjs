@@ -60,7 +60,7 @@ test('交易建议 5% 以内及养老金锁定期卖不出时均不调整，超 
  assert.equal(buy.absYuan,22000);
 });
 
-test('年度再平衡按当前目标仓位计算，并排除锁定期卖不出的份额',()=>{
+test('年度再平衡与交易建议按可用现金约束，总买入不超过可用现金加卖出回款且不计基金穿透现金',()=>{
  const allocation=pageAllocation({
   asOf:'2027-01-01',
   accounts:{invest:{cash:25000},pension:{cash:15000}},
@@ -70,16 +70,30 @@ test('年度再平衡按当前目标仓位计算，并排除锁定期卖不出�
    {account:'invest',code:'QQQon',name:'纳指100',class:'us-stock',amount:5000,cost:5000,pnl:0},
   ],
  });
+ const cashGrp=allocation.classes.find(c=>c.id==='cash');
+ // 账户可用现金 40000，017386 内部穿透现金单独记入 lockedAmt、不计入可买资金
+ assert.equal(cashGrp.liquidAmt,40000);
+ assert(cashGrp.lockedAmt>4000);
+
  const targetW=personalTarget('half','empty','QQQ',false).weights; // [17.5, 57.5, 25, 0, 0]
  const rb=annualRebalance(allocation,targetW);
  assert.equal(rb.total,100000);
+ assert.equal(rb.cash,40000);
  assert.equal(rb.trigger,true);
  // A股全部来自锁定期 FOF，卖不出 -> 不建议卖出
  assert.equal(rb.actions[0].adjust,false);
- // 美股目标 25%，现有 5% -> 建议买入 20000
+ // 美股目标 25%，现有 5% -> 优先买入 20000
  assert.equal(rb.actions[2].adjust,true);
  assert.equal(rb.actions[2].side,'buy');
  assert.equal(rb.actions[2].absYuan,20000);
+ // 债券仅吸收剩余可用现金 20000（绝不超买到 40000+）
+ assert.equal(rb.actions[1].adjust,true);
+ assert.equal(rb.actions[1].side,'buy');
+ assert.equal(rb.actions[1].absYuan,20000);
+ assert.equal(rb.actions[1].cashCapped,true);
+ // 总买入严格 <= 可用现金 + 卖出回款
+ const totalBuy=rb.actions.filter(a=>a.side==='buy').reduce((s,a)=>s+a.absYuan,0);
+ assert(totalBuy<=rb.cash+rb.totalSell);
  // 比特币目标 0%（窗口外）-> 不建议买入
  assert.equal(rb.actions[4].adjust,false);
 });

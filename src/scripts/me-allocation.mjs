@@ -196,9 +196,16 @@ export function pageAllocation(data){
     .sort((a,b)=>b.amount-a.amount));
   result.classes=result.classes.filter(c=>c.id!=='us-bond').map(c=>c.id==='cn-bond'?combined:c);
   for (const c of result.classes) {
-    const lockedAmt = c.holdings.filter(isLockedHolding).reduce((s, h) => s + h.amount, 0);
-    c.lockedAmt = Math.round(lockedAmt * 100) / 100;
-    c.tradableAmt = Math.max(0, Math.round((c.amt - c.lockedAmt) * 100) / 100);
+    if (c.id === 'cash') {
+      const liquidAmt = c.holdings.filter((h) => h.liquid).reduce((s, h) => s + h.amount, 0);
+      c.liquidAmt = Math.round(liquidAmt * 100) / 100;
+      c.lockedAmt = Math.max(0, Math.round((c.amt - c.liquidAmt) * 100) / 100);
+      c.tradableAmt = c.liquidAmt;
+    } else {
+      const lockedAmt = c.holdings.filter(isLockedHolding).reduce((s, h) => s + h.amount, 0);
+      c.lockedAmt = Math.round(lockedAmt * 100) / 100;
+      c.tradableAmt = Math.max(0, Math.round((c.amt - c.lockedAmt) * 100) / 100);
+    }
   }
   if(Math.abs(result.classes.reduce((v,c)=>v+c.amt,0)-result.total)>.005)throw Error('大类资产合并未对平');
   return result;
@@ -247,20 +254,102 @@ export function tradeAction(actualAmt, targetPct, total, { band = DRIFT_BAND, tr
   };
 }
 
-export function annualRebalance(allocation, targetWeights = [35, 35, 25, 0, 5], band = DRIFT_BAND) {
+export function planTrades(allocation, targetWeights, band = DRIFT_BAND) {
   const total = allocation?.total;
   if (!Number.isFinite(total) || total <= 0 || !Array.isArray(targetWeights) || targetWeights.length !== 5 || targetWeights.some((w) => !Number.isFinite(w))) return null;
   const ids = ['cn-stock', 'bonds', 'us-stock', 'gold', 'btc'];
   const group = (id) => allocation.classes.find((c) => c.id === id);
   const amounts = ids.map((id) => group(id)?.amt || 0);
   const tradables = ids.map((id) => group(id)?.tradableAmt ?? (group(id)?.amt || 0));
-  const cash = group('cash')?.amt || 0;
+  const cashGroup = group('cash');
+  const cash = Math.max(0, cashGroup?.liquidAmt ?? (cashGroup?.holdings || []).filter((h) => h.liquid).reduce((s, h) => s + h.amount, 0));
   const actualPct = amounts.map((v) => v / total * 100);
-  const actions = ids.map((_, i) => tradeAction(amounts[i], targetWeights[i], total, { band, tradableAmt: tradables[i] }));
+  const rawDeltas = targetWeights.map((w, i) => w / 100 * total - amounts[i]);
+  const deltas = new Array(5).fill(0);
+  const lockedCapped = new Array(5).fill(false);
+  const cashCapped = new Array(5).fill(false);
+
+  // 1. 先确定可卖且超 5% 阈值的卖出项，汇总实际可用买入资金 = 现金 + 卖出回款
+  let totalSell = 0;
+  for (let i = 0; i < 5; i++) {
+    if (rawDeltas[i] >= 0) continue;
+    const sellable = Math.max(0, Math.min(amounts[i], tradables[i]));
+    if (sellable < -rawDeltas[i] - 0.01) lockedCapped[i] = true;
+    const canSell = Math.min(-rawDeltas[i], sellable);
+    if (canSell / total * 100 >= band - 1e-9) {
+      deltas[i] = -canSell;
+      totalSell += canSell;
+    }
+  }
+
+  const availableBuy = Math.max(0, cash + totalSell);
+  let remaining = availableBuy;
+
+  // 2. 优先按目标补足非债券类低配资产（美股、A股、BTC 等）
+  const nonBondIdx = [0, 2, 3, 4].filter((i) => rawDeltas[i] > 0 && rawDeltas[i] / total * 100 >= band - 1e-9);
+  const nonBondWant = nonBondIdx.reduce((s, i) => s + rawDeltas[i], 0);
+  if (nonBondWant > 0 && remaining > 0) {
+    const scale = nonBondWant <= remaining ? 1 : remaining / nonBondWant;
+    for (const i of nonBondIdx) {
+      const amt = rawDeltas[i] * scale;
+      if (scale < 1 - 1e-9) cashCapped[i] = true;
+      if (amt / total * 100 >= band - 1e-9) {
+        deltas[i] = amt;
+        remaining = Math.max(0, remaining - amt);
+      }
+    }
+  }
+
+  // 3. 债券作为蓄水池接收剩余可用资金，总买入严格不超过可用现金 + 卖出回款
+  if (rawDeltas[1] > 0 && remaining > 0) {
+    const bondBuy = Math.min(rawDeltas[1], remaining);
+    if (bondBuy < rawDeltas[1] - 1) cashCapped[1] = true;
+    if (bondBuy / total * 100 >= band - 1e-9) {
+      deltas[1] = bondBuy;
+      remaining = Math.max(0, remaining - bondBuy);
+    }
+  }
+
+  // 取整兜底，避免四舍五入后合计比可用资金多 1 元
+  const buyIdx = deltas.map((d, i) => (d > 0 ? i : -1)).filter((i) => i >= 0);
+  const absYuans = deltas.map((d) => Math.round(Math.abs(d)));
+  const budgetFloor = Math.floor(availableBuy + 1e-6);
+  let buySum = buyIdx.reduce((s, i) => s + absYuans[i], 0);
+  if (buySum > budgetFloor && buyIdx.length) {
+    const over = buySum - budgetFloor;
+    const targetIdx = buyIdx.includes(1) ? 1 : buyIdx.sort((a, b) => absYuans[b] - absYuans[a])[0];
+    absYuans[targetIdx] = Math.max(0, absYuans[targetIdx] - over);
+  }
+
+  const actions = ids.map((_, i) => {
+    const deltaAmt = deltas[i];
+    const actionPct = deltaAmt / total * 100;
+    const adjust = deltaAmt !== 0 && absYuans[i] > 0;
+    const side = !adjust ? 'hold' : deltaAmt > 0 ? 'buy' : 'sell';
+    return {
+      actualPct: actualPct[i],
+      diffPct: targetWeights[i] - actualPct[i],
+      rawDelta: rawDeltas[i],
+      deltaAmt,
+      actionPct,
+      feasiblePct: (amounts[i] + deltaAmt) / total * 100,
+      lockedCapped: lockedCapped[i],
+      cashCapped: cashCapped[i],
+      adjust,
+      side,
+      absYuan: absYuans[i],
+    };
+  });
+
   const changes = actions.map((a) => a.deltaAmt);
   const diffs = actions.map((a) => a.actionPct);
   const max = Math.max(...diffs.map((x) => Math.abs(x)));
-  return { total, amounts, tradables, cash, actualPct, targetWeights, actions, changes, diffs, max, trigger: max >= 10 - 1e-9 };
+  return { total, amounts, tradables, cash, totalSell, availableBuy, actualPct, targetWeights, actions, changes, diffs, max, trigger: max >= 10 - 1e-9 };
 }
+
+export function annualRebalance(allocation, targetWeights = [35, 35, 25, 0, 5], band = DRIFT_BAND) {
+  return planTrades(allocation, targetWeights, band);
+}
+
 
 

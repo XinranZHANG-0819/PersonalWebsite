@@ -2,7 +2,7 @@ import {dailyLedger} from './daily-ledger.mjs';
 import theory from '../data/theory.json';
 import {dailyWindow} from './daily-window.mjs';
 import {cnStep,names,budgets,ids as strategyIds} from './strategy.mjs';
-import { pageAllocation, keyFor, labels, annualBudget, annualDeposits, displayedTrades, personalTarget, tradeAction, annualRebalance } from './me-allocation.mjs';
+import { pageAllocation, keyFor, labels, annualBudget, annualDeposits, displayedTrades, personalTarget, tradeAction, planTrades, annualRebalance } from './me-allocation.mjs';
 
 // 私人资产页：登录、导入数据、计算收益、绘图。
 // 所有文字都用 textContent 写入；个人数据只来自 /api/me/data（需要登录），不在页面源码里。
@@ -620,8 +620,12 @@ function render(data: any, meta: any) {
   const actual=rowIds.map(id=>group(id)?.act||0);
   const target=[plan?.weights[0],plan?.weights[1],pos==='中债'?0:budgets()[2],budgets()[3],outside?0:budgets()[4]];
   const rbTarget=target.every((v): v is number=>v!=null)?target:budgets();
-  $('exposure-note').textContent=['cash'].map(group).filter(c=>c&&c.amt>0)
-    .map(c=>c.name+' '+percent(c.act)+'（'+fmtAmt(c.amt)+'）→ 0%').join('　');
+  const cashGroup=group('cash');
+  const liquidCash=cashGroup?.liquidAmt||0, fundCash=cashGroup?.lockedAmt||0;
+  $('exposure-note').textContent=liquidCash>0||fundCash>0
+    ? ['可用现金 '+percent(liquidCash/allocation.total*100)+'（'+fmtAmt(liquidCash)+'）→ 0%',
+       fundCash>0?'基金穿透现金 '+fmtAmt(fundCash)+'（不计入可买资金）':''].filter(Boolean).join('　')
+    : '';
   const gaps=[state.wideGap||state.growthGap,state.missing||!outside,!pos,false,!outside];
   const actions=weekly.querySelectorAll<HTMLElement>('[data-action]');
   const weights=weekly.querySelectorAll<HTMLElement>('[data-actual]');
@@ -657,13 +661,14 @@ function render(data: any, meta: any) {
     const rb=annualRebalance(allocation,rbTarget);
     yearInfo.textContent='实盘持仓 · '+data.asOf+'\n按当前目标仓位（≥10%）';
     if(!rb){actions[5].textContent='待核对';weights[5].textContent='待核对';return;}
-    const lines=rb.actions.map((a:any,i:number)=>a.adjust?names[i]+(a.side==='buy'?' 买入 ':' 卖出 ')+fmtAmt(a.deltaAmt):'').filter(Boolean);
+    const lines=rb.actions.map((a:any,i:number)=>a.adjust?names[i]+(a.side==='buy'?' 买入 ':' 卖出 ')+fmtAmt(a.absYuan):'').filter(Boolean);
     actions[5].textContent=rb.trigger&&lines.length?'触发再平衡\n'+lines.join('\n'):'—';
     const items=rb.amounts.flatMap((v:number,i:number)=>v===0&&rbTarget[i]===0?[]:[el('small',null,names[i]+' '+percent(rb.actualPct[i])+' → '+(rb.trigger?percent(rbTarget[i]):'不变'))]);
-    if(rb.cash>0) items.push(el('small',null,'现金 '+percent(rb.cash/rb.total*100)+' → 0%'));
+    if(rb.cash>0) items.push(el('small',null,'可用现金 '+percent(rb.cash/rb.total*100)+' → 0%'));
     weights[5].replaceChildren(el('small',null,'最大可调偏离 '+Number(rb.max.toFixed(2))+' 个百分点'),...items);
   };
   showYear();
+  const tradePlan=target.every((v): v is number=>v!=null)?planTrades(allocation,target):null;
   actions.forEach((node,j)=>{
     if(j===5)return;
     const pending=!!gaps[j]||!allocation.total||target[j]==null;
@@ -675,11 +680,14 @@ function render(data: any, meta: any) {
       weights[j].append(el('small',null,detail.join('\n')));
     }
     if(pending){node.textContent='信号待核对';return;}
-    const act=tradeAction(actualAmt[j],goal!,allocation.total,{tradableAmt:tradableAmt[j]})!;
+    const act=tradePlan?tradePlan.actions[j]:tradeAction(actualAmt[j],goal!,allocation.total,{tradableAmt:tradableAmt[j]})!;
     if(j!==0&&act.lockedCapped&&lockedAmt[j]>0&&allocation.total){
       weights[j].append(el('small',null,'含持有期锁定 '+percent(lockedAmt[j]/allocation.total*100)));
     }
-    const op=act.side==='buy'?'买入 '+fmtAmt(act.deltaAmt):'卖出 '+fmtAmt(act.deltaAmt);
+    if(act.cashCapped&&act.adjust){
+      weights[j].append(el('small',null,'按可用资金买至 '+percent(act.feasiblePct)));
+    }
+    const op=act.side==='buy'?'买入 '+fmtAmt(act.absYuan):'卖出 '+fmtAmt(act.absYuan);
     if(!act.adjust){
       node.textContent=(j===2&&pos!=='中债'&&actualAmt[2]>0&&!usMatch)?'换仓至 '+pos:'—';
       return;
@@ -688,7 +696,7 @@ function render(data: any, meta: any) {
       node.textContent=op;
     }else if(j===2){
       if(pos==='中债') node.textContent=op+'\n转中债';
-      else if(act.side==='buy') node.textContent='买入 '+pos+' '+fmtAmt(act.deltaAmt);
+      else if(act.side==='buy') node.textContent='买入 '+pos+' '+fmtAmt(act.absYuan);
       else node.textContent=op+(usMatch?'\n保留 '+pos:'\n核对标的 · '+pos);
     }else{
       node.textContent=op+'\n转中债';
