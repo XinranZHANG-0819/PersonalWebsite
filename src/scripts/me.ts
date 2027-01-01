@@ -1,9 +1,8 @@
 import {dailyLedger} from './daily-ledger.mjs';
-import yearBook from '../data/theory-year.json';
 import theory from '../data/theory.json';
 import {dailyWindow} from './daily-window.mjs';
-import {landing,review,cnStep,names,budgets, ids as strategyIds} from './strategy.mjs';
-import { pageAllocation, keyFor, labels, annualBudget, annualDeposits, displayedTrades } from './me-allocation.mjs';
+import {landing,review,cnStep,names,budgets} from './strategy.mjs';
+import { pageAllocation, keyFor, labels, annualBudget, annualDeposits, displayedTrades, tradeAction, annualRebalance } from './me-allocation.mjs';
 
 // 私人资产页：登录、导入数据、计算收益、绘图。
 // 所有文字都用 textContent 写入；个人数据只来自 /api/me/data（需要登录），不在页面源码里。
@@ -285,7 +284,7 @@ function renderHero(C: any, data: any) {
   box.appendChild(sub);
   box.append(el('div','note','净投入 '+yuan(C.flowSum,2)+' · 本金收益率按盈亏除以净投入计算，走势按日剔除出入金，计入首日损益。'));
   if(Math.abs(C.profit-C.bookProfit)>.02)box.append(el('p','note','流水与持仓损益未对平，收益按净投入计算，请核对已清仓损益与费用。'));
-  const colors:Record<string,string>={balanced:'#5184ff',growth:'#9984ef','us-stock':'#36c9f1',bonds:'#19b49b',gold:'#dfa735',btc:'#f28055',cash:'#8291ae'};
+  const colors:Record<string,string>={'cn-stock':'#5184ff',balanced:'#5184ff',growth:'#9984ef','us-stock':'#36c9f1',bonds:'#19b49b',gold:'#dfa735',btc:'#f28055',cash:'#8291ae'};
   const parts=pageAllocation(data).classes.filter((g:any)=>g.amt>0)
     .sort((a:any,b:any)=>b.amt-a.amt)
     .map((g:any)=>({k:g.id,name:g.name,v:g.amt,c:colors[g.id]}));
@@ -542,7 +541,7 @@ function renderAccount(data: any, C: any, byFund=false) {
   const scroll=el('div','allocation-scroll'); scroll.tabIndex=0; scroll.setAttribute('role','region'); scroll.setAttribute('aria-label',a.name+'明细'); scroll.append(gt);box.append(el('div','swipe-note','左右滑动查看更多 →'),scroll);
   const info=el('details','basis');
   if(!byFund){
-    info.append(el('summary',null,'计算口径'),el('p',null,'合计收益率为盈亏除以净投入，近一周（7个自然日）、近月、各年及年化按时间加权净值计算。沪深300以华泰柏瑞 ETF（510300）含分红再投资收益为基准。大类按已披露持仓估算，基金现金超过 5% 单列。兴全和中欧按 2026 年中报估算，债券合并中债、美债及其他境外债，按每日合计金额和损益计算分期收益。外债收益按子基金人民币净值估算，缺失时以同类基金代替。境内股票承担剩余损益。科创50、双创50和财通成长的股票归科技成长，其余境内股票归均衡宽基。'));
+    info.append(el('summary',null,'计算口径'),el('p',null,'合计收益率为盈亏除以净投入，近一周（7个自然日）、近月、各年及年化按时间加权净值计算。沪深300以华泰柏瑞 ETF（510300）含分红再投资收益为基准。大类按已披露持仓估算，基金现金超过 5% 单列。兴全和中欧按 2026 年中报估算，债券合并中债、美债及其他境外债，按每日合计金额和损益计算分期收益。外债收益按子基金人民币净值估算，缺失时以同类基金代替。境内股票（含宽基、双创50、科创50及主动权益）合并计入 A 股并承担剩余损益。'));
     box.append(info);
     return;
   }
@@ -614,59 +613,81 @@ function render(data: any, meta: any) {
   const [wide,growth]=weekly.dataset.labels!.split(' / ');
   const group=(id:string)=>allocation.classes.find((c:any)=>c.id===id);
   const percent=(n:number)=>Number(n.toFixed(2))+'%';
-  const actual=['balanced','growth','bonds',...strategyIds.slice(2)].map(id=>group(id).act);
-  const target=[cnBase[0],cnBase[1]+cnBase[2],plan?.weights[1],pos==='中债'?0:budgets()[2],budgets()[3],outside?0:budgets()[4]];
-  $('exposure-note').textContent=['cash'].map(group).filter(c=>c.amt>0)
-    .map(c=>c.name+' '+percent(c.act)+' → 0%').join('　');
-  const gaps=[state.wideGap,state.wideGap||state.growthGap,state.missing||!outside,!pos,false,!outside];
+  const fmtAmt=(n:number)=>money(Math.round(Math.abs(n)),0)+' 元';
+  const rowIds=['cn-stock','bonds','us-stock','gold','btc'];
+  const actualAmt=rowIds.map(id=>group(id)?.amt||0);
+  const actual=rowIds.map(id=>group(id)?.act||0);
+  const target=[plan?.weights[0],plan?.weights[1],pos==='中债'?0:budgets()[2],budgets()[3],outside?0:budgets()[4]];
+  $('exposure-note').textContent=['cash'].map(group).filter(c=>c&&c.amt>0)
+    .map(c=>c.name+' '+percent(c.act)+'（'+fmtAmt(c.amt)+'）→ 0%').join('　');
+  const gaps=[state.wideGap||state.growthGap,state.missing||!outside,!pos,false,!outside];
   const actions=weekly.querySelectorAll<HTMLElement>('[data-action]');
   const weights=weekly.querySelectorAll<HTMLElement>('[data-actual]');
   const usMatch=group('us-stock').holdings.some((h:any)=>h.amount>0&&(pos==='QQQ'?/纳斯达克|纳指|QQQ/i:/标普|SPY/i).test(h.name));
-  const goldDirect=group('gold').holdings.some((h:any)=>h.ratio===1&&h.amount>0);
-  const goldAdvice=goldDirect?'择机清仓转中债':actual[4]>0?'仅余 FOF 穿透\n不再续配':'不配置';
-  const advice=[wide,'双创50 '+wide+'\n财通 '+growth,'持有底仓\n接收余款',pos==='中债'?(actual[3]?'转中债':'保持空仓'):!actual[3]?'策略买入 '+pos:usMatch?'持有 '+pos:'核对标的 · '+pos,goldAdvice,actual[5]>0?'清仓转中债':'保持空仓'];
-  const yearInfo=actions[6].closest('tr')!.querySelector('.week-info')!;
-  const current=(yearBook as any).latest;
-  const preview=current?.date.startsWith(state.year+'-12-') ? review(current.weights) : null;
-  const showYear=(amounts?:number[])=>{
-    const model=(yearBook as any)[state.year-1];
-    const personal=amounts||data.logicalYearEnd?.[state.year-1];
-    yearInfo.textContent=(state.year-1)+' 年末\n最大偏离 ≥10 个百分点';
-    if(!personal&&preview){
-      yearInfo.textContent='理论组合 · '+current.date+'\nA股 '+percent(current.weights[0]);
-      actions[6].textContent=preview.trigger?'若维持至年末\n调回目标比例':'年末复核';
-      weights[6].textContent='最大偏离 '+Number(preview.max.toFixed(2))+' 个百分点';
+  const yearInfo=actions[5].closest('tr')!.querySelector('.week-info')!;
+  const forms=weekly.querySelectorAll('form');
+  const yearForm=forms[1];
+  if(yearForm){
+    names.forEach((_,i)=>{
+      const inp=yearForm.querySelector<HTMLInputElement>(`input[name="v${i}"]`);
+      if(inp) inp.value=String(Math.round(actualAmt[i]));
+    });
+  }
+  const showYear=(customAmounts?:number[])=>{
+    if(customAmounts){
+      const r=review(customAmounts);
+      yearInfo.textContent='试算余额\n最大偏离 ≥10 个百分点';
+      if(!r){actions[5].textContent='待填余额';weights[5].textContent='待核对';return;}
+      const lines=r.changes.map((x:number,i:number)=>Math.round(Math.abs(x))>0?names[i]+(x>0?' 买入 ':' 卖出 ')+fmtAmt(x):'').filter(Boolean);
+      actions[5].textContent=r.trigger?'触发再平衡\n'+lines.join('\n'):'不调仓';
+      const sum=customAmounts.reduce((a,b)=>a+b,0);
+      weights[5].replaceChildren(el('small',null,'最大偏离 '+Number(r.max.toFixed(2))+' 个百分点'),...customAmounts.flatMap((v,i)=>v===0&&budgets()[i]===0?[]:[el('small',null,names[i]+' '+percent(v/sum*100)+' → '+(r.trigger?percent(budgets()[i]):'不变'))]));
       return;
     }
-    amounts=personal||model?.weights;
-    const r=Array.isArray(amounts)?review(amounts):null;
-    actions[6].textContent=!r?'待填上年末余额':r.trigger?'全部调回预算':'不调仓';
-    if(!personal&&r)actions[6].textContent='理论组合\n'+actions[6].textContent+'\n实盘待填';
-    weights[6].textContent=!r?'待核对':('最大偏离 '+percent(r.max)+(r.trigger?' → 0%':''));
-    if(r&&amounts){
-      const sum=amounts.reduce((a,b)=>a+b,0);
-      weights[6].replaceChildren(el('small',null,'最大偏离 '+Number(r.max.toFixed(2))+' 个百分点'),...amounts.flatMap((v,i)=>v===0&&budgets()[i]===0?[]:[el('small',null,names[i]+' '+percent(v/sum*100)+' → '+(r.trigger?percent(budgets()[i]):'不变'))]));
-    }
+    const rb=annualRebalance(allocation,budgets());
+    yearInfo.textContent='实盘持仓 · '+data.asOf+'\n最大偏离 ≥10 个百分点';
+    if(!rb){actions[5].textContent='待核对';weights[5].textContent='待核对';return;}
+    const lines=rb.changes.map((x:number,i:number)=>Math.round(Math.abs(x))>0?names[i]+(x>0?' 买入 ':' 卖出 ')+fmtAmt(x):'').filter(Boolean);
+    actions[5].textContent=rb.trigger?'触发再平衡\n'+lines.join('\n'):'不调仓';
+    const items=rb.amounts.flatMap((v:number,i:number)=>v===0&&budgets()[i]===0?[]:[el('small',null,names[i]+' '+percent(rb.actualPct[i])+' → '+(rb.trigger?percent(budgets()[i]):'不变'))]);
+    if(rb.cash>0) items.push(el('small',null,'现金 '+percent(rb.cash/rb.total*100)+' → 0%'));
+    weights[5].replaceChildren(el('small',null,'最大偏离 '+Number(rb.max.toFixed(2))+' 个百分点'),...items);
   };
   showYear();
   actions.forEach((node,j)=>{
-    if(j===6)return;
-    const pending=!!gaps[j]||!allocation.total;
+    if(j===5)return;
+    const pending=!!gaps[j]||!allocation.total||target[j]==null;
     const goal=target[j];
-    node.textContent=pending?'信号待核对':advice[j];
     weights[j].textContent=(allocation.total?percent(actual[j]):'—')+' → '+(pending||goal==null?'待核对':percent(goal));
-    if(j===1&&!pending)weights[j].append(el('small',null,'双创50 '+percent(cnBase[1])+'\n财通 '+percent(cnBase[2])));
+    if(j===0&&!pending)weights[j].append(el('small',null,'宽基/双创50 '+percent(cnBase[0]+cnBase[1])+'\n财通 '+percent(cnBase[2])));
+    if(pending){node.textContent='信号待核对';return;}
+    const act=tradeAction(actualAmt[j],goal!,allocation.total)!;
+    const op=act.side==='buy'?'买入 '+fmtAmt(act.deltaAmt):'卖出 '+fmtAmt(act.deltaAmt);
+    if(j===0){
+      const sig='宽基 '+wide+' · 财通 '+growth;
+      node.textContent=(act.adjust?op:'不调整')+'\n'+sig;
+    }else if(j===1){
+      node.textContent=act.adjust?op:'不调整';
+    }else if(j===2){
+      if(pos==='中债') node.textContent=act.adjust?op+'\n转中债':'不调整';
+      else if(!act.adjust) node.textContent=actualAmt[2]>0&&!usMatch?'换仓至 '+pos:'不调整\n持有 '+pos;
+      else if(act.side==='buy') node.textContent='买入 '+pos+' '+fmtAmt(act.deltaAmt);
+      else node.textContent=op+(usMatch?'\n保留 '+pos:'\n核对标的 · '+pos);
+    }else if(j===3){
+      node.textContent=act.adjust?op+'\n转中债':(actualAmt[3]>0?'不调整\n目标 0%':'不配置');
+    }else{
+      node.textContent=act.adjust?op:(outside?'不调整':'不调整\n窗口内');
+    }
   });
   const saved=Array.from(actions,a=>a.textContent);
-  const forms=weekly.querySelectorAll('form');
   const showTrials=()=>{
     const [cn,yr]=[...forms].map(f=>f.querySelector('output')!.value);
     actions.forEach((cell,j)=>{
-      if(j===6)return;
+      if(j===5)return;
       cell.textContent=saved[j];
-      const change=j>=2?yr.split(' ｜ ').find(t=>t.startsWith(names[j-1]+' ')):null;
-      if(change)cell.append(el('small','scenario','年末试算 · '+change.slice(names[j-1].length+1)));
-      if(j===(cn.startsWith('科技成长')?1:0)&&cn)cell.append(el('small','scenario','试算 · '+cn));
+      const change=yr.split(' ｜ ').find(t=>t.startsWith(names[j]+' '));
+      if(change)cell.append(el('small','scenario','年末试算 · '+change.slice(names[j].length+1)));
+      if(j===0&&cn)cell.append(el('small','scenario','试算 · '+cn));
     });
   };
   forms.forEach((form,index)=>{
@@ -681,7 +702,7 @@ function render(data: any, meta: any) {
       }else{
         const values=names.map((_,i)=>Number(f.get('v'+i)));showYear(values); const r=review(values);
         output.value=!r?'请输入有效余额':!r.trigger?'不操作 · 最大偏离 '+r.max.toFixed(1)+' 个百分点':
-          r.changes.map((x:number,j:number)=>Math.abs(x)<.005?'':names[j]+(x>0?' 补仓 ':' 减仓 ')+yuan(Math.abs(x),2)).filter(Boolean).join(' ｜ ');
+          r.changes.map((x:number,j:number)=>Math.round(Math.abs(x))>0?names[j]+(x>0?' 买入 ':' 卖出 ')+fmtAmt(x):'').filter(Boolean).join(' ｜ ');
       }
       showTrials();
     };

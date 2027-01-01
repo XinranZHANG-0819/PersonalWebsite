@@ -172,8 +172,6 @@ export function equityBucket(h) {
 
 export function pageAllocation(data){
   const result=combine(data);
-  const i=result.classes.findIndex(c=>c.id==='cn-stock');
-  const stock=result.classes[i];
   const audit=data.attribution?.date===data.asOf&&data.attribution?.schema===6?data.attribution:null;
   function bucket(id,name,target,holdings){
     const amt=holdings.reduce((s,h)=>s+h.amount,0);
@@ -185,14 +183,38 @@ export function pageAllocation(data){
       act:result.total?amt/result.total*100:0,ret:pnl!=null&&cost>0?pnl/cost*100:null,
       weekGain:stats?.weekGain,w1:stats?.w1,m1:stats?.m1,annual:stats?.annual,years:stats?.years};
   }
-  const split=['balanced','growth'].map(id=>bucket(id,id==='growth'?'科技成长':'均衡宽基',17.5,
-    stock.holdings.filter(h=>equityBucket(h)===id)));
-  result.classes.splice(i,1,...split);
+  const stock=result.classes.find(c=>c.id==='cn-stock');
+  if(stock) stock.name='A 股';
   const bonds=result.classes.filter(c=>['cn-bond','us-bond'].includes(c.id));
   const combined=bucket('bonds','债券',35,bonds.flatMap(c=>c.holdings.map(h=>({...h,bondType:c.name})))
     .sort((a,b)=>b.amount-a.amount));
   result.classes=result.classes.filter(c=>c.id!=='us-bond').map(c=>c.id==='cn-bond'?combined:c);
-  if(Math.abs(result.classes.reduce((v,c)=>v+c.amt,0)-result.total)>.005)throw Error('债券合并未对平');
-  if(Math.abs(split[0].amt+split[1].amt-stock.amt)>.005)throw Error('A股拆分未对平');
+  if(Math.abs(result.classes.reduce((v,c)=>v+c.amt,0)-result.total)>.005)throw Error('大类资产合并未对平');
   return result;
 }
+
+export const DRIFT_BAND = 5;
+export function tradeAction(actualAmt, targetPct, total, band = DRIFT_BAND) {
+  if (!Number.isFinite(total) || total <= 0 || !Number.isFinite(actualAmt) || !Number.isFinite(targetPct)) return null;
+  const actualPct = actualAmt / total * 100;
+  const diffPct = targetPct - actualPct;
+  const deltaAmt = targetPct / 100 * total - actualAmt;
+  const adjust = Math.abs(diffPct) >= band - 1e-9;
+  const side = !adjust ? 'hold' : deltaAmt > 0 ? 'buy' : 'sell';
+  return { actualPct, diffPct, deltaAmt, adjust, side, absYuan: Math.round(Math.abs(deltaAmt)) };
+}
+
+export function annualRebalance(allocation, targetWeights = [35, 35, 25, 0, 5]) {
+  const total = allocation?.total;
+  if (!Number.isFinite(total) || total <= 0) return null;
+  const ids = ['cn-stock', 'bonds', 'us-stock', 'gold', 'btc'];
+  const group = (id) => allocation.classes.find((c) => c.id === id);
+  const amounts = ids.map((id) => group(id)?.amt || 0);
+  const cash = group('cash')?.amt || 0;
+  const actualPct = amounts.map((v) => v / total * 100);
+  const changes = targetWeights.map((w, i) => w / 100 * total - amounts[i]);
+  const diffs = targetWeights.map((w, i) => w - actualPct[i]);
+  const max = Math.max(...diffs.map((x) => Math.abs(x)));
+  return { total, amounts, cash, actualPct, changes, diffs, max, trigger: max >= 10 - 1e-9 };
+}
+
