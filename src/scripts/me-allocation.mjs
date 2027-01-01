@@ -34,22 +34,14 @@ export function weights(h) {
     return [[id,1]];
   }
   const w = info.weights;
-  // 按披露资产相对权重分配净值，避免杠杆债基产生负股票仓位。
-  const parts = {'cn-stock':(w.ah||0)+(w.hk||0), 'cn-bond':w.bond||0,
-    'us-stock':w.us||0, gold:w.gold||0, cash:w.cash||0};
+  // 按披露资产相对权重分配净值，避免杠杆债基产生负股票仓位；基金内部现金并入债券。
+  const parts = {'cn-stock':(w.ah||0)+(w.hk||0), 'cn-bond':(w.bond||0)+(w.cash||0),
+    'us-stock':w.us||0, gold:w.gold||0};
   parts['cn-stock']+=(w.reits||0)+(w['unclassified-stock']||0);
   if(offshore[h.code]) {
     // The four Hong Kong mutual recognition funds were previously unclassified.
     parts['us-bond']=offshore[h.code].reduce((sum,[,weight])=>sum+weight,0);
     parts['cn-bond']+=(w.unknown||0)-parts['us-bond'];
-  }
-  // 门槛按基金原始披露值判断，归一化前并回主仓，同时影响本金和收益归因。
-  if (parts.cash > 0 && parts.cash <= 5) {
-    const main = Object.keys(parts).filter(id=>id!=='cash').sort((a,b)=>parts[b]-parts[a])[0];
-    if (parts[main]>0) {
-      parts[main]+=parts.cash;
-      parts.cash=0;
-    }
   }
   const sum = Object.values(parts).reduce((a,b)=>a+b,0);
   return Object.entries(parts).filter(([,v])=>v>0).map(([k,v])=>[k,v/sum]);
@@ -78,8 +70,9 @@ export function combine(data) {
         left-=cents;
         const amount=cents/100;
         const stats=audit?.products?.[product]?.[id];
+        const legacyCash=id==='cn-bond'&&!slices.some(([k])=>k==='cash')?audit?.products?.[product]?.cash:null;
         const direct=slices.length===1;
-        const gain=h.liquid?0:direct?h.pnl:stats?.gain;
+        const gain=h.liquid?0:direct?h.pnl:(stats?.gain!=null?Math.round((stats.gain+(legacyCash?.gain||0))*100)/100:null);
         g.amt+=amount;
         if (gain==null) g.incomplete=true;
         else g.pnl+=gain;

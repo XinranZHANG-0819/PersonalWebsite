@@ -541,7 +541,7 @@ function renderAccount(data: any, C: any, byFund=false) {
   const scroll=el('div','allocation-scroll'); scroll.tabIndex=0; scroll.setAttribute('role','region'); scroll.setAttribute('aria-label',a.name+'明细'); scroll.append(gt);box.append(el('div','swipe-note','左右滑动查看更多 →'),scroll);
   const info=el('details','basis');
   if(!byFund){
-    info.append(el('summary',null,'计算口径'),el('p',null,'合计收益率为盈亏除以净投入，近一周（7个自然日）、近月、各年及年化按时间加权净值计算。沪深300以华泰柏瑞 ETF（510300）含分红再投资收益为基准。大类按已披露持仓估算，基金现金超过 5% 单列。兴全和中欧按 2026 年中报估算，债券合并中债、美债及其他境外债，按每日合计金额和损益计算分期收益。外债收益按子基金人民币净值估算，缺失时以同类基金代替。境内股票（含宽基、双创50、科创50及主动权益）合并计入 A 股并承担剩余损益。'));
+    info.append(el('summary',null,'计算口径'),el('p',null,'合计收益率为盈亏除以净投入，近一周（7个自然日）、近月、各年及年化按时间加权净值计算。沪深300以华泰柏瑞 ETF（510300）含分红再投资收益为基准。大类按已披露持仓估算，基金内部现金计入债券，仅账户可用现金单列。兴全和中欧按 2026 年中报估算，债券合并中债、美债及其他境外债，按每日合计金额和损益计算分期收益。外债收益按子基金人民币净值估算，缺失时以同类基金代替。境内股票（含宽基、双创50、科创50及主动权益）合并计入 A 股并承担剩余损益。'));
     box.append(info);
     return;
   }

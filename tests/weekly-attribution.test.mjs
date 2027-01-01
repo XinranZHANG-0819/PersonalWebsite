@@ -13,7 +13,9 @@ test('穿透后 A 股合并计入单一分类，其他资产不挪入 A 股',()=
  assert.equal(find('cn-stock').target,35);
  assert.deepEqual(find('cn-stock').holdings.map(x=>x.code).sort(),['001480','017386','159263','159781','563020','588000']);
  assert(find('cn-stock').lockedAmt>0 && find('cn-stock').tradableAmt<find('cn-stock').amt);
- assert(find('cash').amt>15 && find('bonds').amt>0 && find('bonds').holdings.some(h=>h.bondType==='外债') && find('gold').amt>100);
+ assert.equal(find('cash').amt,15);
+ assert.equal(find('cash').lockedAmt,0);
+ assert(find('bonds').amt>35 && find('bonds').holdings.some(h=>h.bondType==='外债') && find('gold').amt>100);
  assert.equal(find('bonds').target,35);
  assert.equal(find('gold').target,0);
  assert(Math.abs(classes.reduce((v,x)=>v+x.amt,0)-total)<.005);
@@ -60,7 +62,7 @@ test('交易建议 5% 以内及养老金锁定期卖不出时均不调整，超 
  assert.equal(buy.absYuan,22000);
 });
 
-test('年度再平衡与交易建议按可用现金约束，总买入不超过可用现金加卖出回款且不计基金穿透现金',()=>{
+test('年度再平衡与交易建议按可用现金约束，基金内部现金计入债券',()=>{
  const allocation=pageAllocation({
   asOf:'2027-01-01',
   accounts:{invest:{cash:25000},pension:{cash:15000}},
@@ -71,9 +73,10 @@ test('年度再平衡与交易建议按可用现金约束，总买入不超过�
   ],
  });
  const cashGrp=allocation.classes.find(c=>c.id==='cash');
- // 账户可用现金 40000，017386 内部穿透现金单独记入 lockedAmt、不计入可买资金
+ // 基金内部现金已并入债券，现金类仅包含两账户可用现金 40000
+ assert.equal(cashGrp.amt,40000);
  assert.equal(cashGrp.liquidAmt,40000);
- assert(cashGrp.lockedAmt>4000);
+ assert.equal(cashGrp.lockedAmt,0);
 
  const targetW=personalTarget('half','empty','QQQ',false).weights; // [17.5, 57.5, 25, 0, 0]
  const rb=annualRebalance(allocation,targetW);
