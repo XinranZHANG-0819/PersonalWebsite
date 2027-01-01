@@ -1,7 +1,7 @@
 import {dailyLedger} from './daily-ledger.mjs';
 import theory from '../data/theory.json';
 import {dailyWindow} from './daily-window.mjs';
-import {landing,review,cnStep,names,budgets} from './strategy.mjs';
+import {landing,review,cnStep,names,budgets,ids as strategyIds} from './strategy.mjs';
 import { pageAllocation, keyFor, labels, annualBudget, annualDeposits, displayedTrades, tradeAction, annualRebalance } from './me-allocation.mjs';
 
 // 私人资产页：登录、导入数据、计算收益、绘图。
