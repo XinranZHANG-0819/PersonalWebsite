@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {pageAllocation,equityBucket,tradeAction,annualRebalance} from '../src/scripts/me-allocation.mjs';
+import {pageAllocation,equityBucket,isLockedHolding,personalTarget,tradeAction,annualRebalance} from '../src/scripts/me-allocation.mjs';
 
 test('穿透后 A 股合并计入单一分类，其他资产不挪入 A 股',()=>{
  const holdings=['017386','001480','159781','588000','563020','159263','518850'].map(code=>({account:'invest',code,amount:100,cost:100,pnl:0}));
@@ -12,49 +12,76 @@ test('穿透后 A 股合并计入单一分类，其他资产不挪入 A 股',()=
  assert.equal(find('cn-stock').name,'A 股');
  assert.equal(find('cn-stock').target,35);
  assert.deepEqual(find('cn-stock').holdings.map(x=>x.code).sort(),['001480','017386','159263','159781','563020','588000']);
+ assert(find('cn-stock').lockedAmt>0 && find('cn-stock').tradableAmt<find('cn-stock').amt);
  assert(find('cash').amt>15 && find('bonds').amt>0 && find('bonds').holdings.some(h=>h.bondType==='外债') && find('gold').amt>100);
  assert.equal(find('bonds').target,35);
  assert.equal(find('gold').target,0);
  assert(Math.abs(classes.reduce((v,x)=>v+x.amt,0)-total)<.005);
 });
 
-test('交易建议 5% 以内不调整，超 5% 给出具体买卖金额',()=>{
- const hold=tradeAction(16000,13.125,100000);
+test('A股含 8.75% 中证低波红利长期持有，各状态目标权重合计 100%',()=>{
+ assert.deepEqual(personalTarget('half','empty','QQQ',false).weights,[17.5,57.5,25,0,0]);
+ assert.deepEqual(personalTarget('empty','empty','中债',false).weights,[8.75,91.25,0,0,0]);
+ assert.deepEqual(personalTarget('full','full','QQQ',true).weights,[35,35,25,0,5]);
+ assert.deepEqual(personalTarget('all','all','QQQ',true).weights,[61.25,8.75,25,0,5]);
+ for(const a of ['empty','locked','sold','half','full','borrow','all'])
+  for(const b of ['empty','locked','sold','half','full','borrow','all']){
+   const r=personalTarget(a,b,'SPY',true);
+   assert.equal(r.weights.reduce((x,y)=>x+y),100);
+   assert(r.weights[1]>=0);
+  }
+});
+
+test('交易建议 5% 以内及养老金锁定期卖不出时均不调整，超 5% 可卖部分给出金额',()=>{
+ assert.equal(isLockedHolding({code:'017386',name:'兴全安泰积极养老五年 Y'}),true);
+ assert.equal(isLockedHolding({code:'017381',name:'鹏华养老 2045 三年 Y'}),true);
+ assert.equal(isLockedHolding({code:'001480',name:'财通成长优选混合 A'}),false);
+
+ const hold=tradeAction(16000,17.5,100000);
  assert.equal(hold.adjust,false);
  assert.equal(hold.side,'hold');
 
- const sell=tradeAction(45000,13.125,100000);
- assert.equal(sell.adjust,true);
- assert.equal(sell.side,'sell');
- assert.equal(sell.absYuan,31875);
+ // A股超配但锁定期占 38000、可卖仅 2000 (<5%) -> 不建议卖出
+ const lockedHold=tradeAction(40000,17.5,100000,{tradableAmt:2000});
+ assert.equal(lockedHold.lockedCapped,true);
+ assert.equal(lockedHold.adjust,false);
+ assert.equal(lockedHold.side,'hold');
+
+ // A股超配且可卖 8000 (>=5%) -> 最多只建议卖出可卖部分 8000
+ const cappedSell=tradeAction(40000,17.5,100000,{tradableAmt:8000});
+ assert.equal(cappedSell.lockedCapped,true);
+ assert.equal(cappedSell.adjust,true);
+ assert.equal(cappedSell.side,'sell');
+ assert.equal(cappedSell.absYuan,8000);
 
  const buy=tradeAction(3000,25,100000);
  assert.equal(buy.adjust,true);
  assert.equal(buy.side,'buy');
  assert.equal(buy.absYuan,22000);
-
- const btcOpen=tradeAction(0,5,100000);
- assert.equal(btcOpen.adjust,true);
- assert.equal(btcOpen.side,'buy');
- assert.equal(btcOpen.absYuan,5000);
 });
 
-test('年度再平衡按实盘大类持仓计算，并计入账户现金总额',()=>{
+test('年度再平衡按当前目标仓位计算，并排除锁定期卖不出的份额',()=>{
  const allocation=pageAllocation({
   asOf:'2027-01-01',
-  accounts:{invest:{cash:20000}},
+  accounts:{invest:{cash:25000},pension:{cash:15000}},
   holdings:[
-   {account:'invest',code:'563020',name:'沪深300',class:'cn-stock',amount:40000,cost:40000,pnl:0},
-   {account:'invest',code:'161119',name:'中债',class:'cn-bond',amount:25000,cost:25000,pnl:0},
-   {account:'invest',code:'QQQon',name:'纳指100',class:'us-stock',amount:10000,cost:10000,pnl:0},
-   {account:'invest',code:'518850',name:'黄金ETF',class:'gold',amount:5000,cost:5000,pnl:0},
+   {account:'pension',code:'017386',name:'兴全安泰积极养老五年 Y',class:'fof',amount:50000,cost:50000,pnl:0},
+   {account:'invest',code:'161119',name:'中债',class:'cn-bond',amount:5000,cost:5000,pnl:0},
+   {account:'invest',code:'QQQon',name:'纳指100',class:'us-stock',amount:5000,cost:5000,pnl:0},
   ],
  });
- const rb=annualRebalance(allocation);
+ const targetW=personalTarget('half','empty','QQQ',false).weights; // [17.5, 57.5, 25, 0, 0]
+ const rb=annualRebalance(allocation,targetW);
  assert.equal(rb.total,100000);
  assert.equal(rb.trigger,true);
- assert(Math.abs(rb.max-15)<0.05);
- assert(Math.abs(rb.changes.reduce((a,b)=>a+b,0)-rb.cash)<0.05);
+ // A股全部来自锁定期 FOF，卖不出 -> 不建议卖出
+ assert.equal(rb.actions[0].adjust,false);
+ // 美股目标 25%，现有 5% -> 建议买入 20000
+ assert.equal(rb.actions[2].adjust,true);
+ assert.equal(rb.actions[2].side,'buy');
+ assert.equal(rb.actions[2].absYuan,20000);
+ // 比特币目标 0%（窗口外）-> 不建议买入
+ assert.equal(rb.actions[4].adjust,false);
 });
 test('七天窗口剔除期初日涨幅并计入期间新增的申购本金',()=>{
  const rows=Array.from({length:9},(_,i)=>['2026-12-'+(12+i),[80,100,101,101,151,153,154,155,156][i],0]);

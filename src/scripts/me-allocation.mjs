@@ -170,6 +170,12 @@ export function equityBucket(h) {
     /科创(?:板|创业)?\s*50|双创\s*50|财通成长|财通基金/.test(h.name||'') ? 'growth' : 'balanced';
 }
 
+const lockedCodes = new Set(['017386', '017317', '017381']);
+export function isLockedHolding(h) {
+  return Boolean(h?.locked) || lockedCodes.has(String(h?.code || '')) ||
+    /[一二两三四五]年(?:持有|封闭|定开)?|持有期/.test(h?.name || '');
+}
+
 export function pageAllocation(data){
   const result=combine(data);
   const audit=data.attribution?.date===data.asOf&&data.attribution?.schema===6?data.attribution:null;
@@ -189,32 +195,72 @@ export function pageAllocation(data){
   const combined=bucket('bonds','债券',35,bonds.flatMap(c=>c.holdings.map(h=>({...h,bondType:c.name})))
     .sort((a,b)=>b.amount-a.amount));
   result.classes=result.classes.filter(c=>c.id!=='us-bond').map(c=>c.id==='cn-bond'?combined:c);
+  for (const c of result.classes) {
+    const lockedAmt = c.holdings.filter(isLockedHolding).reduce((s, h) => s + h.amount, 0);
+    c.lockedAmt = Math.round(lockedAmt * 100) / 100;
+    c.tradableAmt = Math.max(0, Math.round((c.amt - c.lockedAmt) * 100) / 100);
+  }
   if(Math.abs(result.classes.reduce((v,c)=>v+c.amt,0)-result.total)>.005)throw Error('大类资产合并未对平');
   return result;
 }
 
+// 个人资产页目标仓位：A股 35% 中，中证低波红利 8.75% 长期持有，沪深300 8.75% + 双创50 8.75% 按宽基择时，财通 8.75% 按成长择时。
+export function personalTarget(wide, growth, us, btc) {
+  const map = { empty: [0, 0], locked: [0, 0], half: [0.5, 0], sold: [0.5, 0], full: [1, 0], borrow: [1, 0.5], all: [1, 1] };
+  if (!Object.hasOwn(map, wide) || !Object.hasOwn(map, growth) || !['QQQ', 'SPY', '中债'].includes(us) || typeof btc !== 'boolean') return null;
+  const dividend = 8.75;
+  const [wb, wl] = map[wide], [gb, gl] = map[growth];
+  const widePct = 17.5 * (wb + wl);
+  const growthPct = 8.75 * (gb + gl);
+  const stock = dividend + widePct + growthPct;
+  const usa = us === '中债' ? 0 : 25;
+  const coin = btc ? 5 : 0;
+  return {
+    dividend,
+    widePct,
+    growthPct,
+    weights: [stock, 100 - stock - usa - coin, usa, 0, coin],
+  };
+}
+
 export const DRIFT_BAND = 5;
-export function tradeAction(actualAmt, targetPct, total, band = DRIFT_BAND) {
+export function tradeAction(actualAmt, targetPct, total, { band = DRIFT_BAND, tradableAmt = actualAmt } = {}) {
   if (!Number.isFinite(total) || total <= 0 || !Number.isFinite(actualAmt) || !Number.isFinite(targetPct)) return null;
   const actualPct = actualAmt / total * 100;
   const diffPct = targetPct - actualPct;
-  const deltaAmt = targetPct / 100 * total - actualAmt;
-  const adjust = Math.abs(diffPct) >= band - 1e-9;
+  const rawDelta = targetPct / 100 * total - actualAmt;
+  const sellable = Math.max(0, Math.min(actualAmt, Number.isFinite(tradableAmt) ? tradableAmt : actualAmt));
+  const deltaAmt = rawDelta < 0 ? -Math.min(-rawDelta, sellable) : rawDelta;
+  const actionPct = deltaAmt / total * 100;
+  const adjust = Math.abs(actionPct) >= band - 1e-9;
   const side = !adjust ? 'hold' : deltaAmt > 0 ? 'buy' : 'sell';
-  return { actualPct, diffPct, deltaAmt, adjust, side, absYuan: Math.round(Math.abs(deltaAmt)) };
+  return {
+    actualPct,
+    diffPct,
+    rawDelta,
+    deltaAmt,
+    actionPct,
+    lockedCapped: rawDelta < 0 && sellable < -rawDelta - 0.01,
+    adjust,
+    side,
+    absYuan: Math.round(Math.abs(deltaAmt)),
+  };
 }
 
-export function annualRebalance(allocation, targetWeights = [35, 35, 25, 0, 5]) {
+export function annualRebalance(allocation, targetWeights = [35, 35, 25, 0, 5], band = DRIFT_BAND) {
   const total = allocation?.total;
-  if (!Number.isFinite(total) || total <= 0) return null;
+  if (!Number.isFinite(total) || total <= 0 || !Array.isArray(targetWeights) || targetWeights.length !== 5 || targetWeights.some((w) => !Number.isFinite(w))) return null;
   const ids = ['cn-stock', 'bonds', 'us-stock', 'gold', 'btc'];
   const group = (id) => allocation.classes.find((c) => c.id === id);
   const amounts = ids.map((id) => group(id)?.amt || 0);
+  const tradables = ids.map((id) => group(id)?.tradableAmt ?? (group(id)?.amt || 0));
   const cash = group('cash')?.amt || 0;
   const actualPct = amounts.map((v) => v / total * 100);
-  const changes = targetWeights.map((w, i) => w / 100 * total - amounts[i]);
-  const diffs = targetWeights.map((w, i) => w - actualPct[i]);
+  const actions = ids.map((_, i) => tradeAction(amounts[i], targetWeights[i], total, { band, tradableAmt: tradables[i] }));
+  const changes = actions.map((a) => a.deltaAmt);
+  const diffs = actions.map((a) => a.actionPct);
   const max = Math.max(...diffs.map((x) => Math.abs(x)));
-  return { total, amounts, cash, actualPct, changes, diffs, max, trigger: max >= 10 - 1e-9 };
+  return { total, amounts, tradables, cash, actualPct, targetWeights, actions, changes, diffs, max, trigger: max >= 10 - 1e-9 };
 }
+
 

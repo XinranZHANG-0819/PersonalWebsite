@@ -10,12 +10,12 @@ const buy='PB ≤20% 建半仓\nPB ≤10% 满仓\nPB ≤5% 借一半中债\nPB �
 const sell='PB、温度均达 70 减半\n减半后任一回落至 70 以下清仓\nPB ≥70% 且温度 ≥90℃ 清仓';
 const lines=(text:string)=>text.replace(/ · /g,' ').replace(' 周五 ',' ');
 const advice=[
- ['A股','沪深300  17.5%\n双创50  8.75%\n财通成长优选  8.75%\n001480',buy,sell,'周五 · 全指加权 PB 分位\n'+lines(wideText)+'\n好买 '+lines(tempText)+'\n月末 · 创业板中位 PB 分位\n'+lines(monthText).replace(' 月末','')+'\n好买 '+lines(state.growthTemp)],
- ['债券','中债新综合\n161119','接收全部减仓款','原资产入场时转回\n借债限自有底仓','中债底仓按 2∶1∶1\n对应三项 A 股标的'],
+ ['A股','中证低波红利  8.75%（长期持有）\n沪深300  8.75%\n双创50  8.75%\n财通成长优选  8.75%\n001480','低波红利 8.75% 长期持有\n'+buy,'低波红利长期持有不择时\n'+sell,'周五 · 全指加权 PB 分位\n'+lines(wideText)+'\n好买 '+lines(tempText)+'\n月末 · 创业板中位 PB 分位\n'+lines(monthText).replace(' 月末','')+'\n好买 '+lines(state.growthTemp)],
+ ['债券','中债新综合\n161119','接收全部减仓款','原资产入场时转回\n借债限自有底仓','中债底仓按 1∶1∶1\n对应三项 A 股择时标的'],
  ['美股','标普500（SPY）\n纳指100（QQQ）','至少一只为正\n空仓买强者','对方领先 >5 个百分点\n或持仓负、对方正时换仓\n两者均 ≤0% 清仓','月末 · 12 个月含息收益\n'+us.split(' →')[0].replace(' · ','\n').replace(' / ','\n')],
  ['黄金','黄金 ETF\n518850','不配置（目标 0%）','已有持仓择机清仓\n资金转入中债','不纳入模型'],
  ['比特币','现货 BTC / IBIT','减半前 12 个月满仓','减半后 18 个月清仓',btc.replace(' · ','\n')],
- ['年度再平衡','实盘大类\n35/35/25/0/5','补足低配项\n再按信号配置','减持超配项','按实盘持仓核对']
+ ['年度再平衡','实盘大类\n按当前目标仓位','补足低配项','减持可卖超配项','按目标仓位核对']
 ];
 import Base from '../../layouts/Base.astro';
 import '../../styles/me.css';
@@ -127,7 +127,7 @@ import '../../styles/me.css';
         <table class="week-list"><thead><tr>{['资产','交易标的','跟踪指标','交易建议','现有仓位 → 建议仓位','买入策略','卖出策略'].map(t=><th>{t}</th>)}</tr></thead>
         <tbody>{advice.map(([asset,instrument,buy,sell,info])=><tr><th scope="row">{asset.split(" · ").map(line=><span style="display:block">{line}</span>)}</th><td class="week-instrument">{instrument}</td><td class="week-info">{info}</td><td class="week-action" data-action></td><td class="week-weight" data-actual></td><td class="week-buy">{buy}</td><td class="week-sell">{sell}</td></tr>)}</tbody></table></div>
         <p class="note" id="exposure-note"></p>
-        <p class="note">每天 06:00 更新 · 宽基看周五，财通看月末。好买均取前一交易日。<br/>收盘确认，下一交易日执行。A股合并计算仓位；距离建议仓位 5% 以内不调整，超 5% 给出买卖金额。<br/>A股看六年 PB 分位。借债限对应中债份额，清仓后分位 ≤20% 才重启。</p>
+        <p class="note">每天 06:00 更新 · 宽基看周五，财通看月末，低波红利长期持有。好买均取前一交易日。<br/>收盘确认，下一交易日执行。A股合并计算仓位；距离建议仓位 5% 以内或受养老金持有期限制无法卖出时显示 —，超 5% 给出买卖金额。<br/>A股看六年 PB 分位。借债限对应中债份额，清仓后分位 ≤20% 才重启。</p>
         <details class="trial"><summary>仓位试算</summary>
           <form id="cn-trial">
             <label>标的<select name="kind"><option>宽基 / 双创50</option><option>财通成长</option></select></label>
@@ -136,7 +136,7 @@ import '../../styles/me.css';
             <label>前一交易日好买温度 ℃<input name="temp" type="number" min="-50" max="100" step="any" required/></label>
             <button type="submit">试算 A 股</button><output></output>
           </form>
-          <p class="note">默认按当前实盘大类持仓自动核对；也可手动改填余额（元）试算。债券含中债和境外债，任一偏离 ≥10 个百分点时全部归位，再按信号配置。</p>
+          <p class="note">默认按当前实盘大类持仓对照目标仓位自动核对（养老金持有期锁定份额不建议卖出）；也可手动改填余额（元）试算。任一可调偏离 ≥10 个百分点时触发再平衡。</p>
           <form id="year-trial">{names.map((asset,i)=><label>{i===3?'黄金（目标 0%）':asset}<input name={'v'+i} type="number" min="0" step="any" value={i===3?'0':undefined} required/></label>)}<button type="submit">试算年末调仓</button><output></output></form>
         </details>
       </section>

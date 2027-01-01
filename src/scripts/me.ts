@@ -1,8 +1,8 @@
 import {dailyLedger} from './daily-ledger.mjs';
 import theory from '../data/theory.json';
 import {dailyWindow} from './daily-window.mjs';
-import {landing,review,cnStep,names,budgets,ids as strategyIds} from './strategy.mjs';
-import { pageAllocation, keyFor, labels, annualBudget, annualDeposits, displayedTrades, tradeAction, annualRebalance } from './me-allocation.mjs';
+import {cnStep,names,budgets,ids as strategyIds} from './strategy.mjs';
+import { pageAllocation, keyFor, labels, annualBudget, annualDeposits, displayedTrades, personalTarget, tradeAction, annualRebalance } from './me-allocation.mjs';
 
 // 私人资产页：登录、导入数据、计算收益、绘图。
 // 所有文字都用 textContent 写入；个人数据只来自 /api/me/data（需要登录），不在页面源码里。
@@ -608,16 +608,18 @@ function render(data: any, meta: any) {
   $('week-date').textContent='持仓 '+data.asOf;
   const state=JSON.parse(weekly.dataset.state!);
   const pos=us.split(' → ')[1], outside=btc.startsWith('窗口外');
-  const plan=landing(state.wide,state.growth,pos,outside?false:null);
-  const cnBase=landing(state.wide,state.growth,'中债',false)!.cn;
-  const [wide,growth]=weekly.dataset.labels!.split(' / ');
+  const plan=personalTarget(state.wide,state.growth,pos,outside?false:null as any);
+  const cnDetail=personalTarget(state.wide,state.growth,'中债',false)!;
   const group=(id:string)=>allocation.classes.find((c:any)=>c.id===id);
   const percent=(n:number)=>Number(n.toFixed(2))+'%';
   const fmtAmt=(n:number)=>money(Math.round(Math.abs(n)),0)+' 元';
   const rowIds=['cn-stock','bonds','us-stock','gold','btc'];
   const actualAmt=rowIds.map(id=>group(id)?.amt||0);
+  const tradableAmt=rowIds.map(id=>group(id)?.tradableAmt??(group(id)?.amt||0));
+  const lockedAmt=rowIds.map(id=>group(id)?.lockedAmt||0);
   const actual=rowIds.map(id=>group(id)?.act||0);
   const target=[plan?.weights[0],plan?.weights[1],pos==='中债'?0:budgets()[2],budgets()[3],outside?0:budgets()[4]];
+  const rbTarget=target.every((v): v is number=>v!=null)?target:budgets();
   $('exposure-note').textContent=['cash'].map(group).filter(c=>c&&c.amt>0)
     .map(c=>c.name+' '+percent(c.act)+'（'+fmtAmt(c.amt)+'）→ 0%').join('　');
   const gaps=[state.wideGap||state.growthGap,state.missing||!outside,!pos,false,!outside];
@@ -633,25 +635,33 @@ function render(data: any, meta: any) {
       if(inp) inp.value=String(Math.round(actualAmt[i]));
     });
   }
+  const reviewTarget=(amounts:number[], targetW:number[])=>{
+    if(amounts.length!==5||amounts.some(x=>!Number.isFinite(x)||x<0))return null;
+    const sum=amounts.reduce((a,b)=>a+b,0);
+    if(!sum||!Number.isFinite(sum))return null;
+    const changes=targetW.map((w,i)=>w*sum/100-amounts[i]);
+    const max=Math.max(...changes.map(x=>Math.abs(x)))*100/sum;
+    return {max,changes,trigger:max>=10-1e-9};
+  };
   const showYear=(customAmounts?:number[])=>{
     if(customAmounts){
-      const r=review(customAmounts);
-      yearInfo.textContent='试算余额\n最大偏离 ≥10 个百分点';
+      const r=reviewTarget(customAmounts,rbTarget);
+      yearInfo.textContent='试算余额\n按当前目标仓位（≥10%）';
       if(!r){actions[5].textContent='待填余额';weights[5].textContent='待核对';return;}
       const lines=r.changes.map((x:number,i:number)=>Math.round(Math.abs(x))>0?names[i]+(x>0?' 买入 ':' 卖出 ')+fmtAmt(x):'').filter(Boolean);
-      actions[5].textContent=r.trigger?'触发再平衡\n'+lines.join('\n'):'不调仓';
+      actions[5].textContent=r.trigger?'触发再平衡\n'+lines.join('\n'):'—';
       const sum=customAmounts.reduce((a,b)=>a+b,0);
-      weights[5].replaceChildren(el('small',null,'最大偏离 '+Number(r.max.toFixed(2))+' 个百分点'),...customAmounts.flatMap((v,i)=>v===0&&budgets()[i]===0?[]:[el('small',null,names[i]+' '+percent(v/sum*100)+' → '+(r.trigger?percent(budgets()[i]):'不变'))]));
+      weights[5].replaceChildren(el('small',null,'最大偏离 '+Number(r.max.toFixed(2))+' 个百分点'),...customAmounts.flatMap((v,i)=>v===0&&rbTarget[i]===0?[]:[el('small',null,names[i]+' '+percent(v/sum*100)+' → '+(r.trigger?percent(rbTarget[i]):'不变'))]));
       return;
     }
-    const rb=annualRebalance(allocation,budgets());
-    yearInfo.textContent='实盘持仓 · '+data.asOf+'\n最大偏离 ≥10 个百分点';
+    const rb=annualRebalance(allocation,rbTarget);
+    yearInfo.textContent='实盘持仓 · '+data.asOf+'\n按当前目标仓位（≥10%）';
     if(!rb){actions[5].textContent='待核对';weights[5].textContent='待核对';return;}
-    const lines=rb.changes.map((x:number,i:number)=>Math.round(Math.abs(x))>0?names[i]+(x>0?' 买入 ':' 卖出 ')+fmtAmt(x):'').filter(Boolean);
-    actions[5].textContent=rb.trigger?'触发再平衡\n'+lines.join('\n'):'不调仓';
-    const items=rb.amounts.flatMap((v:number,i:number)=>v===0&&budgets()[i]===0?[]:[el('small',null,names[i]+' '+percent(rb.actualPct[i])+' → '+(rb.trigger?percent(budgets()[i]):'不变'))]);
+    const lines=rb.actions.map((a:any,i:number)=>a.adjust?names[i]+(a.side==='buy'?' 买入 ':' 卖出 ')+fmtAmt(a.deltaAmt):'').filter(Boolean);
+    actions[5].textContent=rb.trigger&&lines.length?'触发再平衡\n'+lines.join('\n'):'—';
+    const items=rb.amounts.flatMap((v:number,i:number)=>v===0&&rbTarget[i]===0?[]:[el('small',null,names[i]+' '+percent(rb.actualPct[i])+' → '+(rb.trigger?percent(rbTarget[i]):'不变'))]);
     if(rb.cash>0) items.push(el('small',null,'现金 '+percent(rb.cash/rb.total*100)+' → 0%'));
-    weights[5].replaceChildren(el('small',null,'最大偏离 '+Number(rb.max.toFixed(2))+' 个百分点'),...items);
+    weights[5].replaceChildren(el('small',null,'最大可调偏离 '+Number(rb.max.toFixed(2))+' 个百分点'),...items);
   };
   showYear();
   actions.forEach((node,j)=>{
@@ -659,24 +669,29 @@ function render(data: any, meta: any) {
     const pending=!!gaps[j]||!allocation.total||target[j]==null;
     const goal=target[j];
     weights[j].textContent=(allocation.total?percent(actual[j]):'—')+' → '+(pending||goal==null?'待核对':percent(goal));
-    if(j===0&&!pending)weights[j].append(el('small',null,'宽基/双创50 '+percent(cnBase[0]+cnBase[1])+'\n财通 '+percent(cnBase[2])));
+    if(j===0&&!pending){
+      const detail=['低波红利 '+percent(cnDetail.dividend)+' · 宽基/双创50 '+percent(cnDetail.widePct),'财通 '+percent(cnDetail.growthPct)];
+      if(lockedAmt[0]>0&&allocation.total) detail.push('含持有期锁定 '+percent(lockedAmt[0]/allocation.total*100));
+      weights[j].append(el('small',null,detail.join('\n')));
+    }
     if(pending){node.textContent='信号待核对';return;}
-    const act=tradeAction(actualAmt[j],goal!,allocation.total)!;
+    const act=tradeAction(actualAmt[j],goal!,allocation.total,{tradableAmt:tradableAmt[j]})!;
+    if(j!==0&&act.lockedCapped&&lockedAmt[j]>0&&allocation.total){
+      weights[j].append(el('small',null,'含持有期锁定 '+percent(lockedAmt[j]/allocation.total*100)));
+    }
     const op=act.side==='buy'?'买入 '+fmtAmt(act.deltaAmt):'卖出 '+fmtAmt(act.deltaAmt);
-    if(j===0){
-      const sig='宽基 '+wide+' · 财通 '+growth;
-      node.textContent=(act.adjust?op:'不调整')+'\n'+sig;
-    }else if(j===1){
-      node.textContent=act.adjust?op:'不调整';
+    if(!act.adjust){
+      node.textContent=(j===2&&pos!=='中债'&&actualAmt[2]>0&&!usMatch)?'换仓至 '+pos:'—';
+      return;
+    }
+    if(j===0||j===1||j===4){
+      node.textContent=op;
     }else if(j===2){
-      if(pos==='中债') node.textContent=act.adjust?op+'\n转中债':'不调整';
-      else if(!act.adjust) node.textContent=actualAmt[2]>0&&!usMatch?'换仓至 '+pos:'不调整\n持有 '+pos;
+      if(pos==='中债') node.textContent=op+'\n转中债';
       else if(act.side==='buy') node.textContent='买入 '+pos+' '+fmtAmt(act.deltaAmt);
       else node.textContent=op+(usMatch?'\n保留 '+pos:'\n核对标的 · '+pos);
-    }else if(j===3){
-      node.textContent=act.adjust?op+'\n转中债':(actualAmt[3]>0?'不调整\n目标 0%':'不配置');
     }else{
-      node.textContent=act.adjust?op:(outside?'不调整':'不调整\n窗口内');
+      node.textContent=op+'\n转中债';
     }
   });
   const saved=Array.from(actions,a=>a.textContent);
@@ -700,7 +715,7 @@ function render(data: any, meta: any) {
         const result=cnStep(f.get('position'),Number(f.get('pb')),Number(f.get('temp')));
         output.value=String(f.get('kind'))+' · '+(result==='保持原仓位'?'不操作':result);
       }else{
-        const values=names.map((_,i)=>Number(f.get('v'+i)));showYear(values); const r=review(values);
+        const values=names.map((_,i)=>Number(f.get('v'+i)));showYear(values); const r=reviewTarget(values,rbTarget);
         output.value=!r?'请输入有效余额':!r.trigger?'不操作 · 最大偏离 '+r.max.toFixed(1)+' 个百分点':
           r.changes.map((x:number,j:number)=>Math.round(Math.abs(x))>0?names[j]+(x>0?' 买入 ':' 卖出 ')+fmtAmt(x):'').filter(Boolean).join(' ｜ ');
       }
